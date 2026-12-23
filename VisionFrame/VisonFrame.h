@@ -9,6 +9,10 @@ class QDockWidget;
 class TaskItem;
 class LogPanelWidget;
 class TaskStatusPanel;
+class BlockTerminalPanel;
+class MultiDisplayWidget;
+class QTabWidget;
+class CommDialog;
 
 namespace Ui {
 class VisionFrame;
@@ -23,6 +27,15 @@ public:
     explicit VisionFrame(QWidget* parent = nullptr);
     ~VisionFrame() override;
 
+public:
+    // 命令行/文件关联直接打开工程（GUI 模式）
+    bool openProjectFile(const QString& path);
+    // 启动即运行全部块（对应命令行 --run，产线开机自启用）
+    void startAllBlocks();
+
+    // 在指定位置新建一个 ToolBlock 容器节点（工具树拖拽 / 右键菜单 / 双击都走这里）
+    void addToolBlockAt(const QPointF& scenePos);
+
 private slots:
     void onAddTask();
     void onRemoveTask();
@@ -32,6 +45,7 @@ private slots:
     void onToolActivated(const QString& typeId);
     void onToolDropped(const QString& typeId, const QPointF& scenePos);
     void onNodeEditRequested(const QString& nodeId);
+    void onNodeContextMenu(const QString& nodeId, const QPoint& screenPos);
     void onHighlightTick();
     void onDiagTick();
     void onOpenProject();
@@ -55,12 +69,17 @@ private:
     QString           m_projectFilePath;
     bool              m_running{ false };
 
+    MultiDisplayWidget* m_multiDisplay{ nullptr }; // 多个图像显示窗口
     LogPanelWidget*   m_logPanel{ nullptr };
-    QAction*          m_logToggleAction{ nullptr };
+    BlockTerminalPanel* m_blockTermPanel{ nullptr }; // 顶层块对外终端
+    QTabWidget*       m_bottomTabs{ nullptr };       // 底部：日志 / 块终端
 
     TaskStatusPanel*  m_statusPanel{ nullptr };
     QDockWidget*      m_statusDock{ nullptr };
     QAction*          m_statusToggleAction{ nullptr };
     QTimer*           m_statusTimer{ nullptr };
+    QDialog*          m_statusDialog{ nullptr }; // 运行状态：非模态弹窗，不再占右侧 dock
     QTimer*           m_diagTimer{ nullptr };   // 内存/工具实例诊断采样（10s）
+
+    CommDialog*       m_commDialog{ nullptr };  // 通信设置与测试：非模态弹窗，首次点「通信」时创建
 };

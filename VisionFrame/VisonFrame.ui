@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>725</width>
-    <height>440</height>
+    <width>1440</width>
+    <height>900</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -67,7 +67,7 @@
        <item>
         <widget class="QLabel" name="labelTask">
          <property name="text">
-          <string>任务</string>
+          <string>块</string>
          </property>
         </widget>
        </item>
@@ -182,6 +182,14 @@
      <enum>QToolButton::InstantPopup</enum>
     </property>
    </widget>
+   <widget class="QToolButton" name="m_helpBtn">
+    <property name="text">
+     <string>帮助</string>
+    </property>
+    <property name="popupMode">
+     <enum>QToolButton::InstantPopup</enum>
+    </property>
+   </widget>
   </widget>
   <widget class="QToolBar" name="m_runBar">
    <property name="windowTitle">
@@ -230,6 +238,22 @@
       </spacer>
      </item>
      <item>
+      <widget class="QPushButton" name="m_commBtn">
+       <property name="minimumSize">
+        <size>
+         <width>88</width>
+         <height>40</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>打开通信设置与测试窗口</string>
+       </property>
+       <property name="text">
+        <string>通信</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="m_runToggleBtn">
        <property name="text">
         <string>运行</string>
@@ -241,7 +265,7 @@
         </size>
        </property>
        <property name="toolTip">
-        <string>运行 / 停止所有任务</string>
+        <string>运行 / 停止所有块</string>
        </property>
       </widget>
      </item>
@@ -328,7 +352,7 @@
     <string>+</string>
    </property>
    <property name="toolTip">
-    <string>添加任务</string>
+    <string>新建块</string>
    </property>
   </action>
   <action name="actionDelTask">
@@ -336,7 +360,7 @@
     <string>-</string>
    </property>
    <property name="toolTip">
-    <string>删除任务</string>
+    <string>删除块</string>
    </property>
   </action>
   <action name="actionStep">

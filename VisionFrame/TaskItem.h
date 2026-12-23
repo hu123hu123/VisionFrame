@@ -71,8 +71,28 @@ public:
 	// 同步执行一轮拓扑通行（供“单步”使用，仅在任务未运行时调用）。
 	void runOnce();
 
+	// —— 参数面板「执行」用（v4）——
+	// 用给定输入执行图中某个节点一次，并把输出写回该节点的缓存（线程安全）。
+	// 任务正在运行时直接返回 ToolError，避免与工作线程抢占同一组工具实例。
+	ToolResult runNodeOnce(const QString& nodeId, const std::map<std::string, NodeData>& inputs,
+		std::map<std::string, NodeData>* outputs = nullptr);
+
+	// 从图的起点按拓扑序执行到 targetNode（含目标节点），用于「参数面板里一键把链路跑通」。
+	ToolResult runChainUpTo(const QString& targetNodeId);
+
 	// 线程安全读取某节点最近输出（供图像显示）。
 	bool snapshotNodeOutputs(const QString& nodeId, std::map<std::string, NodeData>& out) const;
+
+	// ---- 执行数据与界面分离 ----
+	// 输出不再写进 GraphNodeData::outputs（那是界面在画的同一份数据），
+	// 而是存在 TaskItem 内部的 m_nodeOutputs，界面只能通过 snapshotNodeOutputs 加锁读快照。
+	void clearNodeOutputs();
+
+	// 取工具实例的引用（加锁拷贝 shared_ptr）：
+	// 界面替换实例后，执行线程手上这份仍然有效，本轮跑完自然释放。
+	std::shared_ptr<FrameToolBase> acquireTool(const QString& nodeId) const;
+	// 界面改完参数后整体替换实例（原子替换 node->tool）
+	bool replaceTool(const QString& nodeId, std::shared_ptr<FrameToolBase> tool);
 
 	// 释放全部节点输出图像（停止运行后图像不再被引用，避免常驻内存）。
 	void releaseGraphOutputs();
@@ -98,6 +118,17 @@ private:
 	void run() override;
 	void doTask();
 	void executeGraphOnce();
+
+	// 执行一张图（可递归：图里有 ToolBlock 容器时递归进去）
+	//   externalIn：容器外部喂进子图的输入，key = "nodeId.pinName"
+	//   externalOut：执行完把子图各节点的输出按 key 带出去（顶层传 nullptr）
+	// 这个顶层块的对外终端（= 图里没被上游喂的输入 / 没被下游消费的输出）。
+	// 顶层块和嵌套块用的是同一套推导，区别只在执行单元：顶层块独占线程。
+	std::vector<FTerminal> blockTerminals() const;
+
+	ToolResult runGraph(TaskGraph& graph,
+	                    const QHash<QString, NodeData>& externalIn,
+	                    QHash<QString, NodeData>* externalOut);
 	void registerQueue();
 
 private:
@@ -109,7 +140,10 @@ private:
 	std::atomic<bool>                          m_stop{ false };
 
 	TaskGraph                                 m_graph;
-	mutable QMutex                            m_outputMutex;  // 保护各节点 outputs 与 m_currentNodeId
+	mutable QMutex                            m_outputMutex;  // 保护 m_nodeOutputs 与 m_currentNodeId
+	mutable QMutex                            m_nodeMutex;    // 保护 node->tool 的取用与替换
+	// 执行结果存在这里，不写进 GraphNodeData::outputs（那份是界面在用的）
+	QHash<QString, std::map<std::string, NodeData>> m_nodeOutputs;
 	std::atomic<int>                          m_frameCounter{ 0 };
 	QString                                   m_currentNodeId; // 运行态高亮节点
 	QHash<QString, NodeRunState>              m_nodeStates;    // 各节点运行态

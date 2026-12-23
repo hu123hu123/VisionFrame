@@ -1,4 +1,7 @@
 #include "NodeEditorScene.h"
+#include <set>
+#include <QGraphicsSceneContextMenuEvent>
+#include "Graph/ToolBlock.h"
 #include "NodeGraphicsItem.h"
 #include "PinItem.h"
 #include "WireItem.h"
@@ -16,6 +19,15 @@ void NodeEditorScene::setGraph(TaskGraph* g)
 {
     m_graph = g;
     rebuild();
+}
+
+void NodeEditorScene::setEditEnabled(bool b)
+{
+    m_editEnabled = b;
+    // 运行中仍然可以看、可以选，但不能拖动节点改变布局
+    for (NodeGraphicsItem* item : m_nodeItems)
+        if (item)
+            item->setFlag(QGraphicsItem::ItemIsMovable, b);
 }
 
 void NodeEditorScene::rebuild()
@@ -48,6 +60,57 @@ void NodeEditorScene::rebuild()
         addWireItem(e);
 }
 
+void NodeEditorScene::updateNodeValues(const QString& nodeId,
+                                       const std::map<std::string, NodeData>& outputs)
+{
+    if (NodeGraphicsItem* item = m_nodeItems.value(nodeId))
+        item->setValueSnapshot(outputs);
+}
+
+void NodeEditorScene::refreshNodePins(const QString& nodeId)
+{
+    if (!m_graph)
+        return;
+
+    GraphNodeData* node = m_graph->findNode(nodeId);
+    if (!node || !node->tool)
+        return;
+
+    // 1) 按当前 GetTerminals() 清理引用了已消失终端的边
+    std::set<QString> inPins, outPins;
+    const std::vector<FTerminal> ports = nodeTerminals(*node);
+    for (const FTerminal& p : ports)
+        (p.isInput ? inPins : outPins).insert(QString::fromStdString(p.name));
+
+    bool edgeRemoved = false;
+    for (int i = m_graph->edges.size() - 1; i >= 0; --i)
+    {
+        const GraphEdgeData& e = m_graph->edges[i];
+        const bool badFrom = (e.fromNode == nodeId && outPins.find(e.fromPin) == outPins.end());
+        const bool badTo = (e.toNode == nodeId && inPins.find(e.toPin) == inPins.end());
+        if (badFrom || badTo)
+        {
+            m_graph->edges.removeAt(i);
+            edgeRemoved = true;
+        }
+    }
+
+    // 2) 记住选中项，整场景重建后恢复
+    QSet<QString> selected;
+    for (QGraphicsItem* item : selectedItems())
+        if (auto* ni = dynamic_cast<NodeGraphicsItem*>(item))
+            selected.insert(ni->nodeId());
+
+    rebuild();
+
+    for (const QString& id : selected)
+        if (auto* ni = m_nodeItems.value(id))
+            ni->setSelected(true);
+
+    if (edgeRemoved)
+        emit graphChanged();
+}
+
 void NodeEditorScene::addNode(const QString& typeId, const QPointF& scenePos)
 {
     if (!m_graph)
@@ -72,6 +135,19 @@ void NodeEditorScene::applyRunStates(const QHash<QString, NodeRunState>& states)
 {
     for (auto it = m_nodeItems.begin(); it != m_nodeItems.end(); ++it)
         it.value()->setRunState(states.value(it.key(), NodeRunState::Idle));
+}
+
+void NodeEditorScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
+{
+    if (auto* item = dynamic_cast<NodeGraphicsItem*>(itemAt(event->scenePos(), QTransform())))
+    {
+        emit nodeContextMenuRequested(item->nodeId(), event->screenPos());
+        event->accept();
+        return;
+    }
+    // 空白处：交给宿主弹"添加节点"菜单
+    emit blankContextMenuRequested(event->screenPos(), event->scenePos());
+    event->accept();
 }
 
 void NodeEditorScene::deleteSelection()

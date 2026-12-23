@@ -1,4 +1,5 @@
 #include "TaskStatusPanel.h"
+#include "ui_TaskStatusPanel.h"
 #include "TaskItem.h"
 
 #include <QTreeWidget>
@@ -36,22 +37,19 @@ QColor stateColor(NodeRunState s)
 
 TaskStatusPanel::TaskStatusPanel(QWidget* parent)
     : QWidget(parent)
+    , ui(new Ui::TaskStatusPanel)
 {
-    m_tree = new QTreeWidget(this);
-    m_tree->setColumnCount(2);
-    m_tree->setHeaderLabels(QStringList() << QString::fromUtf8("任务 / 工具") << QString::fromUtf8("状态"));
-    m_tree->setRootIsDecorated(true);
-    m_tree->setAlternatingRowColors(true);
-    m_tree->setUniformRowHeights(true);
+    ui->setupUi(this);
 
-    QHeaderView* header = m_tree->header();
+    QHeaderView* header = ui->m_tree->header();
     header->setStretchLastSection(false);
     header->setSectionResizeMode(0, QHeaderView::Stretch);
     header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+}
 
-    auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(0, 0, 0, 0);
-    lay->addWidget(m_tree);
+TaskStatusPanel::~TaskStatusPanel()
+{
+    delete ui;
 }
 
 void TaskStatusPanel::refresh(const QVector<TaskItem*>& tasks)
@@ -75,21 +73,21 @@ void TaskStatusPanel::refresh(const QVector<TaskItem*>& tasks)
         return;
 
     QSet<QString> expanded;
-    for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+    for (int i = 0; i < ui->m_tree->topLevelItemCount(); ++i)
     {
-        QTreeWidgetItem* item = m_tree->topLevelItem(i);
+        QTreeWidgetItem* item = ui->m_tree->topLevelItem(i);
         if (item->isExpanded())
             expanded.insert(item->text(0));
     }
 
-    m_tree->clear();
+    ui->m_tree->clear();
 
     const QColor runningColor(46, 125, 50);
     const QColor stoppedColor(144, 144, 144);
 
     for (const TaskItem* t : tasks)
     {
-        auto* taskItem = new QTreeWidgetItem(m_tree);
+        auto* taskItem = new QTreeWidgetItem(ui->m_tree);
         taskItem->setText(0, t->taskName());
         taskItem->setText(1, t->isRunning() ? QString::fromUtf8("运行中") : QString::fromUtf8("已停止"));
         taskItem->setForeground(1, QBrush(t->isRunning() ? runningColor : stoppedColor));

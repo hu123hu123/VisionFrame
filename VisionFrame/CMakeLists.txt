@@ -1,17 +1,36 @@
 # VisionFrame 主程序（Qt Widgets Application，依赖 3 个内部库 + OpenCV）
 # 输出：App/VisionFrame.exe
 
+# 通信设置弹窗：只有找到 QTCommunication 时才编（见顶层 CMakeLists 的 VF_COMM_ENABLED）
+set(VF_COMM_SOURCES "")
+if(VF_COMM_ENABLED)
+    list(APPEND VF_COMM_SOURCES
+        Comm/CommDialog.cpp
+        Comm/CommDialog.h
+        Comm/CommDialog.ui
+    )
+endif()
+
 add_executable(VisionFrame WIN32
     main.cpp
     VisonFrame.cpp
     VisonFrame.h
     VisonFrame.ui
     VisonFrame.qrc
+    ${VF_COMM_SOURCES}
     TaskItem.cpp        TaskItem.h
     GlobalConfig.cpp    GlobalConfig.h
     ProjectConfig.cpp   ProjectConfig.h
     TaskController.cpp TaskController.h
     Graph/TaskGraph.cpp Graph/TaskGraph.h
+    Graph/PortConfig.cpp Graph/PortConfig.h
+    Graph/ToolBlock.cpp Graph/ToolBlock.h
+    ToolBlockEditor.cpp ToolBlockEditor.h ToolBlockEditor.ui
+    BlockTerminalPanel.cpp BlockTerminalPanel.h BlockTerminalPanel.ui
+    # 终端树：与界面程序集共源码（不链接其 DLL），两边行为一致
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI/TerminalPicker.cpp
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI/TerminalPicker.h
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI/TerminalPicker.ui
     NodeEditor/NodeEditorScene.cpp NodeEditor/NodeEditorScene.h
     NodeEditor/NodeEditorView.cpp NodeEditor/NodeEditorView.h
     NodeEditor/NodeGraphicsItem.cpp NodeEditor/NodeGraphicsItem.h
@@ -19,12 +38,20 @@ add_executable(VisionFrame WIN32
     NodeEditor/WireItem.cpp NodeEditor/WireItem.h
     NodeEditor/ToolPaletteWidget.cpp NodeEditor/ToolPaletteWidget.h
     NodeEditor/ToolPluginManager.cpp NodeEditor/ToolPluginManager.h
+    NodeEditor/EditorToolHost.cpp NodeEditor/EditorToolHost.h
+    NodeEditor/ToolIcons.cpp NodeEditor/ToolIcons.h
+    icons.qrc                             # 工具图标（:/vf/icons/*.svg）
     Display/ImageDisplayWidget.cpp Display/ImageDisplayWidget.h
+    Display/MultiDisplayWidget.cpp Display/MultiDisplayWidget.h
+    Display/MultiDisplayWidget.ui
+    Display/DisplayCard.ui
     Display/ImageDisplayWidget.ui
     Log/QtLogBridge.cpp Log/QtLogBridge.h
     Log/LogTableModel.cpp Log/LogTableModel.h
     Log/LogPanelWidget.cpp Log/LogPanelWidget.h
+    Log/LogPanelWidget.ui
     TaskStatusPanel.cpp TaskStatusPanel.h
+    TaskStatusPanel.ui
 )
 
 if(WIN32)
@@ -38,6 +65,7 @@ target_include_directories(VisionFrame PRIVATE
     ${CMAKE_SOURCE_DIR}/FrameQueueTool    # 引用静态库内部头（FrameEnQueueTool.h 等）
     ${CMAKE_SOURCE_DIR}/FrameImageView    # 引用 ImageViewWidget.h 等对外头
     ${CMAKE_SOURCE_DIR}/FrameToolRegistry # 引用 ToolFactory.h / FrameToolPlugin.h（工具注册表）
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI  # 引用 TerminalPicker.h（终端树，源码复用）
     ${VF_INCLUDE_DIR}                     # 引用 Include/include 中的对外头
     ${OpenCV_INCLUDE_DIRS}
 )
@@ -52,9 +80,15 @@ target_link_libraries(VisionFrame PRIVATE
     FrameQueueTool
     FrameToolRegistry
     FrameLog
-    Qt5::Core Qt5::Gui Qt5::Widgets
+    Qt5::Core Qt5::Gui Qt5::Widgets Qt5::Svg   # Svg: 工具箱/对话框图标（QSvgRenderer 自绘）
     ${OpenCV_LIBS}
 )
+
+if(VF_COMM_ENABLED)
+    # 通信设置弹窗：通道表走 FrameComm（与插件共享同一单例），参数页走 QTCommunicationCtrl
+    target_compile_definitions(VisionFrame PRIVATE VF_HAS_COMM)
+    target_link_libraries(VisionFrame PRIVATE FrameComm comm::Core comm::Ctrl)
+endif()
 
 set_target_properties(VisionFrame PROPERTIES
     OUTPUT_NAME       "VisionFrame"
@@ -104,6 +138,7 @@ set(OPENCV_BIN  "${CMAKE_SOURCE_DIR}/Include/opencv4120/x64/bin"        CACHE PA
 set(_dll_qt_core       "$<IF:$<CONFIG:Debug>,Qt5Cored.dll,Qt5Core.dll>")
 set(_dll_qt_gui        "$<IF:$<CONFIG:Debug>,Qt5Guid.dll,Qt5Gui.dll>")
 set(_dll_qt_widgets    "$<IF:$<CONFIG:Debug>,Qt5Widgetsd.dll,Qt5Widgets.dll>")
+set(_dll_qt_svg        "$<IF:$<CONFIG:Debug>,Qt5Svgd.dll,Qt5Svg.dll>")   # 工具图标渲染（QSvgRenderer）
 set(_dll_qt_platform   "$<IF:$<CONFIG:Debug>,qwindowsd.dll,qwindows.dll>")
 set(_dll_opencv        "$<IF:$<CONFIG:Debug>,opencv_world4120d.dll,opencv_world4120.dll>")
 
@@ -112,6 +147,7 @@ add_custom_command(TARGET VisionFrame POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${QT_BIN}/${_dll_qt_core}"      "$<TARGET_FILE_DIR:VisionFrame>/${_dll_qt_core}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${QT_BIN}/${_dll_qt_gui}"       "$<TARGET_FILE_DIR:VisionFrame>/${_dll_qt_gui}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${QT_BIN}/${_dll_qt_widgets}"   "$<TARGET_FILE_DIR:VisionFrame>/${_dll_qt_widgets}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${QT_BIN}/${_dll_qt_svg}"       "$<TARGET_FILE_DIR:VisionFrame>/${_dll_qt_svg}"
     # Qt 平台插件放到 exe 同级的 platforms/
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:VisionFrame>/platforms"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${QT_PLUGINS}/${_dll_qt_platform}" "$<TARGET_FILE_DIR:VisionFrame>/platforms/${_dll_qt_platform}"
@@ -126,3 +162,54 @@ add_custom_command(TARGET VisionFrame POST_BUILD
     COMMENT "Copy third-party runtime DLLs to exe directory"
 )
 endif() # WIN32
+
+# 通信库运行期 DLL：exe 隐式链接 QTCommunicationCtrl，加载器在 main() 之前解析，
+# 必须与 exe 同级；FrameComm.dll 已在 FrameComm/CMakeLists 直接输出到 App/。
+if(VF_COMM_ENABLED AND WIN32)
+    add_custom_command(TARGET VisionFrame POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${VF_COMM_ROOT}/bin/QTCommunication.dll"
+                "$<TARGET_FILE_DIR:VisionFrame>/QTCommunication.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${VF_COMM_ROOT}/bin/QTCommunicationCtrl.dll"
+                "$<TARGET_FILE_DIR:VisionFrame>/QTCommunicationCtrl.dll"
+        COMMENT "Copy QTCommunication runtime DLLs to exe directory"
+    )
+endif()
+
+# 示例工程直接维护在 App/Examples（不在源码树里另存一份），所以这里不做同步。
+# 注意：cmake 的 clean 不会删 App/Examples，但如果手工删了 App/ 需要从版本库恢复。
+
+# ---------------------------------------------------------------------------
+# C# 脚本宿主：构建后自动 dotnet publish 到 <exe>/Bin/ScriptHost
+#
+# 没装 .NET SDK 的机器会自动跳过（只有「C# 脚本」工具不可用，其它工具不受影响）。
+# 不想每次构建都跑可以 -DVF_PUBLISH_SCRIPT_HOST=OFF
+# ---------------------------------------------------------------------------
+option(VF_PUBLISH_SCRIPT_HOST "构建后发布 C# 脚本宿主" ON)
+if(VF_PUBLISH_SCRIPT_HOST)
+    find_program(VF_DOTNET_EXE dotnet)
+    if(VF_DOTNET_EXE)
+        add_custom_command(TARGET VisionFrame POST_BUILD
+            COMMAND ${VF_DOTNET_EXE} publish "${CMAKE_SOURCE_DIR}/ScriptHost"
+                    -c Release -o "$<TARGET_FILE_DIR:VisionFrame>/Bin/ScriptHost" --nologo -v q
+            COMMENT "发布 C# 脚本宿主到 Bin/ScriptHost"
+            VERBATIM)
+    else()
+        message(STATUS "未找到 dotnet，跳过 C# 脚本宿主发布（「C# 脚本」工具将不可用）")
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# Release 不保留调试符号（Debug 保留，便于断点）
+#
+# 各模块的 POST_BUILD 都会把 dll 旁边的 .pdb 一起复制到运行目录，逐个改太散；
+# 这里在最后统一收尾：由脚本按配置决定删还是留。放在所有复制命令之后。
+# ---------------------------------------------------------------------------
+add_custom_command(TARGET VisionFrame POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+            -DDIR=$<TARGET_FILE_DIR:VisionFrame>
+            -DCONFIG=$<CONFIG>
+            -P "${CMAKE_SOURCE_DIR}/cmake/strip_pdb.cmake"
+    COMMENT "处理调试符号（Release 不保留 .pdb）"
+    VERBATIM)

@@ -1,6 +1,8 @@
 #include "ImageDisplayWidget.h"
+#include "Graph/ToolBlock.h"
 #include "ui_ImageDisplayWidget.h"
 #include "ImageViewWidget.h"
+#include "RoiImageViewWidget.h"
 #include "TaskItem.h"
 
 #include <QComboBox>
@@ -32,7 +34,10 @@ ImageDisplayWidget::ImageDisplayWidget(QWidget* parent)
     m_timer->start(33);
 }
 
-ImageDisplayWidget::~ImageDisplayWidget() = default;
+ImageDisplayWidget::~ImageDisplayWidget()
+{
+    exitRoiEdit();
+}
 
 void ImageDisplayWidget::setTasks(const QVector<TaskItem*>& tasks)
 {
@@ -75,12 +80,40 @@ void ImageDisplayWidget::onTaskChanged(int)
 
 void ImageDisplayWidget::onToolChanged(int)
 {
+    // 用户手动切换显示节点：若已不再指向 ROI 绑定工具则先解绑，
+    // 否则 ROI 会继续画在别的节点的图像上、却写回原工具。
+    if (m_roiTool)
+    {
+        TaskItem* t = currentTask();
+        const QString nodeId = ui->m_toolCombo->currentData().toString();
+        const GraphNodeData* n = t ? t->graph().findNode(nodeId) : nullptr;
+        if (!n || n->tool.get() != m_roiTool)
+            exitRoiEdit();
+    }
+
     rebuildOutputCombo();
     reloadPixmap();
 }
 
 void ImageDisplayWidget::rebuildToolCombo()
 {
+    // ROI 绑定的工具若已不属于当前任务（任务切换/删除/工程加载），先解绑
+    if (m_roiTool)
+    {
+        bool alive = false;
+        if (TaskItem* t = currentTask())
+        {
+            for (const auto& n : t->graph().nodes)
+                if (n.tool.get() == m_roiTool) { alive = true; break; }
+        }
+        if (!alive)
+            exitRoiEdit();
+    }
+
+    // 记录当前选择：重建后尽量恢复，否则会跳回首项
+    // （ROI 编辑中跳项会把 ROI 画到别的节点图像上）
+    const QString prevNodeId = ui->m_toolCombo->currentData().toString();
+
     ui->m_toolCombo->blockSignals(true);
     ui->m_toolCombo->clear();
     TaskItem* t = currentTask();
@@ -91,8 +124,8 @@ void ImageDisplayWidget::rebuildToolCombo()
         {
             if (!n.tool)
                 continue;
-            std::vector<FPort> ports;
-            n.tool->GetPorts(ports);
+            std::vector<FTerminal> ports;
+            ports = nodeTerminals(n);
             bool hasImageOut = false;
             for (const auto& p : ports)
                 if (!p.isInput && p.type == PinType::Image)
@@ -104,13 +137,22 @@ void ImageDisplayWidget::rebuildToolCombo()
                 ui->m_toolCombo->addItem(n.title, n.id);
         }
     }
+    if (!prevNodeId.isEmpty())
+    {
+        const int keep = ui->m_toolCombo->findData(prevNodeId);
+        if (keep >= 0)
+            ui->m_toolCombo->setCurrentIndex(keep);
+    }
     ui->m_toolCombo->blockSignals(false);
     rebuildOutputCombo();
     reloadPixmap();
 }
 
-void ImageDisplayWidget::rebuildOutputCombo()
+void ImageDisplayWidget::rebuildOutputCombo(const QString& preferPin)
 {
+    // 未指定时沿用当前输出终端名，重建后能对上就恢复（上游多输出终端时避免被重置到首项）
+    const QString prevPin = preferPin.isEmpty() ? ui->m_outputCombo->currentData().toString() : preferPin;
+
     ui->m_outputCombo->blockSignals(true);
     ui->m_outputCombo->clear();
     TaskItem* t = currentTask();
@@ -120,12 +162,18 @@ void ImageDisplayWidget::rebuildOutputCombo()
         const GraphNodeData* n = t->graph().findNode(nodeId);
         if (n && n->tool)
         {
-            std::vector<FPort> ports;
-            n->tool->GetPorts(ports);
+            std::vector<FTerminal> ports;
+            ports = nodeTerminals(*n);
             for (const auto& p : ports)
                 if (!p.isInput && p.type == PinType::Image)
                     ui->m_outputCombo->addItem(QString::fromStdString(p.name), QString::fromStdString(p.name));
         }
+    }
+    if (!prevPin.isEmpty())
+    {
+        const int keep = ui->m_outputCombo->findData(prevPin);
+        if (keep >= 0)
+            ui->m_outputCombo->setCurrentIndex(keep);
     }
     ui->m_outputCombo->blockSignals(false);
 }
@@ -162,5 +210,165 @@ void ImageDisplayWidget::reloadPixmap()
     m_lastOutName = outName;
     m_lastFrame = fc;
 
+    // 上游图像尺寸变化后，旧 ROI 可能落到图外：按新图重裁并回写工具，
+    // 避免 ImageShotTool 因 ROI 越界而静默返回 ToolError。
+    const QSize newSize = img.size();
+    const bool sizeChanged = (newSize != m_lastImageSize) && !newSize.isEmpty();
+    m_lastImageSize = newSize;
+
     ui->m_view->setImage(img);
+
+    if (m_roiTool && sizeChanged)
+        syncRoiToTool();
+}
+
+bool ImageDisplayWidget::showNodeInput(const QString& nodeId, const QString& inPin)
+{
+    TaskItem* t = currentTask();
+    if (!t)
+        return false;
+    const GraphEdgeData* e = t->graph().inputEdge(nodeId, inPin);
+    if (!e)
+        return false;
+
+    // 定位工具下拉到上游节点
+    const int toolIdx = ui->m_toolCombo->findData(e->fromNode);
+    if (toolIdx < 0)
+        return false;
+
+    // 全程阻塞下拉信号，切换完成后统一刷新一次。
+    // 若按信号连锁走：切节点会先以"空输出名"刷出空图，且当上游输出终端恰为首项时
+    // setCurrentIndex(0) 因索引未变不发射信号，图像将停在空图 -> enterRoiEdit 误判失败。
+    ui->m_toolCombo->blockSignals(true);
+    ui->m_toolCombo->setCurrentIndex(toolIdx);
+    ui->m_toolCombo->blockSignals(false);
+    rebuildOutputCombo(); // 按新节点重建输出下拉（内部自带信号屏蔽）
+
+    const int outIdx = ui->m_outputCombo->findData(e->fromPin);
+    if (outIdx >= 0)
+    {
+        ui->m_outputCombo->blockSignals(true);
+        ui->m_outputCombo->setCurrentIndex(outIdx);
+        ui->m_outputCombo->blockSignals(false);
+    }
+
+    reloadPixmap();
+    return true;
+}
+
+QRectF ImageDisplayWidget::clampRoiToImage(const QRectF& roi) const
+{
+    if (!roi.isValid())
+        return QRectF();
+    const QRectF img = ui->m_view->imageRect();
+    if (!img.isValid())
+        return roi; // 尚无图像：不做约束
+
+    QRectF c = roi.normalized();
+    c.setWidth(qMin(c.width(), img.width()));
+    c.setHeight(qMin(c.height(), img.height()));
+    // 先夹左上边界，再兜底夹右下（用 qMax 保证 min<=max，尺寸不足时仍落在图内）
+    c.moveLeft(qBound(img.left(), c.left(), qMax(img.left(), img.right() - c.width())));
+    c.moveTop(qBound(img.top(), c.top(), qMax(img.top(), img.bottom() - c.height())));
+    return c;
+}
+
+void ImageDisplayWidget::updateRoiHint()
+{
+    if (!ui->m_roiHint)
+        return;
+    if (!m_roiTool)
+    {
+        ui->m_roiHint->setVisible(false);
+        return;
+    }
+    const QRectF r = ui->m_view->roiRect();
+    if (r.isValid())
+    {
+        ui->m_roiHint->setText(QString::fromUtf8(
+            "ROI 编辑中：拖拽绘制 / 拖动移动 / 拖手柄改大小　x=%1 y=%2 w=%3 h=%4")
+            .arg(qRound(r.x())).arg(qRound(r.y()))
+            .arg(qRound(r.width())).arg(qRound(r.height())));
+    }
+    else
+    {
+        ui->m_roiHint->setText(QString::fromUtf8("ROI 编辑中：在图像上拖拽绘制 ROI"));
+    }
+    ui->m_roiHint->setVisible(true);
+}
+
+bool ImageDisplayWidget::enterRoiEdit(FrameToolBase* tool)
+{
+    if (!tool || !ui->m_view->hasImage())
+        return false;
+    exitRoiEdit();
+
+    // 恢复工具已保存的 ROI；否则放一个默认 ROI（图像中央 1/3）
+    FRect r;
+    QRectF want;
+    if (tool->getRoiRect(&r) && r.valid())
+        want = QRectF(r.x, r.y, r.w, r.h);
+    else
+    {
+        const QRectF ir = ui->m_view->imageRect();
+        want = QRectF(ir.x() + ir.width() / 6.0, ir.y() + ir.height() / 6.0,
+                      ir.width() / 3.0, ir.height() / 3.0);
+    }
+
+    // 图像尺寸可能已不同于 ROI 保存时（换上游/换相机），先裁到图内
+    const QRectF clamped = clampRoiToImage(want);
+    if (!clamped.isValid())
+        return false;
+
+    ui->m_view->setRoi(clamped);
+    ui->m_view->setRoiEditEnabled(true);
+    m_roiTool = tool;
+    m_roiChangedConn = connect(ui->m_view, &RoiImageViewWidget::roiChanged, this,
+        [this](const QRectF&) { syncRoiToTool(); });
+    syncRoiToTool(); // 首帧即把（可能被裁剪的）ROI 写回工具并刷新提示
+    return true;
+}
+
+void ImageDisplayWidget::exitRoiEdit()
+{
+    if (m_roiChangedConn)
+    {
+        disconnect(m_roiChangedConn);
+        m_roiChangedConn = QMetaObject::Connection();
+    }
+    m_roiTool = nullptr;
+    ui->m_view->setRoiEditEnabled(false);
+    ui->m_view->clearRoi();
+    updateRoiHint();
+}
+
+bool ImageDisplayWidget::isRoiEditing(const FrameToolBase* tool) const
+{
+    return m_roiTool && m_roiTool == tool;
+}
+
+void ImageDisplayWidget::syncRoiToTool()
+{
+    if (!m_roiTool)
+        return;
+
+    const QRectF raw = ui->m_view->roiRect();
+    if (raw.isValid()) // 无效 = 绘制被取消（面积过小），保留工具旧值
+    {
+        const QRectF clamped = clampRoiToImage(raw);
+        if (clamped.isValid())
+        {
+            // 越界部分裁剪后回写视图，保证画面所见与工具所得一致
+            if (clamped != raw)
+                ui->m_view->setRoi(clamped);
+
+            FRect fr;
+            fr.x = clamped.x();
+            fr.y = clamped.y();
+            fr.w = clamped.width();
+            fr.h = clamped.height();
+            m_roiTool->setRoiRect(fr);
+        }
+    }
+    updateRoiHint();
 }

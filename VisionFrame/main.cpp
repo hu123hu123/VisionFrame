@@ -57,7 +57,8 @@ static void installHeadlessSignals()
 // 无头运行：加载工程 -> 启动全部任务 -> 常驻直到收到停止信号
 static int runHeadless(QCoreApplication& app, const QString& projectPath)
 {
-    const int plugins = ToolPluginManager::loadAll();
+    // 无界面场景：只加载工具程序集，不拉起界面程序集（无需 Qt Widgets）
+    const int plugins = ToolPluginManager::loadAll(false);
     VFL_INFO("app") << "[headless] tool plugins registered: " << plugins;
 
     if (!ProjectConfig::instance().loadProject(projectPath))
@@ -113,6 +114,28 @@ int main(int argc, char* argv[])
         }
     }
 
+    // 非选项参数当作启动工程（GUI 模式下双击 .vfProj 即可打开）
+    QString startupProject = headlessProject;
+    if (!headless)
+    {
+        for (int i = 1; i < argc; ++i)
+        {
+            const QString a = QString::fromLocal8Bit(argv[i]);
+            if (!a.isEmpty() && !a.startsWith(QLatin1Char('-')))
+            {
+                startupProject = a;
+                break;
+            }
+        }
+    }
+
+    bool runOnStart = false;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--run"))
+            runOnStart = true;
+    }
+
     std::unique_ptr<QCoreApplication> app;
     if (headless)
         app = std::make_unique<QCoreApplication>(argc, argv);
@@ -148,6 +171,15 @@ int main(int argc, char* argv[])
 
     VisionFrame window;
     window.show();
+
+    if (!startupProject.isEmpty())
+    {
+        // 等事件循环起来再加载：加载会重建蓝图场景，需要控件已就绪
+        QTimer::singleShot(0, &window, [&window, startupProject, runOnStart]() {
+            if (window.openProjectFile(startupProject) && runOnStart)
+                QTimer::singleShot(600, &window, [&window]() { window.startAllBlocks(); });
+        });
+    }
 
     const int rc = app->exec();
     VFL_INFO("app") << "VisionFrame exiting, code=" << rc;

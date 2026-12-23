@@ -6,7 +6,7 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsScene>
 
-PinItem::PinItem(const FPort& port, bool isInput, NodeGraphicsItem* parent)
+PinItem::PinItem(const FTerminal& port, bool isInput, NodeGraphicsItem* parent)
     : QGraphicsObject(parent), m_port(port), m_input(isInput), m_node(parent)
 {
     setAcceptHoverEvents(true);

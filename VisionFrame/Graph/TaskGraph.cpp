@@ -1,3 +1,4 @@
+#include "Graph/ToolBlock.h"
 #include "TaskGraph.h"
 #include <QJsonDocument>
 #include <QHash>
@@ -33,12 +34,11 @@ const GraphEdgeData* TaskGraph::inputEdge(const QString& toNode, const QString& 
     return nullptr;
 }
 
-static bool getPort(const GraphNodeData& n, const QString& name, bool isInput, FPort& out)
+static bool getPort(const GraphNodeData& n, const QString& name, bool isInput, FTerminal& out)
 {
     if (!n.tool)
         return false;
-    std::vector<FPort> ports;
-    n.tool->GetPorts(ports);
+    const std::vector<FTerminal> ports = nodeTerminals(n);
     for (const auto& p : ports)
     {
         if (p.isInput == isInput && QString::fromStdString(p.name) == name)
@@ -67,25 +67,25 @@ bool TaskGraph::canConnect(const QString& fromNode, const QString& fromPin,
         if (why) *why = QString::fromUtf8("不能连接自身");
         return false;
     }
-    FPort fp, tp;
+    FTerminal fp, tp;
     if (!getPort(*fn, fromPin, false, fp))
     {
-        if (why) *why = QString::fromUtf8("输出引脚不存在");
+        if (why) *why = QString::fromUtf8("输出终端不存在");
         return false;
     }
     if (!getPort(*tn, toPin, true, tp))
     {
-        if (why) *why = QString::fromUtf8("输入引脚不存在");
+        if (why) *why = QString::fromUtf8("输入终端不存在");
         return false;
     }
     if (inputEdge(toNode, toPin))
     {
-        if (why) *why = QString::fromUtf8("输入引脚已有连线");
+        if (why) *why = QString::fromUtf8("输入终端已有连线");
         return false;
     }
     if (fp.type != tp.type && fp.type != PinType::Any && tp.type != PinType::Any)
     {
-        if (why) *why = QString::fromUtf8("引脚类型不匹配");
+        if (why) *why = QString::fromUtf8("终端类型不匹配");
         return false;
     }
     // 环检测：临时加入该边，若无法拓扑排序则有环。
@@ -165,6 +165,43 @@ QJsonObject TaskGraph::toJson() const
         o["title"] = n.title;
         o["x"] = n.pos.x();
         o["y"] = n.pos.y();
+        // 终端布局调整（删减/追加/重命名），空配置不写
+        if (!n.portConfig.removed.isEmpty() || !n.portConfig.added.isEmpty()
+            || !n.portConfig.extra.isEmpty() || !n.portConfig.labels.isEmpty())
+        {
+            QJsonObject pc;
+            if (!n.portConfig.removed.isEmpty())
+                pc["removed"] = QJsonArray::fromStringList(n.portConfig.removed);
+            if (!n.portConfig.added.isEmpty())
+                pc["added"] = QJsonArray::fromStringList(n.portConfig.added);
+            if (!n.portConfig.extra.isEmpty())
+            {
+                QJsonArray ea2;
+                for (const ExtraPort& e : n.portConfig.extra)
+                {
+                    QJsonObject eo;
+                    eo["name"] = e.name;
+                    eo["label"] = e.label;
+                    eo["type"] = e.type;
+                    eo["isInput"] = e.isInput;
+                    ea2.append(eo);
+                }
+                pc["extra"] = ea2;
+            }
+            if (!n.portConfig.labels.isEmpty())
+            {
+                QJsonObject lo;
+                for (auto it = n.portConfig.labels.constBegin(); it != n.portConfig.labels.constEnd(); ++it)
+                    lo[it.key()] = it.value();
+                pc["labels"] = lo;
+            }
+            o["portConfig"] = pc;
+        }
+
+        // ToolBlock：递归保存子图
+        if (n.subGraph)
+            o["subGraph"] = n.subGraph->toJson();
+
         if (n.tool)
         {
             const std::string ps = n.tool->SaveParamsToJson();
@@ -208,8 +245,46 @@ void TaskGraph::fromJson(const QJsonObject& obj, const std::function<FrameToolBa
         n.toolTypeId = o["type"].toString();
         n.title = o["title"].toString();
         n.pos = QPointF(o["x"].toDouble(), o["y"].toDouble());
-        if (factory)
+
+        const QJsonObject pc = o["portConfig"].toObject();
+        if (!pc.isEmpty())
+        {
+            const QJsonArray ra = pc["removed"].toArray();
+            for (const auto& rv : ra)
+                n.portConfig.removed.append(rv.toString());
+
+            const QJsonArray aa = pc["added"].toArray();
+            for (const auto& av : aa)
+                n.portConfig.added.append(av.toString());
+
+            const QJsonArray ea2 = pc["extra"].toArray();
+            for (const auto& ev : ea2)
+            {
+                const QJsonObject eo = ev.toObject();
+                ExtraPort e;
+                e.name = eo["name"].toString();
+                e.label = eo["label"].toString();
+                e.type = eo["type"].toInt(static_cast<int>(PinType::Double));
+                e.isInput = eo["isInput"].toBool(true);
+                if (!e.name.isEmpty())
+                    n.portConfig.extra.append(e);
+            }
+
+            const QJsonObject lo = pc["labels"].toObject();
+            for (auto it2 = lo.constBegin(); it2 != lo.constEnd(); ++it2)
+                n.portConfig.labels.insert(it2.key(), it2.value().toString());
+        }
+        // ToolBlock：递归还原子图（此时 tool 仍为空）
+        const QJsonObject sub = o["subGraph"].toObject();
+        if (!sub.isEmpty())
+        {
+            n.subGraph = std::make_shared<TaskGraph>();
+            n.subGraph->fromJson(sub, factory);
+        }
+        else if (factory)
+        {
             n.tool.reset(factory(n.toolTypeId));
+        }
         const QJsonObject po = o["params"].toObject();
         if (!po.isEmpty() && n.tool)
         {

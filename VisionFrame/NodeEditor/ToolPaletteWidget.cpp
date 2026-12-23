@@ -1,5 +1,7 @@
 #include "ToolPaletteWidget.h"
+#include "Graph/ToolBlock.h"
 #include "ToolFactory.h"
+#include "ToolIcons.h"
 #include <QMimeData>
 #include <QTreeWidgetItem>
 
@@ -10,6 +12,7 @@ ToolPaletteWidget::ToolPaletteWidget(QWidget* parent)
     setDragEnabled(true);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setUniformRowHeights(true);
+    setIconSize(QSize(20, 20));
     reload();
     connect(this, &QTreeWidget::itemDoubleClicked, this, &ToolPaletteWidget::onItemDoubleClicked);
 }
@@ -29,10 +32,28 @@ void ToolPaletteWidget::reload()
             auto* child = new QTreeWidgetItem(top, { e.displayName });
             child->setData(0, Qt::UserRole, e.typeId);
             child->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+            const QIcon ic = ToolIcons::icon(e.icon);
+            if (!ic.isNull())
+                child->setIcon(0, ic);
+            child->setToolTip(0, QStringLiteral("%1  (%2)").arg(e.displayName, e.typeId));
         }
         addTopLevelItem(top);
         top->setExpanded(true);
     }
+
+    // 容器单独一组：ToolBlock 不是工具（不在 ToolFactory 里注册），但要能从工具树拖出来
+    auto* boxTop = new QTreeWidgetItem(this, { QString::fromUtf8("容器") });
+    boxTop->setFlags(Qt::ItemIsEnabled);
+    auto* boxItem = new QTreeWidgetItem(boxTop, { QStringLiteral("ToolBlock") });
+    boxItem->setData(0, Qt::UserRole, QString::fromUtf8(kToolBlockTypeId));
+    boxItem->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+    boxItem->setToolTip(0, QString::fromUtf8(
+        "ToolBlock 容器：内部是一张子图，双击进入编辑；对外终端由子图自动推导"));
+    const QIcon boxIcon = ToolIcons::icon(QStringLiteral("block"));
+    if (!boxIcon.isNull())
+        boxItem->setIcon(0, boxIcon);
+    addTopLevelItem(boxTop);
+    boxTop->setExpanded(true);
 }
 
 void ToolPaletteWidget::onItemDoubleClicked(QTreeWidgetItem* item, int column)

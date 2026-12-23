@@ -5,12 +5,12 @@
 
 class NodeGraphicsItem;
 
-// 节点引脚（端口）。输出引脚可拖出连线，输入引脚接受连入。
+// 节点终端（终端）。输出终端可拖出连线，输入终端接受连入。
 class PinItem : public QGraphicsObject
 {
     Q_OBJECT
 public:
-    PinItem(const FPort& port, bool isInput, NodeGraphicsItem* parent);
+    PinItem(const FTerminal& port, bool isInput, NodeGraphicsItem* parent);
 
     QRectF boundingRect() const override { return QRectF(-6, -6, 12, 12); }
     void paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget* widget) override;
@@ -36,7 +36,7 @@ protected:
     void mouseReleaseEvent(QGraphicsSceneMouseEvent* e) override;
 
 private:
-    FPort m_port;
+    FTerminal m_port;
     bool m_input;
     bool m_dragging{ false };
     NodeGraphicsItem* m_node;

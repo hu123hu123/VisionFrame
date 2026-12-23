@@ -54,6 +54,19 @@
       </widget>
      </item>
      <item>
+      <widget class="QLabel" name="m_roiHint">
+       <property name="text">
+        <string>ROI 编辑中</string>
+       </property>
+       <property name="visible">
+        <bool>false</bool>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color:#1a7f4b; font-weight:600;</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <spacer name="headerSpacer">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
@@ -99,7 +112,7 @@
     </widget>
    </item>
    <item>
-    <widget class="ImageViewWidget" name="m_view">
+    <widget class="RoiImageViewWidget" name="m_view">
      <property name="sizePolicy">
       <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
        <horstretch>0</horstretch>
@@ -112,9 +125,9 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>ImageViewWidget</class>
+   <class>RoiImageViewWidget</class>
    <extends>QGraphicsView</extends>
-   <header>ImageViewWidget.h</header>
+   <header>RoiImageViewWidget.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

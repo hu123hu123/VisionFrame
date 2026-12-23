@@ -11,9 +11,9 @@ class WireItem : public QObject, public QGraphicsPathItem
 {
     Q_OBJECT
 public:
-    // 真实连线：from 输出引脚 -> to 输入引脚。
+    // 真实连线：from 输出终端 -> to 输入终端。
     WireItem(PinItem* from, PinItem* to, QGraphicsItem* parent = nullptr);
-    // 临时连线：from 输出引脚 -> 自由端点（拖拽中）。
+    // 临时连线：from 输出终端 -> 自由端点（拖拽中）。
     WireItem(PinItem* from, const QPointF& sceneEnd, QGraphicsItem* parent = nullptr);
     ~WireItem() override;
 

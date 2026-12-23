@@ -1,6 +1,9 @@
 #include "NodeGraphicsItem.h"
+#include "Graph/ToolBlock.h"
 #include "PinItem.h"
 #include "NodeEditor/Style.h"
+#include <opencv2/core.hpp>
+#include <any>
 #include "ToolFactory.h"
 #include <QPainter>
 #include <QFontMetrics>
@@ -14,10 +17,9 @@ NodeGraphicsItem::NodeGraphicsItem(GraphNodeData* node, QGraphicsItem* parent)
     setFlag(ItemSendsGeometryChanges, true);
 
     QString title;
-    if (node && node->tool)
+    if (node && (node->tool || node->subGraph)) // 容器节点没有 tool，但同样要建终端
     {
-        std::vector<FPort> ports;
-        node->tool->GetPorts(ports);
+        const std::vector<FTerminal> ports = nodeTerminals(*node);
         for (const auto& p : ports)
         {
             if (p.isInput)
@@ -25,9 +27,21 @@ NodeGraphicsItem::NodeGraphicsItem(GraphNodeData* node, QGraphicsItem* parent)
             else
                 m_outputs.push_back(p);
         }
-        const ToolEntry* e = ToolFactory::instance().find(node->toolTypeId);
-        m_category = e ? e->category : QString();
+
+        if (node->subGraph)
+        {
+            // ToolBlock 容器：独立配色 + ▣ 标记，和普通工具区分开
+            m_category = QStringLiteral("容器");
+        }
+        else
+        {
+            const ToolEntry* e = ToolFactory::instance().find(node->toolTypeId);
+            m_category = e ? e->category : QString();
+        }
+
         title = node->title;
+        if (node->subGraph && !title.isEmpty())
+            title = QString::fromUtf8("\u25A3 ") + title; // ▣
     }
 
     m_width = computeBodyWidth(title);
@@ -50,7 +64,7 @@ double NodeGraphicsItem::computeBodyWidth(const QString& title) const
     for (const auto& p : m_outputs)
         maxOut = qMax(maxOut, double(fm.horizontalAdvance(QString::fromStdString(p.name))));
 
-    // 左右两栏，分别保证最长的输入/输出引脚名有足够空间，并额外留余量避免贴边。
+    // 左右两栏，分别保证最长的输入/输出终端名有足够空间，并额外留余量避免贴边。
     double w = 2.0 * maxIn + 48.0;
     w = qMax(w, 2.0 * maxOut + 40.0);
     w = qMax(w, double(bfm.horizontalAdvance(title)) + 32.0);
@@ -66,12 +80,83 @@ void NodeGraphicsItem::setRunState(NodeRunState s)
     update();
 }
 
+namespace {
+
+QString formatTerminalValue(const NodeData& data)
+{
+    if (const auto* m = std::any_cast<cv::Mat>(&data))
+        return m->empty() ? QString::fromUtf8("空")
+                          : QStringLiteral("%1x%2").arg(m->cols).arg(m->rows);
+    if (const auto* d = std::any_cast<double>(&data))
+        return QString::number(*d, 'f', 2);
+    if (const auto* i = std::any_cast<int>(&data))
+        return QString::number(*i);
+    if (const auto* b = std::any_cast<bool>(&data))
+        return *b ? QStringLiteral("true") : QStringLiteral("false");
+    if (const auto* str = std::any_cast<std::string>(&data))
+    {
+        QString t = QString::fromStdString(*str);
+        if (t.size() > 14)
+            t = t.left(13) + QString::fromUtf8("…");
+        return t;
+    }
+    return QString();
+}
+
+} // namespace
+
+int NodeGraphicsItem::valueRows() const
+{
+    return qMin(m_valueTexts.size(), 3); // 最多 3 行，避免节点过高
+}
+
+void NodeGraphicsItem::setValueSnapshot(const std::map<std::string, NodeData>& outputs)
+{
+    QVector<QPair<QString, QString>> next;
+    if (!outputs.empty())
+    {
+        for (const auto& pin : m_outputs)
+        {
+            auto it = outputs.find(pin.name);
+            if (it == outputs.end())
+                continue;
+            const QString val = formatTerminalValue(it->second);
+            if (val.isEmpty())
+                continue;
+            next.append(qMakePair(QString::fromStdString(pin.name), val));
+            if (next.size() >= 3)
+                break;
+        }
+    }
+
+    if (next.size() == m_valueTexts.size())
+    {
+        bool same = true;
+        for (int i = 0; i < next.size(); ++i)
+            if (next[i] != m_valueTexts[i])
+            {
+                same = false;
+                break;
+            }
+        if (same)
+            return; // 值没变就不重绘
+    }
+
+    m_valueTexts = next;
+    prepareGeometryChange(); // 高度可能变了
+    update();
+}
+
 QRectF NodeGraphicsItem::bodyRect() const
 {
     int rows = qMax<int>(m_inputs.size(), m_outputs.size());
     if (rows < 1)
         rows = 1;
-    return QRectF(0, 0, m_width, m_titleH + rows * m_pinH + 8.0);
+    double h = m_titleH + rows * m_pinH + 8.0;
+    const int vr = valueRows();
+    if (vr > 0)
+        h += vr * valueRowHeight() + 4.0;
+    return QRectF(0, 0, m_width, h);
 }
 
 QRectF NodeGraphicsItem::boundingRect() const
@@ -147,7 +232,7 @@ void NodeGraphicsItem::paint(QPainter* p, const QStyleOptionGraphicsItem*, QWidg
     p->drawText(titleRect, Qt::AlignCenter, m_node ? m_node->title : QString());
     p->setFont(QFont());
 
-    // 引脚名称
+    // 终端名称
     const QList<PinItem*> pins = pinItems();
     for (PinItem* pin : pins)
     {
@@ -159,6 +244,25 @@ void NodeGraphicsItem::paint(QPainter* p, const QStyleOptionGraphicsItem*, QWidg
         else
             p->drawText(QRectF(m_width / 2.0, y - 8.0, m_width / 2.0 - 14.0, 16.0),
                 Qt::AlignRight | Qt::AlignVCenter, pin->name());
+    }
+
+    // 底部：输出终端的当前值（只读缓存快照，不碰工作线程数据）
+    if (!m_valueTexts.isEmpty())
+    {
+        QFont small = p->font();
+        small.setPointSizeF(qMax(6.5, small.pointSizeF() - 2.0));
+        p->setFont(small);
+        p->setPen(QColor(0x7f, 0xc8, 0x7f));
+
+        double y = m_titleH + qMax<double>(m_inputs.size(), m_outputs.size()) * m_pinH + 4.0;
+        for (const auto& kv : m_valueTexts)
+        {
+            const QString line = kv.first + QLatin1Char(' ') + kv.second;
+            p->drawText(QRectF(10.0, y, m_width - 20.0, valueRowHeight()),
+                Qt::AlignLeft | Qt::AlignVCenter, line);
+            y += valueRowHeight();
+        }
+        p->setFont(QFont());
     }
 
     // 运行态高亮描边：执行中=绿、失败=红，否则仅保留选中描边

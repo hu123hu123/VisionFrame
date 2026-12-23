@@ -1,5 +1,6 @@
 #include "ToolPluginManager.h"
 #include "ToolFactory.h"
+#include "ToolEditorFactory.h"
 #include "FrameToolPlugin.h"
 #include "FrameLog.h"
 
@@ -7,6 +8,7 @@
 #include <QDir>
 #include <QLibrary>
 #include <QString>
+#include <QStringList>
 #include <memory>
 #include <vector>
 
@@ -20,7 +22,7 @@ std::vector<std::unique_ptr<QLibrary>>& loadedModules()
 }
 } // namespace
 
-int ToolPluginManager::loadAll()
+int ToolPluginManager::loadAll(bool loadUi)
 {
     const QString dir = QCoreApplication::applicationDirPath() + "/Bin/plugins";
     // 各平台动态库后缀（避免把 .pdb 等伴生文件当候选）
@@ -38,7 +40,8 @@ int ToolPluginManager::loadAll()
         return 0;
     }
 
-    int ok = 0;
+    int okTools = 0;
+    int okUi = 0;
     for (const QString& name : files)
     {
         const QString full = dir + "/" + name;
@@ -51,10 +54,11 @@ int ToolPluginManager::loadAll()
         }
 
         auto verFn = (VfPluginApiVersionFn)lib->resolve("vfPluginApiVersion");
-        auto regFn = (VfRegisterToolsFn)lib->resolve("vfRegisterTools");
-        if (!verFn || !regFn)
+        auto regToolsFn = (VfRegisterToolsFn)lib->resolve("vfRegisterTools");
+        auto regEditorsFn = (VfRegisterEditorsFn)lib->resolve("vfRegisterEditors");
+        if (!verFn || (!regToolsFn && !regEditorsFn))
         {
-            VFL_INFO("plugin") << "skip non-tool library: " << name.toStdString();
+            VFL_INFO("plugin") << "skip non-plugin library: " << name.toStdString();
             lib->unload();
             continue;
         }
@@ -69,12 +73,47 @@ int ToolPluginManager::loadAll()
             continue;
         }
 
-        regFn(&ToolFactory::instance());
-        loadedModules().push_back(std::move(lib));
-        ++ok;
-        VFL_INFO("plugin") << "tool plugin registered: " << name.toStdString();
+        bool registered = false;
+        if (regToolsFn)
+        {
+            regToolsFn(&ToolFactory::instance());
+            registered = true;
+            ++okTools;
+            VFL_INFO("plugin") << "tool plugin registered: " << name.toStdString();
+        }
+        if (regEditorsFn)
+        {
+            if (!loadUi)
+            {
+                // 无界面场景：界面程序集不必加载（不拉起 Qt Widgets 与界面 DLL）
+                VFL_INFO("plugin") << "ui plugin skipped: " << name.toStdString();
+            }
+            else
+            {
+                regEditorsFn(&ToolEditorFactory::instance());
+                registered = true;
+                ++okUi;
+                VFL_INFO("plugin") << "ui plugin registered: " << name.toStdString();
+            }
+        }
+
+        if (registered)
+            loadedModules().push_back(std::move(lib));
+        else
+            lib->unload();
     }
 
-    VFL_INFO("plugin") << "tool plugins loaded: " << ok;
-    return ok;
+    // 汇总已注册内容（typeId 列表便于排查"加载成功但工具没进工具箱"）
+    const QVector<ToolEntry>& all = ToolFactory::instance().tools();
+    QStringList ids;
+    ids.reserve(all.size());
+    for (const ToolEntry& t : all)
+        ids << t.typeId;
+
+    VFL_INFO("plugin") << "tool plugins loaded: " << okTools
+                       << ", tools: " << all.size()
+                       << " [" << ids.join(", ").toStdString() << "]";
+    VFL_INFO("plugin") << "ui plugins loaded: " << okUi
+                       << ", editors: " << ToolEditorFactory::instance().count();
+    return okTools + okUi;
 }

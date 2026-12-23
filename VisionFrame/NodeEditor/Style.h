@@ -23,10 +23,18 @@ inline QColor pinColor(PinType t)
 
 inline QColor categoryColor(const QString& category)
 {
-    if (category == QString::fromUtf8("图像源"))
-        return QColor(0x3a7bd5);
+    if (category == QString::fromUtf8("图像采集"))
+        return QColor(0x3a7bd5); // 蓝
     if (category == QString::fromUtf8("图像处理"))
-        return QColor(0x7a5cd0);
+        return QColor(0x7a5cd0); // 紫
+    if (category == QString::fromUtf8("定位"))
+        return QColor(0xd08a2a); // 橙
+    if (category == QString::fromUtf8("测量"))
+        return QColor(0x2fa36b); // 绿
+    if (category == QString::fromUtf8("逻辑"))
+        return QColor(0xc0506e); // 红
+    if (category == QString::fromUtf8("容器"))
+        return QColor(0x8a6d3b); // 棕，ToolBlock 专用
     return QColor(0x555555);
 }
 
