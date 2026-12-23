@@ -3,6 +3,10 @@
 #include <QObject>
 #include "ProjectConfig.h"   // 需要注册的头文件
 
+#ifdef VF_HAS_COMM
+#include "CommManager.h"     // 全局通信设置（通道表，进程唯一）
+#endif
+
 class GlobalConfig : public QObject
 {
     Q_OBJECT
@@ -20,6 +24,11 @@ public:
 
     // 注意：全局接口，只允许读取，不允许直接修改
     ProjectConfig& projectConfig() const { return m_projectConfig; }
+
+#ifdef VF_HAS_COMM
+    // 全局通信设置：通道表由「通信」弹窗编辑，随工程保存；收发工具只读引用
+    CommManager& comm() const { return CommManager::instance(); }
+#endif
 
     // 未来可添加更多：OtherConfig& otherConfig() const;
 
