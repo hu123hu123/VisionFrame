@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ImageShotToolWidget</class>
+ <widget class="QWidget" name="ImageShotToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>240</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>240</height></rect></property>
+   <layout class="QVBoxLayout" name="paramLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>6</number></property>
+    <property name="topMargin"><number>8</number></property>
+    <property name="rightMargin"><number>6</number></property>
+    <property name="bottomMargin"><number>6</number></property>
+    <item>
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>在图像区拖拽画出裁剪区域；拖内部移动、拖八个手柄改大小。
+ROI 随工程保存，点「执行」输出裁剪结果。</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="paramSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>240</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>6</number></property>
+    <property name="topMargin"><number>8</number></property>
+    <property name="rightMargin"><number>6</number></property>
+    <property name="bottomMargin"><number>6</number></property>
+    <item>
+     <widget class="QLabel" name="m_summary">
+      <property name="text"><string>尚未执行</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ImageSaveToolWidget</class>
+ <widget class="QWidget" name="ImageSaveToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>280</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>280</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelPath"><property name="text"><string>保存路径</string></property></widget></item>
+    <item row="0" column="1">
+     <widget class="QWidget" name="pathRow" native="true">
+      <layout class="QHBoxLayout" name="pathRowLayout">
+       <property name="spacing"><number>6</number></property>
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <item>
+        <widget class="QLineEdit" name="m_pathEdit">
+         <property name="placeholderText"><string>保存到哪里...</string></property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="m_browseBtn">
+         <property name="text"><string>浏览...</string></property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item row="1" column="0"><widget class="QLabel" name="labelFormat"><property name="text"><string>图像格式</string></property></widget></item>
+    <item row="1" column="1"><widget class="QComboBox" name="m_formatCombo"/></item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>280</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item>
+     <widget class="QLabel" name="m_summary">
+      <property name="text"><string>尚未保存</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

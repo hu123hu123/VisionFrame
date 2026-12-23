@@ -7,6 +7,10 @@
 #include <QJsonArray>
 #include "ToolFactory.h"
 
+#ifdef VF_HAS_COMM
+#include "CommManager.h"
+#endif
+
 void ProjectConfig::serialize(QDataStream& out) const
 {
     QVariantMap map;
@@ -106,18 +110,23 @@ QString ProjectConfig::normPath(QString p) const
 bool ProjectConfig::saveProject(const QString& filePath) const
 {
     QJsonObject root;
-    root["version"] = 1;
+    root["version"] = 2; // v2：顶层容器由 tasks 改为 blocks（ToolBlock）
     root["projectName"] = m_projectName;
 
     QJsonArray arr;
     for (TaskItem* t : taskItems)
     {
-        QJsonObject to;
-        to["taskName"] = t->taskName();
-        to["graph"] = t->graph().toJson();
-        arr.append(to);
+        QJsonObject bo;
+        bo["blockName"] = t->taskName();
+        bo["graph"] = t->graph().toJson();
+        arr.append(bo);
     }
-    root["tasks"] = arr;
+    root["blocks"] = arr;
+
+#ifdef VF_HAS_COMM
+    // 全局通信设置随工程走：通道表（含参数与自动连接开关）
+    root["comm"] = CommManager::instance().toJson();
+#endif
 
     QFile f(normPath(filePath));
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -145,15 +154,107 @@ bool ProjectConfig::loadProject(const QString& filePath)
     taskItems.clear();
 
     m_projectName = root["projectName"].toString();
-    const QJsonArray arr = root["tasks"].toArray();
+    // v2 起只认 blocks（ToolBlock）；旧的 tasks 结构不再兼容
+    const QJsonArray arr = root["blocks"].toArray();
     for (const QJsonValue& v : arr)
     {
-        const QJsonObject to = v.toObject();
+        const QJsonObject bo = v.toObject();
         auto* t = new TaskItem();
-        t->setTaskName(to["taskName"].toString(QStringLiteral("Task")));
-        t->graph().fromJson(to["graph"].toObject(),
+        t->setTaskName(bo["blockName"].toString(QStringLiteral("Block")));
+        t->graph().fromJson(bo["graph"].toObject(),
             [&](const QString& tid) { return ToolFactory::instance().create(tid); });
         taskItems.append(t);
     }
+
+#ifdef VF_HAS_COMM
+    // 通道先落表再按「自动连接」开链路：工具执行时才找得到通道
+    CommManager::instance().fromJson(root["comm"].toObject());
+    CommManager::instance().openAutoChannels();
+#endif
+    return true;
+}
+
+bool ProjectConfig::saveBlock(const TaskItem* block, const QString& filePath) const
+{
+    if (!block)
+        return false;
+
+    // TaskGraph::toJson() 是 const 的，这里只需常量访问
+    const TaskGraph& g = const_cast<TaskItem*>(block)->graph();
+
+    QJsonObject root;
+    root["version"] = 2;
+    root["kind"] = QStringLiteral("vfblock");
+    root["blockName"] = block->taskName();
+    root["graph"] = g.toJson();
+
+    QFile f(normPath(filePath));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    return true;
+}
+
+TaskItem* ProjectConfig::loadBlock(const QString& filePath)
+{
+    QFile f(normPath(filePath));
+    if (!f.open(QIODevice::ReadOnly))
+        return nullptr;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject())
+        return nullptr;
+
+    const QJsonObject root = doc.object();
+    const QJsonObject graphObj = root["graph"].toObject();
+    if (graphObj.isEmpty())
+        return nullptr;
+
+    auto* t = new TaskItem();
+    t->setTaskName(root["blockName"].toString(QFileInfo(filePath).completeBaseName()));
+    t->graph().fromJson(graphObj,
+        [](const QString& tid) { return ToolFactory::instance().create(tid); });
+    return t;
+}
+
+bool ProjectConfig::saveNode(const GraphNodeData& node, const QString& filePath) const
+{
+    // 单个工具用一个"只含它自己的图"包一层，复用现成的图序列化
+    TaskGraph tmp;
+    tmp.nodes.append(node); // 拷贝节点（工具是 shared_ptr，只读序列化，不转移所有权）
+
+    QJsonObject root;
+    root["version"] = 2;
+    root["kind"] = QStringLiteral("vftool");
+    root["graph"] = tmp.toJson();
+
+    QFile f(normPath(filePath));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    return true;
+}
+
+bool ProjectConfig::loadNodeInto(TaskGraph& graph, const QString& filePath, const QPointF& pos)
+{
+    QFile f(normPath(filePath));
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject())
+        return false;
+
+    const QJsonObject graphObj = doc.object()["graph"].toObject();
+    if (graphObj.isEmpty())
+        return false;
+
+    TaskGraph tmp;
+    tmp.fromJson(graphObj, [](const QString& tid) { return ToolFactory::instance().create(tid); });
+    if (tmp.nodes.isEmpty())
+        return false;
+
+    GraphNodeData n = tmp.nodes.first();
+    n.id = graph.newId();     // 换新 id，避免和当前图冲突
+    n.pos = pos;
+    graph.nodes.append(n);
     return true;
 }

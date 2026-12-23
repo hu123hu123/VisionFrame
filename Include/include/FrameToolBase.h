@@ -24,20 +24,31 @@ enum ToolResult
 	ToolError = 2         // 执行异常
 };
 
-// 引脚数据类型（蓝图式节点端口）。Image 引脚内部承载 cv::Mat（由图像工具与显示层解释）。
+// 终端数据类型。Image 终端内部承载 cv::Mat（由图像工具与显示层解释）。
 enum class PinType { Image, Bool, Int, Double, String, Any };
 
-// 引脚（端口）描述。
-struct FPort
+// 终端描述：工具通过 GetTerminals() 声明它对外暴露哪些终端。
+// 终端就是蓝图节点上的具名出入口，输入终端接收上游数据，输出终端产出结果。
+struct FTerminal
 {
-	std::string name;
+	std::string name;             // 终端名（连线与执行都用它做 key）
 	PinType     type = PinType::Any;
-	bool        isInput = true;   // true=输入引脚, false=输出引脚
-	bool        optional = false; // 输入引脚是否可缺省
+	bool        isInput = true;   // true=输入终端, false=输出终端
+	bool        optional = false; // 输入终端是否可缺省
+	// 默认是否显示在蓝图节点上（对应 VisionPro 的 Terminal Visibility = Always / Never）。
+	// 工具可以把自己认为不常看的终端（调试图、中间量）设为 false，用户再按需从终端树加回来。
+	bool        visibleByDefault = true;
 };
 
-// 引脚数据：声明为 Image 的引脚其 std::any 内为 cv::Mat。
+// 终端数据：声明为 Image 的终端其 std::any 内为 cv::Mat。
 using NodeData = std::any;
+
+// ROI 矩形（图像像素坐标）。基础库不依赖 Qt，用 POD 结构承载。
+struct FRect
+{
+	double x = 0, y = 0, w = 0, h = 0;
+	bool valid() const { return w > 0 && h > 0; }
+};
 
 class FARMETOOLBASE_API FrameToolBase
 {
@@ -58,22 +69,27 @@ public:
 	// 其它工具默认空实现。
 	virtual void setOwnerQueueName(const std::string& name) { (void)name; }
 
-	// 声明节点端口（蓝图式引脚）。默认返回空（既有队列工具无引脚）。
-	virtual void GetPorts(std::vector<FPort>& ports) const { (void)ports; }
+	// 声明节点终端（蓝图式终端）。默认返回空（既有队列工具无终端）。
+	virtual void GetTerminals(std::vector<FTerminal>& ports) const { (void)ports; }
 
 	// 参数序列化：返回 JSON 文本（空串表示无参数），供项目保存/加载。
 	// 基础库不依赖 Qt，故用 std::string 承载；具体工具库用 QJsonDocument 实现。
 	virtual std::string SaveParamsToJson() const { return std::string(); }
 	virtual void LoadParamsFromJson(const std::string& json) { (void)json; }
 
-	// 数据流执行：按端口名接收输入、写出输出。默认回退到无参 execute()，
-	// 以兼容不声明引脚的历史工具。
+	// 数据流执行：按终端名接收输入、写出输出。默认回退到无参 execute()，
+	// 以兼容不声明终端的历史工具。
 	virtual ToolResult execute(const std::map<std::string, NodeData>& in,
 		std::map<std::string, NodeData>& out)
 	{
 		(void)in; (void)out;
 		return execute();
 	}
+
+	// 外部 ROI 编辑契约：支持 ROI 编辑的工具返回 true 并经 out 带出当前值；
+	// 宿主（图像显示视图）拖拽 ROI 后经 setRoiRect 写回。默认不支持。
+	virtual bool getRoiRect(FRect* out) const { (void)out; return false; }
+	virtual void setRoiRect(const FRect& r) { (void)r; }
 
 private:
 	static std::atomic<int> s_liveCount; // 存活实例计数（定义于 FrameToolBase.cpp）

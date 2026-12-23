@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DelayToolWidget</class>
+ <widget class="QWidget" name="DelayToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>240</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>240</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelDelay"><property name="text"><string>延时时间</string></property></widget></item>
+    <item row="0" column="1">
+     <widget class="QSpinBox" name="mDelaySpin">
+      <property name="suffix"><string> ms</string></property>
+      <property name="maximum"><number>60000</number></property>
+      <property name="singleStep"><number>50</number></property>
+     </widget>
+    </item>
+    <item row="1" column="1">
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>延时是同步阻塞：期间整条任务线程停在这里。用于节拍控制或等上游稳定，不要用在需要高帧率的流程里。</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>240</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item>
+     <widget class="QLabel" name="mSummary">
+      <property name="text"><string>尚未执行</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

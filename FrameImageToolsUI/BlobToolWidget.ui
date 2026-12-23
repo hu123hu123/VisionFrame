@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>BlobToolWidget</class>
+ <widget class="QWidget" name="BlobToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>380</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>380</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelMode"><property name="text"><string>二值化</string></property></widget></item>
+    <item row="0" column="1"><widget class="QComboBox" name="m_modeCombo"/></item>
+    <item row="1" column="0"><widget class="QLabel" name="labelThreshold"><property name="text"><string>固定阈值</string></property></widget></item>
+    <item row="1" column="1">
+     <widget class="QDoubleSpinBox" name="m_thresholdSpin">
+      <property name="decimals"><number>0</number></property>
+      <property name="maximum"><double>255.0</double></property>
+     </widget>
+    </item>
+    <item row="2" column="0"><widget class="QLabel" name="labelInverse"><property name="text"><string>目标极性</string></property></widget></item>
+    <item row="2" column="1"><widget class="QComboBox" name="m_inverseCombo"/></item>
+    <item row="3" column="0"><widget class="QLabel" name="labelMinArea"><property name="text"><string>最小面积</string></property></widget></item>
+    <item row="3" column="1">
+     <widget class="QDoubleSpinBox" name="m_minAreaSpin">
+      <property name="toolTip"><string>小于该面积的斑点被丢弃（滤掉噪点）</string></property>
+      <property name="decimals"><number>0</number></property>
+      <property name="maximum"><double>10000000.0</double></property>
+      <property name="singleStep"><double>50.0</double></property>
+     </widget>
+    </item>
+    <item row="4" column="0"><widget class="QLabel" name="labelMaxArea"><property name="text"><string>最大面积</string></property></widget></item>
+    <item row="4" column="1">
+     <widget class="QDoubleSpinBox" name="m_maxAreaSpin">
+      <property name="toolTip"><string>大于该面积的斑点被丢弃（滤掉背景）</string></property>
+      <property name="decimals"><number>0</number></property>
+      <property name="maximum"><double>100000000.0</double></property>
+      <property name="singleStep"><double>1000.0</double></property>
+     </widget>
+    </item>
+    <item row="5" column="0"><widget class="QLabel" name="labelMaxCount"><property name="text"><string>最多输出</string></property></widget></item>
+    <item row="5" column="1">
+     <widget class="QSpinBox" name="m_maxCountSpin">
+      <property name="minimum"><number>1</number></property>
+      <property name="maximum"><number>1000</number></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>380</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item>
+     <widget class="QTableWidget" name="m_table">
+      <property name="editTriggers"><set>QAbstractItemView::NoEditTriggers</set></property>
+      <property name="alternatingRowColors"><bool>true</bool></property>
+      <property name="selectionBehavior"><enum>QAbstractItemView::SelectRows</enum></property>
+      <property name="columnCount"><number>6</number></property>
+      <attribute name="verticalHeaderVisible"><bool>false</bool></attribute>
+      <column><property name="text"><string>#</string></property></column>
+      <column><property name="text"><string>中心X</string></property></column>
+      <column><property name="text"><string>中心Y</string></property></column>
+      <column><property name="text"><string>面积</string></property></column>
+      <column><property name="text"><string>宽</string></property></column>
+      <column><property name="text"><string>高</string></property></column>
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="m_status">
+      <property name="text"><string>点「执行」统计斑点</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

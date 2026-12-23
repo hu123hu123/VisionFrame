@@ -62,7 +62,7 @@ void RoiImageViewWidget::clearRoi()
 
 void RoiImageViewWidget::mousePressEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && hasImage())
+    if (m_roiEditEnabled && e->button() == Qt::LeftButton && hasImage())
     {
         QGraphicsItem* it = itemAt(e->pos());
         if (m_roi == nullptr || it != m_roi)

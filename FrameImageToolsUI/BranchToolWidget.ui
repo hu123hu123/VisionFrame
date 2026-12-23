@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>BranchToolWidget</class>
+ <widget class="QWidget" name="BranchToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>340</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>340</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelCompare"><property name="text"><string>判定方式</string></property></widget></item>
+    <item row="0" column="1"><widget class="QComboBox" name="mCompareCombo"/></item>
+    <item row="1" column="0"><widget class="QLabel" name="labelThreshold"><property name="text"><string>阈值</string></property></widget></item>
+    <item row="1" column="1">
+     <widget class="QDoubleSpinBox" name="mThresholdSpin">
+      <property name="decimals"><number>4</number></property>
+      <property name="minimum"><double>-1000000.0</double></property>
+      <property name="maximum"><double>1000000.0</double></property>
+      <property name="singleStep"><double>0.01</double></property>
+     </widget>
+    </item>
+    <item row="2" column="0"><widget class="QLabel" name="labelFallback"><property name="text"><string>终端未接时的值</string></property></widget></item>
+    <item row="2" column="1">
+     <widget class="QDoubleSpinBox" name="mFallbackSpin">
+      <property name="toolTip"><string>Value 终端未接时用这个值判定</string></property>
+      <property name="decimals"><number>4</number></property>
+      <property name="minimum"><double>-1000000.0</double></property>
+      <property name="maximum"><double>1000000.0</double></property>
+     </widget>
+    </item>
+    <item row="3" column="1">
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>把两路处理结果分别接到 TrueImage / FalseImage，本工具按判定结果选一路输出。
+注意：两条上游支路都会执行，这里只决定哪一路继续往下传。</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>340</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>6</number></property>
+    <property name="topMargin"><number>10</number></property>
+    <property name="rightMargin"><number>6</number></property>
+    <property name="bottomMargin"><number>6</number></property>
+    <item>
+     <widget class="QLabel" name="mVerdict">
+      <property name="styleSheet"><string notr="true">font-size:20px; font-weight:bold;</string></property>
+      <property name="text"><string>尚未执行</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

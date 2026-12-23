@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>VisionFrame 整体架构图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f5f7fa; color: #1f2937; padding: 24px; }
+  h1 { text-align: center; font-size: 24px; margin-bottom: 6px; }
+  .sub { text-align: center; color: #6b7280; font-size: 13px; margin-bottom: 24px; }
+  .container { max-width: 1200px; margin: 0 auto; }
+
+  .layer {
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    position: relative;
+  }
+  .layer-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .layer-title .tag {
+    font-size: 11px;
+    font-weight: 400;
+    background: rgba(0,0,0,0.08);
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+
+  .modules { display: flex; flex-wrap: wrap; gap: 10px; }
+  .module {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 10px 12px;
+    flex: 1 1 180px;
+    min-width: 170px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .module .name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  .module .name .dll { font-weight: 400; color: #6b7280; font-size: 11px; }
+  .module .desc { font-size: 12px; color: #4b5563; line-height: 1.5; }
+  .module .file { font-size: 11px; color: #9ca3af; margin-top: 4px; }
+
+  .ui { background: #e0f2fe; border: 1px solid #bae6fd; }
+  .ui .module { border-color: #bae6fd; }
+  .registry { background: #ede9fe; border: 1px solid #ddd6fe; }
+  .registry .module { border-color: #ddd6fe; }
+  .plugin { background: #fce7f3; border: 1px solid #fbcfe8; }
+  .plugin .module { border-color: #fbcfe8; }
+  .base { background: #d1fae5; border: 1px solid #a7f3d0; }
+  .base .module { border-color: #a7f3d0; }
+  .runtime { background: #fef3c7; border: 1px solid #fde68a; }
+  .runtime .module { border-color: #fde68a; }
+
+  .connector-row { display: flex; justify-content: center; align-items: center; gap: 0; height: 20px; color: #6b7280; }
+  .connector-row svg { width: 14px; height: 14px; }
+  .connector-label { font-size: 11px; color: #6b7280; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin: 20px 0 8px; font-size: 12px; color: #4b5563; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend .dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  .section { margin-top: 28px; }
+  .section h2 { font-size: 18px; margin-bottom: 12px; border-left: 4px solid #2563eb; padding-left: 10px; }
+  .flow {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 18px; margin-bottom: 12px;
+    font-size: 13px; line-height: 1.7;
+  }
+  .flow .steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .step {
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; border-radius: 6px;
+    padding: 4px 10px; font-size: 12px; white-space: nowrap;
+  }
+  .arrow { color: #9ca3af; font-weight: 700; }
+  .note { color: #6b7280; font-size: 12px; margin-top: 6px; }
+
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; font-size: 12.5px; }
+  th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }
+  th { background: #f3f4f6; font-weight: 600; }
+  td code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>VisionFrame 整体架构图</h1>
+  <div class="sub">Qt5 + OpenCV · 蓝图式可视化视觉任务框架 · 生成自源码阅读</div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:#e0f2fe"></span> 表示层（主程序）</span>
+    <span><span class="dot" style="background:#ede9fe"></span> 工具注册表</span>
+    <span><span class="dot" style="background:#fce7f3"></span> 工具插件</span>
+    <span><span class="dot" style="background:#d1fae5"></span> 基础接口库</span>
+    <span><span class="dot" style="background:#fef3c7"></span> 第三方运行时</span>
+  </div>
+
+  <!-- ============ 表示层 ============ -->
+  <div class="layer ui">
+    <div class="layer-title">🖥️ 表示层 VisionFrame.exe <span class="tag">Qt Widgets</span></div>
+    <div class="modules">
+      <div class="module">
+        <div class="name">ToolPaletteWidget</div>
+        <div class="desc">工具面板：按分类分组，双击添加 / 拖拽到画布（MIME: application/x-vf-tool）</div>
+      </div>
+      <div class="module">
+        <div class="name">NodeEditorScene / View</div>
+        <div class="desc">蓝图编辑器：节点增删、引脚连线、运行态高亮、网格缩放/平移/Delete</div>
+      </div>
+      <div class="module">
+        <div class="name">NodeGraphicsItem / PinItem / WireItem</div>
+        <div class="desc">图形化节点（分类着色）、引脚拖线、贝塞尔连线</div>
+      </div>
+      <div class="module">
+        <div class="name">ImageDisplayWidget</div>
+        <div class="desc">任务→工具→输出三级下拉，33ms 轮询渲染 cv::Mat，ROI 编辑联动</div>
+      </div>
+      <div class="module">
+        <div class="name">TaskStatusPanel / LogPanelWidget</div>
+        <div class="desc">运行状态树（200ms 刷新）、日志表格（级别+关键字过滤）</div>
+      </div>
+      <div class="module">
+        <div class="name">TaskController / TaskItem</div>
+        <div class="desc">任务启停与增删；每任务一 QThread，按拓扑序执行数据流图</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector-row">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7 7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="connector-row" style="justify-content:center;">
+    <span class="connector-label">C ABI 契约：vfPluginApiVersion / vfRegisterTools</span>
+  </div>
+
+  <!-- ============ 注册表 ============ -->
+  <div class="layer registry">
+    <div class="layer-title">🗂️ 工具注册表 FrameToolRegistry.dll <span class="tag">全局单例</span></div>
+    <div class="modules">
+      <div class="module">
+        <div class="name">ToolFactory</div>
+        <div class="desc">registerTool / create(typeId) / find / tools() / categories()</div>
+      </div>
+      <div class="module">
+        <div class="name">ToolEntry</div>
+        <div class="desc">typeId · displayName · category · create 工厂 · createWidget 参数控件工厂</div>
+      </div>
+      <div class="module">
+        <div class="name">FrameToolPlugin.h</div>
+        <div class="desc">插件 C ABI 契约头：VF_PLUGIN_API_VERSION=1，导出宏 VF_PLUGIN_EXPORT</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector-row" style="justify-content:center;">
+    <span class="connector-label">虚接口继承（FrameToolBase）· 插件加载（ToolPluginManager）</span>
+  </div>
+
+  <!-- ============ 工具插件 ============ -->
+  <div class="layer plugin">
+    <div class="layer-title">🧩 工具插件层 FrameImageTools.dll（App/Bin/plugins/）<span class="tag">可热扩展</span></div>
+    <div class="modules">
+      <div class="module">
+        <div class="name">图像源 ImageSourceTool</div>
+        <div class="desc">读图输出 Image；参数 imagePath</div>
+      </div>
+      <div class="module">
+        <div class="name">灰度 ImageGrayscaleTool</div>
+        <div class="desc">BGR→GRAY；无参数</div>
+      </div>
+      <div class="module">
+        <div class="name">模糊 ImageBlurTool</div>
+        <div class="desc">高斯模糊；参数 kernelSize</div>
+      </div>
+      <div class="module">
+        <div class="name">模板匹配 TemplateMatchTool</div>
+        <div class="desc">ROI 训练模板；输出 图/Score/X/Y/Found</div>
+      </div>
+      <div class="module">
+        <div class="name">仿射变换 AffineTransformTool</div>
+        <div class="desc">XYZR 参数可引脚输入；输出图</div>
+      </div>
+      <div class="module">
+        <div class="name">截取/保存 ImageShot / ImageSave</div>
+        <div class="desc">ROI 裁剪（宿主交互编辑）；写盘</div>
+      </div>
+      <div class="module">
+        <div class="name">入队/出队 FrameEnQueue / DeQueue</div>
+        <div class="desc">任务间命名队列跨线程传数</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 基础库 ============ -->
+  <div class="layer base">
+    <div class="layer-title">📦 基础接口库 <span class="tag">动态库 / 静态库</span></div>
+    <div class="modules">
+      <div class="module">
+        <div class="name">FrameToolBase.dll</div>
+        <div class="desc">工具虚基类：execute / GetPorts / SaveParamsToJson / getRoiRect…</div>
+        <div class="file">FPort · PinType · ToolResult · FRect</div>
+      </div>
+      <div class="module">
+        <div class="name">FrameCameraBase.dll</div>
+        <div class="desc">相机抽象接口：virtual void GetImge(cv::Mat&) const = 0</div>
+      </div>
+      <div class="module">
+        <div class="name">FrameLog.dll</div>
+        <div class="desc">vflog::Logger 进程级日志单例（文件+调试输出+UI sink），崩溃捕获 MiniDump</div>
+      </div>
+      <div class="module">
+        <div class="name">FrameQueueTool.lib</div>
+        <div class="desc">FrameDataQueue（线程安全）+ FrameDataQueueRegistry 命名队列注册表</div>
+      </div>
+      <div class="module">
+        <div class="name">FrameImageView.dll</div>
+        <div class="desc">ImageViewWidget / RoiImageViewWidget / RectRoiItem / matToQImage</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 运行时 ============ -->
+  <div class="layer runtime">
+    <div class="layer-title">⚙️ 第三方运行时 <span class="tag">Windows x64</span></div>
+    <div class="modules">
+      <div class="module">
+        <div class="name">Qt 5.14.2 msvc2017_64</div>
+        <div class="desc">Core / Gui / Widgets；platforms/qwindows.dll 已拷贝</div>
+      </div>
+      <div class="module">
+        <div class="name">OpenCV 4.12.0</div>
+        <div class="desc">opencv_world4120.dll 单库；Include/opencv4120 内嵌</div>
+      </div>
+      <div class="module">
+        <div class="name">Visual Studio 2022/2026 · CMake ≥ 3.20</div>
+        <div class="desc">C++20；Release 含 PDB（/Zi /DEBUG）</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 数据流 ============ -->
+  <div class="section">
+    <h2>核心数据流</h2>
+
+    <div class="flow">
+      <b>① 蓝图编辑流</b>
+      <div class="steps">
+        <span class="step">ToolPaletteWidget</span><span class="arrow">→</span>
+        <span class="step">NodeEditorView dropEvent</span><span class="arrow">→</span>
+        <span class="step">ToolFactory::create(typeId)</span><span class="arrow">→</span>
+        <span class="step">GraphNodeData 入 nodes</span><span class="arrow">→</span>
+        <span class="step">rebuild() 渲染节点</span>
+      </div>
+      <div class="note">连线：PinItem 拖拽 → tryConnect → canConnect 校验（方向/类型/单入边/无环）→ edges 追加</div>
+    </div>
+
+    <div class="flow">
+      <b>② 任务执行流（每任务一线程）</b>
+      <div class="steps">
+        <span class="step">StartAllTasks</span><span class="arrow">→</span>
+        <span class="step">TaskItem::run() while !stop</span><span class="arrow">→</span>
+        <span class="step">Kahn 拓扑排序</span><span class="arrow">→</span>
+        <span class="step">逐节点收集 inputs</span><span class="arrow">→</span>
+        <span class="step">execute(in,out) 置 Running/Success/Failed</span><span class="arrow">→</span>
+        <span class="step">帧计数+1 · msleep(帧间隔)</span>
+      </div>
+      <div class="note">有环时中止执行并记录入环节点；停止时 DeQueue 被唤醒返回 ToolInterrupted，线程优雅退出</div>
+    </div>
+
+    <div class="flow">
+      <b>③ 跨任务数据流（命名队列）</b>
+      <div class="steps">
+        <span class="step">任务A FrameEnQueueTool</span><span class="arrow">→</span>
+        <span class="step">getOrCreate("任务B")</span><span class="arrow">→</span>
+        <span class="step">enqueue(std::any)</span><span class="arrow">→</span>
+        <span class="step">任务B FrameDeQueueTool 阻塞 dequeue</span><span class="arrow">→</span>
+        <span class="step">同链下游读取 lastDequeuedData</span>
+      </div>
+    </div>
+
+    <div class="flow">
+      <b>④ 图像显示流</b>
+      <div class="steps">
+        <span class="step">executeGraphOnce 更新 outputs</span><span class="arrow">→</span>
+        <span class="step">snapshotNodeOutputs（互斥锁）</span><span class="arrow">→</span>
+        <span class="step">matToQImage</span><span class="arrow">→</span>
+        <span class="step">ImageViewWidget::setImage</span>
+      </div>
+    </div>
+
+    <div class="flow">
+      <b>⑤ ROI 编辑流（双击节点）</b>
+      <div class="steps">
+        <span class="step">getRoiRect 探测</span><span class="arrow">→</span>
+        <span class="step">showNodeInput 切到上游图</span><span class="arrow">→</span>
+        <span class="step">enterRoiEdit 开启拖拽</span><span class="arrow">→</span>
+        <span class="step">roiChanged</span><span class="arrow">→</span>
+        <span class="step">clampRoiToImage 裁剪</span><span class="arrow">→</span>
+        <span class="step">setRoiRect 写回工具</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 线程模型 ============ -->
+  <div class="section">
+    <h2>线程模型</h2>
+    <table>
+      <tr><th>线程/对象</th><th>职责</th><th>并发保护</th></tr>
+      <tr><td>GUI 主线程</td><td>主窗口、蓝图、图像显示、日志/状态面板</td><td>—</td></tr>
+      <tr><td>TaskItem × N（QThread）</td><td>每任务一线程，按帧间隔执行数据流图</td><td>m_outputMutex 保护节点 outputs / 运行态</td></tr>
+      <tr><td>日志回调线程</td><td>任意工作线程调用 UI sink</td><td>LogPanel 互斥缓冲 + 80ms 定时器批量刷新</td></tr>
+      <tr><td>诊断定时器（主线程）</td><td>每 10s 记录工作集与存活工具数</td><td>vflog::Logger 内部 mutex</td></tr>
+    </table>
+  </div>
+
+  <!-- ============ 部署视图 ============ -->
+  <div class="section">
+    <h2>部署视图</h2>
+    <table>
+      <tr><th>路径</th><th>内容</th></tr>
+      <tr><td><code>App/VisionFrame.exe</code></td><td>主程序（GUI / --headless 同一二进制）</td></tr>
+      <tr><td><code>App/*.dll</code></td><td>Qt5Core/Gui/Widgets、opencv_world4120、FrameImageView、FrameLog、FrameToolRegistry</td></tr>
+      <tr><td><code>App/platforms/</code></td><td>qwindows.dll 平台插件</td></tr>
+      <tr><td><code>App/Bin/</code></td><td>FrameToolBase.dll、FrameCameraBase.dll（/DELAYLOAD 延迟加载）</td></tr>
+      <tr><td><code>App/Bin/plugins/</code></td><td>工具插件（FrameImageTools.dll 等，启动扫描）</td></tr>
+      <tr><td><code>App/logs/</code></td><td>运行日志 + dumps/ 崩溃转储</td></tr>
+      <tr><td><code>Include/include/ · Include/lib/</code></td><td>对外公共头（SDK）与导入库/静态库</td></tr>
+    </table>
+  </div>
+</div>
+</body>
+</html>

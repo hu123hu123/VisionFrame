@@ -1,4 +1,5 @@
 #include "ImageGrayscaleTool.h"
+#include "FrameToolPlugin.h"
 #include <opencv2/opencv.hpp>
 
 ImageGrayscaleTool::ImageGrayscaleTool() = default;
@@ -9,15 +10,15 @@ std::string ImageGrayscaleTool::ToolName()
     return "ImageGrayscaleTool";
 }
 
-void ImageGrayscaleTool::GetPorts(std::vector<FPort>& ports) const
+void ImageGrayscaleTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
     ports.clear();
-    FPort in;
+    FTerminal in;
     in.name = "InputImage";
     in.type = PinType::Image;
     in.isInput = true;
     ports.push_back(in);
-    FPort out;
+    FTerminal out;
     out.name = "OutputImage";
     out.type = PinType::Image;
     out.isInput = false;
@@ -55,3 +56,6 @@ void ImageGrayscaleTool::SaveParam(std::string strFilePath)
 {
     (void)strFilePath;
 }
+
+// 无参数界面（界面程序集里没有对应注册项），宿主会提示"该工具无参数"。
+VF_REGISTER_TOOL_ICON(ImageGrayscaleTool, "ImageGrayscaleTool", "灰度化", "图像处理", "grayscale");

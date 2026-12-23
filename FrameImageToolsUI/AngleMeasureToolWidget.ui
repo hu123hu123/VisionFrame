@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AngleMeasureToolWidget</class>
+ <widget class="QWidget" name="AngleMeasureToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>360</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>620</width><height>360</height></rect></property>
+   <layout class="QGridLayout" name="paramGrid">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>4</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelP1"><property name="text"><string>顶点 P1</string></property></widget></item>
+    <item row="0" column="1"><widget class="QDoubleSpinBox" name="mP1x"><property name="decimals"><number>1</number></property><property name="minimum"><double>-100000.0</double></property><property name="maximum"><double>100000.0</double></property></widget></item>
+    <item row="0" column="2"><widget class="QLabel" name="labelP1x"><property name="text"><string>X</string></property></widget></item>
+    <item row="0" column="3"><widget class="QDoubleSpinBox" name="mP1y"><property name="decimals"><number>1</number></property><property name="minimum"><double>-100000.0</double></property><property name="maximum"><double>100000.0</double></property></widget></item>
+    <item row="0" column="4"><widget class="QLabel" name="labelP1y"><property name="text"><string>Y</string></property></widget></item>
+    <item row="1" column="0"><widget class="QLabel" name="labelP2"><property name="text"><string>臂端 P2</string></property></widget></item>
+    <item row="1" column="1"><widget class="QDoubleSpinBox" name="mP2x"><property name="decimals"><number>1</number></property><property name="minimum"><double>-100000.0</double></property><property name="maximum"><double>100000.0</double></property></widget></item>
+    <item row="1" column="2"><widget class="QLabel" name="labelP2x"><property name="text"><string>X</string></property></widget></item>
+    <item row="1" column="3"><widget class="QDoubleSpinBox" name="mP2y"><property name="decimals"><number>1</number></property><property name="minimum"><double>-100000.0</double></property><property name="maximum"><double>100000.0</double></property></widget></item>
+    <item row="1" column="4"><widget class="QLabel" name="labelP2y"><property name="text"><string>Y</string></property></widget></item>
+    <item row="2" column="0"><widget class="QLabel" name="labelP3"><property name="text"><string>臂端 P3</string></property></widget></item>
+    <item row="2" column="1"><widget class="QDoubleSpinBox" name="mP3x"><property name="decimals"><number>1</number></property><property name="minimum"><double>-100000.0</double></property><property name="maximum"><double>100000.0</double></property></widget></item>
+    <item row="2" column="2"><widget class="QLabel" name="labelP3x"><property name="text"><string>X</string></property></widget></item>
+    <item row="2" column="3"><widget class="QDoubleSpinBox" name="mP3y"><property name="decimals"><number>1</number></property><property name="minimum"><double>-100000.0</double></property><property name="maximum"><double>100000.0</double></property></widget></item>
+    <item row="2" column="4"><widget class="QLabel" name="labelP3y"><property name="text"><string>Y</string></property></widget></item>
+    <item row="3" column="0" colspan="5">
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>P1 为顶点，测的是 P2-P1 与 P1-P3 的夹角；上游 P1X..P3Y 终端有值时优先</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>640</x><y>0</y><width>310</width><height>360</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>6</number></property>
+    <property name="topMargin"><number>10</number></property>
+    <property name="rightMargin"><number>6</number></property>
+    <property name="bottomMargin"><number>6</number></property>
+    <item>
+     <widget class="QLabel" name="mSummary">
+      <property name="styleSheet"><string notr="true">font-size:16px; line-height:150%;</string></property>
+      <property name="text"><string>尚未执行</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

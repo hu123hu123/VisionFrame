@@ -16,11 +16,18 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/Bin"
 
 # 可执行 + 共享库 + 插件（保持 App/ 布局，RPATH $ORIGIN 已内嵌，无需 install_name 修补）
+# 界面程序集（*UI.so）可裁掉：无界面场景只需工具程序集 + Qt Core，无需 Qt Widgets
+SKIP_UI="${VF_SKIP_UI:-0}"
 cp -v App/VisionFrame "$STAGE/"
 find App/Bin -maxdepth 1 -name '*.so*' -exec cp -v {} "$STAGE/Bin/" \;
 if [ -d App/Bin/plugins ]; then
     mkdir -p "$STAGE/Bin/plugins"
-    find App/Bin/plugins -maxdepth 1 -name '*.so*' -exec cp -v {} "$STAGE/Bin/plugins/" \;
+    if [ "$SKIP_UI" = "1" ]; then
+        find App/Bin/plugins -maxdepth 1 -name '*.so*' ! -name '*UI.so*' -exec cp -v {} "$STAGE/Bin/plugins/" \;
+        echo "已跳过界面程序集（VF_SKIP_UI=1）" >&2
+    else
+        find App/Bin/plugins -maxdepth 1 -name '*.so*' -exec cp -v {} "$STAGE/Bin/plugins/" \;
+    fi
 fi
 mkdir -p "$STAGE/logs"
 cp -v deploy/visionframe-headless.service "$STAGE/" 2>/dev/null || true

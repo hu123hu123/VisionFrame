@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>CircleFindToolWidget</class>
+ <widget class="QWidget" name="CircleFindToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>380</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>380</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelDp"><property name="text"><string>dp</string></property></widget></item>
+    <item row="0" column="1">
+     <widget class="QDoubleSpinBox" name="mDpSpin">
+      <property name="toolTip"><string>累加器分辨率：1 表示与原图同分辨率，越小越慢但更准</string></property>
+      <property name="decimals"><number>2</number></property>
+      <property name="minimum"><double>0.5</double></property>
+      <property name="maximum"><double>5.0</double></property>
+      <property name="singleStep"><double>0.1</double></property>
+     </widget>
+    </item>
+    <item row="1" column="0"><widget class="QLabel" name="labelMinDist"><property name="text"><string>圆心最小间距</string></property></widget></item>
+    <item row="1" column="1">
+     <widget class="QDoubleSpinBox" name="mMinDistSpin">
+      <property name="toolTip"><string>圆心之间的最小距离，避免同一个圆被检出多次</string></property>
+      <property name="decimals"><number>0</number></property>
+      <property name="minimum"><double>1.0</double></property>
+      <property name="maximum"><double>2000.0</double></property>
+      <property name="singleStep"><double>5.0</double></property>
+     </widget>
+    </item>
+    <item row="2" column="0"><widget class="QLabel" name="labelParam1"><property name="text"><string>边缘阈值</string></property></widget></item>
+    <item row="2" column="1">
+     <widget class="QDoubleSpinBox" name="mParam1Spin">
+      <property name="toolTip"><string>内部 Canny 高阈值（低阈值取它的一半）</string></property>
+      <property name="decimals"><number>0</number></property>
+      <property name="minimum"><double>1.0</double></property>
+      <property name="maximum"><double>500.0</double></property>
+      <property name="singleStep"><double>10.0</double></property>
+     </widget>
+    </item>
+    <item row="3" column="0"><widget class="QLabel" name="labelParam2"><property name="text"><string>圆心阈值</string></property></widget></item>
+    <item row="3" column="1">
+     <widget class="QDoubleSpinBox" name="mParam2Spin">
+      <property name="toolTip"><string>圆心累加阈值：越小检出越多（也越多误检）</string></property>
+      <property name="decimals"><number>0</number></property>
+      <property name="minimum"><double>1.0</double></property>
+      <property name="maximum"><double>500.0</double></property>
+      <property name="singleStep"><double>5.0</double></property>
+     </widget>
+    </item>
+    <item row="4" column="0"><widget class="QLabel" name="labelMinRadius"><property name="text"><string>最小半径</string></property></widget></item>
+    <item row="4" column="1">
+     <widget class="QSpinBox" name="mMinRadiusSpin">
+      <property name="minimum"><number>1</number></property>
+      <property name="maximum"><number>2000</number></property>
+     </widget>
+    </item>
+    <item row="5" column="0"><widget class="QLabel" name="labelMaxRadius"><property name="text"><string>最大半径</string></property></widget></item>
+    <item row="5" column="1">
+     <widget class="QSpinBox" name="mMaxRadiusSpin">
+      <property name="maximum"><number>4000</number></property>
+      <property name="specialValueText"><string>自动</string></property>
+     </widget>
+    </item>
+    <item row="6" column="0"><widget class="QLabel" name="labelMaxCount"><property name="text"><string>最多输出圆数</string></property></widget></item>
+    <item row="6" column="1">
+     <widget class="QSpinBox" name="mMaxCountSpin">
+      <property name="minimum"><number>1</number></property>
+      <property name="maximum"><number>200</number></property>
+     </widget>
+    </item>
+    <item row="7" column="0" colspan="2">
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>提示：在图像区拖拽框出搜索区域；首次执行会自动给出居中区域</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>380</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item>
+     <widget class="QLabel" name="mSummary">
+      <property name="text"><string>尚未执行</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

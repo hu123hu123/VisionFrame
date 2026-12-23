@@ -1,4 +1,5 @@
 ﻿#include "ImageSaveTool.h"
+#include "FrameToolPlugin.h"
 #include <opencv2/opencv.hpp>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -60,13 +61,16 @@ void ImageSaveTool::LoadParamsFromJson(const std::string& json)
     QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
     m_savePath = o["savePath"].toString().toStdString();
 }
-void ImageSaveTool::GetPorts(std::vector<FPort>& ports) const
+void ImageSaveTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
     // Implementation for getting the ports of the image save tool
         ports.clear();
-    FPort in;
+    FTerminal in;
     in.name = "InputImage";
     in.type = PinType::Image;
     in.isInput = true;
     ports.push_back(in);
 }
+
+// 参数界面由界面程序集（FrameImageToolsUI）按 typeId 注册，工具侧不含任何 UI 代码。
+VF_REGISTER_TOOL_ICON(ImageSaveTool, "ImageSaveTool", "图像保存", "图像处理", "save");

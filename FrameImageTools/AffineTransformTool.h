@@ -3,7 +3,7 @@
 #include <opencv2/imgproc.hpp>
 
 // 仿射变换工具：输入 InputImage，按 XYZR（X=平移X、Y=平移Y、Z=全局缩放、R=旋转角度）做相似变换，输出 OutputImage。
-// X/Y/Z/R 也可从上游引脚输入；引脚无值时回退到 UI 参数。
+// X/Y/Z/R 也可从上游终端输入；终端无值时回退到 UI 参数。
 class AffineTransformTool : public FrameToolBase
 {
 public:
@@ -15,7 +15,7 @@ public:
     ToolResult execute(const std::map<std::string, NodeData>& in, std::map<std::string, NodeData>& out) override;
     void LoadParam(std::string strFilePath) override;
     void SaveParam(std::string strFilePath) override;
-    void GetPorts(std::vector<FPort>& ports) const override;
+    void GetTerminals(std::vector<FTerminal>& ports) const override;
 
     std::string SaveParamsToJson() const override;
     void LoadParamsFromJson(const std::string& json) override;

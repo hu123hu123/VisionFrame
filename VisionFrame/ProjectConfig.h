@@ -16,7 +16,8 @@ public:
     ProjectConfig(const ProjectConfig&) = delete;
     ProjectConfig& operator=(const ProjectConfig&) = delete;
 
-    QVector<TaskItem*> taskItems;//任务列表
+    // 顶层块列表：每个 TaskItem 就是一个顶层 ToolBlock 的运行时（各自一个线程，可并行）。
+    QVector<TaskItem*> taskItems;
 
     static ProjectConfig& instance() {
         static ProjectConfig instance;
@@ -30,8 +31,13 @@ public:
     void loadConfig(const QString& configFilePath);   // 从文件加载配置
     void saveConfig(const QString& configFilePath) const; // 保存为配置文件
 
-    bool saveProject(const QString& filePath) const;  // 项目保存（JSON，预留二进制切换）
-    bool loadProject(const QString& filePath);        // 项目加载
+    // 三粒度保存
+    bool saveProject(const QString& filePath) const;  // 整个项目（*.vfproj）
+    bool loadProject(const QString& filePath);
+    bool saveBlock(const TaskItem* block, const QString& filePath) const;      // 单个块（*.vfblock）
+    TaskItem* loadBlock(const QString& filePath);                              // 返回新块，调用方接管
+    bool saveNode(const GraphNodeData& node, const QString& filePath) const;   // 单个工具（*.vftool）
+    bool loadNodeInto(TaskGraph& graph, const QString& filePath, const QPointF& pos);
 
 private:
     ProjectConfig(QObject* parent = nullptr) : QObject(parent) {

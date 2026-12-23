@@ -1,4 +1,5 @@
 #include "AffineTransformTool.h"
+#include "FrameToolPlugin.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -10,12 +11,12 @@ std::string AffineTransformTool::ToolName()
     return "AffineTransformTool";
 }
 
-void AffineTransformTool::GetPorts(std::vector<FPort>& ports) const
+void AffineTransformTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
     ports.clear();
 
     auto addDouble = [&ports](const char* name) {
-        FPort p;
+        FTerminal p;
         p.name = name;
         p.type = PinType::Double;
         p.isInput = true;
@@ -27,13 +28,13 @@ void AffineTransformTool::GetPorts(std::vector<FPort>& ports) const
     addDouble("Scale");
     addDouble("Rotation");
 
-    FPort in;
+    FTerminal in;
     in.name = "InputImage";
     in.type = PinType::Image;
     in.isInput = true;
     ports.push_back(in);
 
-    FPort out;
+    FTerminal out;
     out.name = "OutputImage";
     out.type = PinType::Image;
     out.isInput = false;
@@ -50,7 +51,7 @@ ToolResult AffineTransformTool::execute(const std::map<std::string, NodeData>& i
 {
     out.clear();
 
-    // X/Y/Z/R 从上游引脚读取，引脚未接则回退到 UI 参数。
+    // X/Y/Z/R 从上游终端读取，终端未接则回退到 UI 参数。
     auto readDouble = [&in](const char* name, double fallback) -> double {
         auto it = in.find(name);
         if (it == in.end())
@@ -112,3 +113,6 @@ void AffineTransformTool::LoadParamsFromJson(const std::string& json)
     m_transY = o["transY"].toDouble(m_transY);
     m_interpolation = o["interpolation"].toInt(m_interpolation);
 }
+
+// 参数界面由界面程序集（FrameImageToolsUI）按 typeId 注册，工具侧不含任何 UI 代码。
+VF_REGISTER_TOOL_ICON(AffineTransformTool, "AffineTransformTool", "仿射变换", "图像处理", "affine");

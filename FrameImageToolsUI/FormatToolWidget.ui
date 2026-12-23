@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>FormatToolWidget</class>
+ <widget class="QWidget" name="FormatToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>320</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>320</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelFormat"><property name="text"><string>格式模板</string></property></widget></item>
+    <item row="0" column="1">
+     <widget class="QLineEdit" name="mFormatEdit">
+      <property name="toolTip"><string>{0} {1} {2} 分别对应 V0 / V1 / V2 终端</string></property>
+      <property name="placeholderText"><string>score={0}  angle={1}</string></property>
+     </widget>
+    </item>
+    <item row="1" column="0"><widget class="QLabel" name="labelDecimals"><property name="text"><string>小数位数</string></property></widget></item>
+    <item row="1" column="1">
+     <widget class="QSpinBox" name="mDecimalsSpin">
+      <property name="maximum"><number>8</number></property>
+     </widget>
+    </item>
+    <item row="2" column="1">
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>格式模板里用 {0} {1} {2} … 占位，输入终端数量按出现过的最大编号自动生成（写 {4} 就自动有 V0..V4 五个输入终端）。输出 Text(String) 供后续记录或通信使用</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>320</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>6</number></property>
+    <property name="topMargin"><number>10</number></property>
+    <property name="rightMargin"><number>6</number></property>
+    <property name="bottomMargin"><number>6</number></property>
+    <item>
+     <widget class="QLabel" name="mPreview">
+      <property name="styleSheet"><string notr="true">font-family: Consolas, monospace; font-size:14px;</string></property>
+      <property name="text"><string>尚未执行</string></property>
+      <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

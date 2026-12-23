@@ -1,21 +1,137 @@
 #pragma once
 #include "ToolFactory.h"
+#include "ToolEditorFactory.h"
 
-// 工具插件 C ABI 契约。
-// 每个工具插件 DLL 必须导出以下两个函数（x64 下 extern "C" 名字不修饰）：
-//   extern "C" int  vfPluginApiVersion();          -> 返回 VF_PLUGIN_API_VERSION
-//   extern "C" void vfRegisterTools(ToolFactory*); -> 把本插件工具注册进注册表
-// 宿主在加载插件时先校验版本号，不匹配则拒绝注册。
+// =============================================================================
+// 插件 C ABI 契约（工具程序集 / 界面程序集两类）
+//
+// 工具程序集（FrameImageTools 等）导出：
+//   extern "C" int  vfPluginApiVersion();            -> VF_PLUGIN_API_VERSION
+//   extern "C" void vfRegisterTools(ToolFactory*);   -> 注册本程序集全部工具
+//   由 VF_PLUGIN_EXPORT_MAIN() 生成
+//
+// 界面程序集（FrameImageToolsUI 等）导出：
+//   extern "C" int  vfPluginApiVersion();
+//   extern "C" void vfRegisterEditors(ToolEditorFactory*); -> 注册 typeId -> 参数编辑器
+//   由 VF_UI_PLUGIN_EXPORT_MAIN() 生成
+//
+// 宿主按符号探测插件类型，版本号不匹配则拒绝注册。
+// 不需要界面的场景（--headless / 边缘部署）只加载工具程序集，无需带 Qt Widgets。
+// =============================================================================
 
-#define VF_PLUGIN_API_VERSION 1
+// v3：UI 与工具拆分为独立程序集——FrameToolBase 去掉 createEditor() 虚接口，
+//     界面改为 ToolEditorFactory 按 typeId 注册（旧插件必须重编译）。
+// v4：IFrameToolEditor 增加 setHost()，界面可经 IToolEditorHost 取上游实时数据、
+//     用当前参数执行一次（VisionMaster 式「运行」按钮）。v3 编辑器仍能加载。
+#define VF_PLUGIN_API_VERSION 5
 
 // 插件侧导出函数指针类型（宿主经 GetProcAddress 获取）
 using VfPluginApiVersionFn = int (*)();
 using VfRegisterToolsFn    = void (*)(ToolFactory*);
+using VfRegisterEditorsFn  = void (*)(ToolEditorFactory*);
 
-// 插件侧导出宏：用于 PluginExport.cpp 中标记契约函数（跨平台）
+// 插件侧导出宏：用于标记契约函数（跨平台）
 #if defined(_WIN32)
   #define VF_PLUGIN_EXPORT extern "C" __declspec(dllexport)
 #else
   #define VF_PLUGIN_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
+
+// =============================================================================
+// 插件内自注册表（类型反射式注册）
+// 每个程序集各持一份（header-inline 函数的函数局部静态，按 DLL 隔离）：
+// 工具/编辑器在自身 .cpp 末尾登记，导出函数统一提交给宿主。
+// 新增工具或界面 = 新建类 + 一行注册，不再集中修改导出文件。
+// =============================================================================
+namespace vfplugin
+{
+inline QVector<ToolEntry>& toolEntries()
+{
+    static QVector<ToolEntry> entries;
+    return entries;
+}
+
+template <typename T>
+inline bool addTool(const char* typeId, const char* displayName, const char* category,
+                    const char* icon = nullptr, bool allowCustomPorts = false)
+{
+    toolEntries().append(makeToolEntry<T>(typeId, displayName, category, icon, allowCustomPorts));
+    return true;
+}
+
+struct ToolEditorEntry
+{
+    QString typeId;
+    std::function<IFrameToolEditor*(FrameToolBase*)> create;
+};
+
+inline QVector<ToolEditorEntry>& editorEntries()
+{
+    static QVector<ToolEditorEntry> entries;
+    return entries;
+}
+
+// 界面自注册：ToolT 为具体工具类，WidgetT 为实现 IFrameToolEditor 的控件类
+// （控件构造入参为 ToolT*）。static_cast 收敛在这一个模板里，调用方零类型转换。
+template <typename ToolT, typename WidgetT>
+inline bool addToolEditor(const char* typeId)
+{
+    ToolEditorEntry e;
+    e.typeId = QString::fromUtf8(typeId);
+    e.create = [](FrameToolBase* t) -> IFrameToolEditor* {
+        return new WidgetT(static_cast<ToolT*>(t));
+    };
+    editorEntries().append(e);
+    return true;
+}
+} // namespace vfplugin
+
+// 注册一个工具类型：工具类名、稳定 typeId（工程文件反序列化依赖，发布后不可改）、
+// 显示名、分类、图标名。只能出现在工具程序集的 .cpp 内，同一工具类只注册一次。
+// icon 为图标名（宿主内置资源 :/vf/icons/<name>.svg），也可传文件路径；传 nullptr 表示无图标。
+#define VF_REGISTER_TOOL_ICON(ToolClass, typeId, displayName, category, icon) \
+    static const bool vf_reg_##ToolClass =                                   \
+        ::vfplugin::addTool<ToolClass>(typeId, displayName, category, icon)
+
+// 数据处理类工具：允许用户在终端页自由追加基础数据类型终端（Double/Int/Bool/String）
+#define VF_REGISTER_TOOL_CUSTOM_PORTS(ToolClass, typeId, displayName, category, icon) \
+    static const bool vf_reg_##ToolClass =                                          \
+        ::vfplugin::addTool<ToolClass>(typeId, displayName, category, icon, true)
+
+// 无图标版本（等价于 VF_REGISTER_TOOL_ICON 传 nullptr）
+#define VF_REGISTER_TOOL(ToolClass, typeId, displayName, category) \
+    VF_REGISTER_TOOL_ICON(ToolClass, typeId, displayName, category, nullptr)
+
+// 为一个工具注册参数界面：typeId 必须与 VF_REGISTER_TOOL 中的一致。
+// 只能出现在界面程序集的 .cpp 内。
+#define VF_REGISTER_TOOL_EDITOR(typeId, ToolClass, WidgetClass) \
+    static const bool vf_reg_editor_##ToolClass =               \
+        ::vfplugin::addToolEditor<ToolClass, WidgetClass>(typeId)
+
+// 生成工具程序集的两个导出函数。每个 DLL 有且仅有一处（PluginExport.cpp）。
+#define VF_PLUGIN_EXPORT_MAIN()                                    \
+    VF_PLUGIN_EXPORT int vfPluginApiVersion()                      \
+    {                                                              \
+        return VF_PLUGIN_API_VERSION;                              \
+    }                                                              \
+    VF_PLUGIN_EXPORT void vfRegisterTools(ToolFactory* factory)    \
+    {                                                              \
+        if (!factory)                                              \
+            return;                                                \
+        for (const ToolEntry& e : ::vfplugin::toolEntries())       \
+            factory->registerTool(e);                              \
+    }
+
+// 生成界面程序集的两个导出函数。每个界面 DLL 有且仅有一处（EditorExport.cpp）。
+#define VF_UI_PLUGIN_EXPORT_MAIN()                                        \
+    VF_PLUGIN_EXPORT int vfPluginApiVersion()                             \
+    {                                                                     \
+        return VF_PLUGIN_API_VERSION;                                     \
+    }                                                                     \
+    VF_PLUGIN_EXPORT void vfRegisterEditors(ToolEditorFactory* factory)    \
+    {                                                                     \
+        if (!factory)                                                     \
+            return;                                                       \
+        for (const ::vfplugin::ToolEditorEntry& e : ::vfplugin::editorEntries()) \
+            factory->registerEditor(e.typeId, e.create);                  \
+    }

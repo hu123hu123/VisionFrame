@@ -1,36 +1,56 @@
-# FrameImageTools 工具插件 DLL（OpenCV 图像工具，依赖 FrameToolBase + FrameToolRegistry + Qt + OpenCV）
-# 输出：App/Bin/plugins/FrameImageTools.dll（工具插件目录，宿主启动时扫描加载）
-# 插件契约：导出 vfPluginApiVersion / vfRegisterTools，经 ToolFactory 注册本插件全部工具
+# FrameImageTools 工具程序集（OpenCV 图像工具：算法 + 参数，无任何 Qt Widgets 依赖）
+# 输出：App/Bin/plugins/FrameImageTools.dll
+# 契约：PluginExport.cpp 由 VF_PLUGIN_EXPORT_MAIN() 生成导出符号，
+#       各工具在自己的 .cpp 末尾用 VF_REGISTER_TOOL 自注册（新增工具无需改 PluginExport.cpp）。
+# 参数界面在独立程序集 FrameImageToolsUI 中，故本 DLL 可在无界面场景单独部署。
 
 add_library(FrameImageTools SHARED
     PluginExport.cpp
     ImageSourceTool.cpp  ImageSourceTool.h
-    ImageSourceToolWidget.cpp  ImageSourceToolWidget.h
     ImageBlurTool.cpp  ImageBlurTool.h
-    ImageBlurToolWidget.cpp  ImageBlurToolWidget.h
     ImageGrayscaleTool.cpp  ImageGrayscaleTool.h
+    MorphologyTool.cpp  MorphologyTool.h
+    ImageThresholdTool.cpp  ImageThresholdTool.h
+    ImageEnhanceTool.cpp  ImageEnhanceTool.h
+    EdgeDetectTool.cpp  EdgeDetectTool.h
+    ImageArithmeticTool.cpp  ImageArithmeticTool.h
+    ColorConvertTool.cpp  ColorConvertTool.h
+    HistogramTool.cpp  HistogramTool.h
+    MirrorTool.cpp  MirrorTool.h
+    ResizeTool.cpp  ResizeTool.h
+    ShapeMatcher.cpp  ShapeMatcher.h
     TemplateMatchTool.cpp  TemplateMatchTool.h
-    TemplateMatchToolWidget.cpp  TemplateMatchToolWidget.h  TemplateMatchToolWidget.ui
+    BlobTool.cpp  BlobTool.h
+    EdgeFindTool.cpp  EdgeFindTool.h
+    LineFindTool.cpp  LineFindTool.h
+    CircleFindTool.cpp  CircleFindTool.h
+    FeatureMatchTool.cpp  FeatureMatchTool.h
+    PixelStatTool.cpp  PixelStatTool.h
+    DistanceMeasureTool.cpp  DistanceMeasureTool.h
+    AngleMeasureTool.cpp  AngleMeasureTool.h
+    ConditionTool.cpp  ConditionTool.h
+    BranchTool.cpp  BranchTool.h
+    DelayTool.cpp  DelayTool.h
+    FormatTool.cpp  FormatTool.h
+    ScriptTool.cpp  ScriptTool.h
     AffineTransformTool.cpp  AffineTransformTool.h
-    AffineTransformToolWidget.cpp  AffineTransformToolWidget.h  AffineTransformToolWidget.ui
     ImageSaveTool.cpp  ImageSaveTool.h
-    ImageSaveToolWidget.cpp  ImageSaveToolWidget.h  ImageSaveToolWidget.ui
+    ImageShotTool.cpp  ImageShotTool.h
 )
 
 target_include_directories(FrameImageTools PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${VF_INCLUDE_DIR}
     ${CMAKE_SOURCE_DIR}/FarmeToolBase
-    ${CMAKE_SOURCE_DIR}/FrameImageView    # RoiImageViewWidget.h 等（模板训练预览）
     ${OpenCV_INCLUDE_DIRS}
 )
 
+# 只依赖 Qt Core（QJsonDocument 参数序列化）+ OpenCV，不链接 Qt Widgets
 target_link_libraries(FrameImageTools PUBLIC
     FarmeToolBase
     FrameToolRegistry
-    FrameImageView
     FrameLog
-    Qt5::Core Qt5::Gui Qt5::Widgets
+    Qt5::Core
     ${OpenCV_LIBS}
 )
 
@@ -50,13 +70,38 @@ foreach(_cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
 endforeach()
 
 # 构建后把公共头复制到 Include/include（对外 SDK：第三方工具插件开发者引用）
+# 只同步 Qt 无关的工具头；控件头属于界面程序集，不对外
 set(FIT_PUBLIC_HEADERS
     ImageSourceTool.h
     ImageBlurTool.h
     ImageGrayscaleTool.h
+    MorphologyTool.h
+    ImageThresholdTool.h
+    ImageEnhanceTool.h
+    EdgeDetectTool.h
+    ImageArithmeticTool.h
+    ColorConvertTool.h
+    HistogramTool.h
+    MirrorTool.h
+    ResizeTool.h
+    ShapeMatcher.h
     TemplateMatchTool.h
+    BlobTool.h
+    EdgeFindTool.h
+    LineFindTool.h
+    CircleFindTool.h
+    FeatureMatchTool.h
+    PixelStatTool.h
+    DistanceMeasureTool.h
+    AngleMeasureTool.h
+    ConditionTool.h
+    BranchTool.h
+    DelayTool.h
+    FormatTool.h
+    ScriptTool.h
     AffineTransformTool.h
     ImageSaveTool.h
+    ImageShotTool.h
 )
 foreach(hdr ${FIT_PUBLIC_HEADERS})
     add_custom_command(TARGET FrameImageTools POST_BUILD

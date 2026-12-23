@@ -1,9 +1,16 @@
 #pragma once
 #include "FrameToolBase.h"
-#include <opencv2/imgproc.hpp>
+#include "ShapeMatcher.h"
 
-// 模板匹配工具：输入 Image（搜索图），用训练好的模板做模板匹配。
-// 输出：Image(标注匹配框)、Score(匹配得分，统一为“越高越好”)、X/Y(匹配左上角)、Found(是否过阈值)。
+#include <opencv2/core.hpp>
+
+// 模板匹配工具（形状匹配 / shape-based matching）。
+// 只比梯度方向而非灰度相关性，因此对光照、对比度、部分遮挡不敏感，并支持旋转与缩放。
+//
+// 终端：InputImage -> OutputImage（标注结果）、Score（0..1，越高越好）、X/Y（模板左上角）、
+//       Found（是否命中）、Angle（命中角度，度）、Scale（命中尺度）、Count（命中个数）。
+// 参数：模板图（ROI 裁剪）+ 训练参数（特征点数、梯度阈值、角度/尺度范围）+ 匹配阈值。
+// 模板特征不落盘：加载工程后首次执行时按「模板图 + 训练参数」重建，之后复用缓存。
 class TemplateMatchTool : public FrameToolBase
 {
 public:
@@ -15,23 +22,48 @@ public:
     ToolResult execute(const std::map<std::string, NodeData>& in, std::map<std::string, NodeData>& out) override;
     void LoadParam(std::string strFilePath) override;
     void SaveParam(std::string strFilePath) override;
-    void GetPorts(std::vector<FPort>& ports) const override;
+    void GetTerminals(std::vector<FTerminal>& ports) const override;
 
     std::string SaveParamsToJson() const override;
     void LoadParamsFromJson(const std::string& json) override;
 
+    // ---- 参数访问器：必须内联，界面程序集只依赖本头、不链接工具程序集 ----
+
     bool hasTemplate() const { return !m_template.empty(); }
     const cv::Mat& templateImage() const { return m_template; }
-    void setTemplate(const cv::Mat& t) { m_template = t.empty() ? cv::Mat() : t.clone(); }
+    void setTemplate(const cv::Mat& t)
+    {
+        m_template = t.empty() ? cv::Mat() : t.clone();
+        m_trained = false;
+    }
 
-    int    method() const { return m_method; }
-    void   setMethod(int m) { m_method = m; }
-
-    double threshold() const { return m_threshold; }
+    double threshold() const { return m_threshold; } // 0..1，与界面显示一致
     void   setThreshold(double v) { m_threshold = v; }
 
+    int  maxMatches() const { return m_maxMatches; }
+    void setMaxMatches(int v) { m_maxMatches = v < 1 ? 1 : v; }
+
+    const vfsm::TrainParams& trainParams() const { return m_train; }
+    void setTrainParams(const vfsm::TrainParams& p)
+    {
+        m_train = p;
+        m_trained = false;
+    }
+
+    // 诊断信息（最近一次执行的命中情况），供界面显示
+    int  lastMatchCount() const { return m_lastCount; }
+    const std::vector<vfsm::Detection>& lastDetections() const { return m_lastDetections; }
+
 private:
-    cv::Mat m_template;
-    int     m_method{ cv::TM_CCOEFF_NORMED };
-    double  m_threshold{ 0.8 };
+    void ensureTrained();
+
+    cv::Mat           m_template;
+    vfsm::TrainParams m_train;
+    double            m_threshold{ 0.8 };
+    int               m_maxMatches{ 5 };
+    int               m_lastCount{ 0 };
+    std::vector<vfsm::Detection> m_lastDetections;
+
+    vfsm::ShapeMatcher m_matcher;
+    bool               m_trained{ false };
 };

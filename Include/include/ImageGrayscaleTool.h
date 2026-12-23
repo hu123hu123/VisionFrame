@@ -13,5 +13,5 @@ public:
     ToolResult execute(const std::map<std::string, NodeData>& in, std::map<std::string, NodeData>& out) override;
     void LoadParam(std::string strFilePath) override;
     void SaveParam(std::string strFilePath) override;
-    void GetPorts(std::vector<FPort>& ports) const override;
+    void GetTerminals(std::vector<FTerminal>& ports) const override;
 };

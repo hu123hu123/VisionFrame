@@ -76,7 +76,7 @@ endif()
 if(QT_DIR)
     list(APPEND CMAKE_PREFIX_PATH "${QT_DIR}")
 endif()
-find_package(Qt5 COMPONENTS Core Gui Widgets REQUIRED)
+find_package(Qt5 COMPONENTS Core Gui Widgets Svg REQUIRED)
 
 # 自动 MOC/UIC/RCC
 set(CMAKE_AUTOMOC ON)
@@ -120,6 +120,54 @@ endif()
 set(OpenCV_LIBS "vf::opencv")
 
 # =============================================================================
+# QTCommunication 通信库（仓库内自带，仅 Windows）
+#
+#   通信页面（全局通信设置 + 收发测试）与「通信发送 / 通信接收」工具都建立在这一层上。
+#   依赖随仓库提供，布局与 OpenCV 一致：
+#     Include/QTCommunication/include/QTCommunication/CommLink.h   公共头（1 个，自包含）
+#     Include/QTCommunication/include/QTCommunicationCtrl/*.h      Qt 参数页头（3 个）
+#     Include/QTCommunication/lib/*.lib                            导入库
+#     Include/QTCommunication/bin/*.dll                            运行期 DLL
+#   找不到就整体跳过（Linux 边缘部署照常构建其余部分）。
+#
+#   程序集划分：
+#     FrameComm          通道表 + 链路生命周期（Qt Core，无 UI，进程唯一）
+#     FrameCommTools     两个工具（工具程序集，App/Bin/plugins）
+#     FrameCommToolsUI   两个参数面板（界面程序集，App/Bin/plugins）
+# =============================================================================
+option(VF_WITH_COMM "集成 QTCommunication 通信库（通信页面 + 收发工具）" ON)
+set(VF_COMM_ROOT "${CMAKE_SOURCE_DIR}/Include/QTCommunication" CACHE PATH "QTCommunication 依赖根目录")
+
+set(VF_COMM_ENABLED OFF)
+if(VF_WITH_COMM AND WIN32)
+    set(_comm_include "${VF_COMM_ROOT}/include")
+    set(_comm_lib_core "${VF_COMM_ROOT}/lib/QTCommunication.lib")
+    set(_comm_lib_ctrl "${VF_COMM_ROOT}/lib/QTCommunicationCtrl.lib")
+    if(EXISTS "${_comm_include}/QTCommunication/CommLink.h"
+       AND EXISTS "${_comm_lib_core}" AND EXISTS "${_comm_lib_ctrl}")
+        set(VF_COMM_ENABLED ON)
+
+        add_library(comm::Core SHARED IMPORTED)
+        set_target_properties(comm::Core PROPERTIES
+            IMPORTED_LOCATION "${VF_COMM_ROOT}/bin/QTCommunication.dll"
+            IMPORTED_IMPLIB   "${_comm_lib_core}"
+            INTERFACE_INCLUDE_DIRECTORIES "${_comm_include}")
+
+        add_library(comm::Ctrl SHARED IMPORTED)
+        set_target_properties(comm::Ctrl PROPERTIES
+            IMPORTED_LOCATION "${VF_COMM_ROOT}/bin/QTCommunicationCtrl.dll"
+            IMPORTED_IMPLIB   "${_comm_lib_ctrl}"
+            INTERFACE_INCLUDE_DIRECTORIES "${_comm_include}")
+
+        message(STATUS "QTCommunication: ${VF_COMM_ROOT}")
+    else()
+        message(STATUS "QTCommunication 依赖不全，跳过通信集成：${VF_COMM_ROOT}")
+    endif()
+elseif(VF_WITH_COMM)
+    message(STATUS "QTCommunication 仅支持 Windows，当前平台跳过通信集成")
+endif()
+
+# =============================================================================
 # 公共目标：导出 Include/include 与 Include/lib 给上层构建使用
 # =============================================================================
 file(MAKE_DIRECTORY "${VF_INCLUDE_DIR}")
@@ -133,4 +181,10 @@ add_subdirectory(FrameImageView)
 add_subdirectory(FrameToolRegistry)
 add_subdirectory(FrameQueueTool)
 add_subdirectory(FrameImageTools)
+add_subdirectory(FrameImageToolsUI)
+if(VF_COMM_ENABLED)
+    add_subdirectory(FrameComm)
+    add_subdirectory(FrameCommTools)
+    add_subdirectory(FrameCommToolsUI)
+endif()
 add_subdirectory(VisionFrame)

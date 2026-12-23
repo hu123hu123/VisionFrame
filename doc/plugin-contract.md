@@ -1,8 +1,21 @@
 # VisionFrame 工具插件契约文档
 
-> 版本：`VF_PLUGIN_API_VERSION = 1`
-> 本文档描述宿主（VisionFrame）与工具插件（各 FrameXxxTools 动态库）之间的全部接口约定。
+> 版本：`VF_PLUGIN_API_VERSION = 5`
+> 本文档描述宿主（VisionFrame）与插件程序集之间的全部接口约定。
 > 实现新工具或新插件时，必须遵守本文档中的每一项契约。
+>
+> **v5 变更（破坏性）**：统一术语——`FPort` → `FTerminal`，`GetPorts()` → `GetTerminals()`，
+> 项目里不再有"端口/引脚"叫法。任何按 v4 头文件编译的工具/界面 DLL 都必须重新编译，
+> 宿主会因版本不匹配拒绝加载并报错。
+>
+> **v4 变更**：`IFrameToolEditor` 增加 `setHost()`，界面程序集可经 `IToolEditorHost`
+> 取上游节点的实时输入、用当前参数执行一次（VisionMaster 式「执行」按钮）。
+> 同时宿主入口改为「参数面板优先，主视图 ROI 编辑兜底」。v3 编辑器仍能加载（`setHost` 有默认空实现）。
+>
+> **v3 变更**：UI 与工具拆成**两个程序集**——
+> 工具程序集（如 `FrameImageTools.dll`）只含算法与参数，仅依赖 Qt Core，可在无界面场景单独部署；
+> 界面程序集（如 `FrameImageToolsUI.dll`）含控件，按 `typeId` 把参数编辑器注册进 `ToolEditorFactory`。
+> `FrameToolBase` 因此不再有 `createEditor()` 虚函数。旧插件必须重编译。
 
 ---
 
@@ -12,67 +25,79 @@
 ┌─────────────────────────────────────────────────────┐
 │  宿主 VisionFrame（GUI / --headless）                │
 │  ToolPluginManager: 扫描 <exe>/Bin/plugins/ 并加载    │
-└──────────────────────┬──────────────────────────────┘
-                       │ C ABI 契约（FrameToolPlugin.h）
-                       ▼
-┌─────────────────────────────────────────────────────┐
-│  ToolFactory（FrameToolRegistry.dll，全局单例）       │
-│  宿主与插件链接同一份，保证唯一实例                    │
-└──────────────────────┬──────────────────────────────┘
-                       │ C++ 虚接口契约（FrameToolBase.h）
-                       ▼
-┌─────────────────────────────────────────────────────┐
-│  工具插件（FrameImageTools / FrameCameraTools / …）   │
-│  工具实现 + 参数控件 + PluginExport.cpp 注册           │
-└─────────────────────────────────────────────────────┘
+│  GUI 取界面只经 ToolEditorFactory + IFrameToolEditor  │
+└───────┬──────────────────────────────┬──────────────┘
+        │ vfRegisterTools              │ vfRegisterEditors
+        ▼                              ▼
+┌───────────────────────────┐  ┌──────────────────────────────┐
+│ ToolFactory（单例）        │  │ ToolEditorFactory（单例）     │
+│ 都在 FrameToolRegistry.dll │  │ typeId → 参数编辑器工厂       │
+└───────┬───────────────────┘  └──────────────┬───────────────┘
+        │ FrameToolBase 契约                  │ IFrameToolEditor 契约
+        ▼                                     ▼
+┌───────────────────────────┐  ┌──────────────────────────────┐
+│ 工具程序集                 │  │ 界面程序集                    │
+│ FrameImageTools.dll       │  │ FrameImageToolsUI.dll        │
+│ 算法 + 参数，只依赖 Qt Core │  │ 控件，Qt Widgets             │
+│ 不含任何 UI 代码            │  │ 只 include 工具头，不链接工具  │
+└───────────────────────────┘  └──────────────────────────────┘
 ```
 
 涉及的关键头文件：
 
 | 头文件 | 契约内容 |
 |---|---|
-| `FrameToolRegistry/FrameToolPlugin.h` | 插件 C ABI 契约（导出函数、版本号、导出宏） |
-| `FrameToolRegistry/ToolFactory.h` | 工具注册项 `ToolEntry` 与注册表接口 |
-| `FarmeToolBase/FrameToolBase.h` | 工具基类虚接口、引脚、执行结果 |
-| `VisionFrame/NodeEditor/ToolPluginManager.h` | 宿主侧加载规则 |
+| `FrameToolRegistry/FrameToolPlugin.h` | 插件 C ABI 契约（两类程序集、版本号、自注册宏） |
+| `FrameToolRegistry/ToolFactory.h` | 工具注册项 `ToolEntry`、`makeToolEntry<T>`、注册表接口 |
+| `FrameToolRegistry/ToolEditorFactory.h` | 界面注册表 `ToolEditorFactory` 与 UI 抽象契约 `IFrameToolEditor` |
+| `FarmeToolBase/FrameToolBase.h` | 工具基类虚接口、终端、执行结果（**无 UI 概念**） |
+| `VisionFrame/NodeEditor/ToolPluginManager.h` | 宿主侧加载规则（含 headless 跳过界面程序集） |
+
+依赖方向是单向的：**宿主 → 契约 → 工具/界面**。工具程序集不依赖任何 UI 类型；
+界面程序集只依赖工具**头文件**（不链接工具 DLL）；宿主两侧都不认识具体类型，也不做 `static_cast`。
 
 ---
 
 ## 2. 插件 C ABI 契约（必须遵守）
 
-每个工具插件动态库**必须**导出以下两个 `extern "C"` 函数（x64 下名字不修饰）：
+插件分**两类程序集**，都以 `vfPluginApiVersion()` 报版本，再由各自的注册导出函数提交内容：
 
 ```cpp
-// 返回本插件编译时所用的契约版本号
-extern "C" int  vfPluginApiVersion();          // -> VF_PLUGIN_API_VERSION
+// 两类共有：返回本程序集编译时所用的契约版本号
+extern "C" int vfPluginApiVersion();               // -> VF_PLUGIN_API_VERSION
 
-// 把本插件的全部工具注册进宿主注册表
+// 工具程序集：把本程序集全部工具注册进 ToolFactory
 extern "C" void vfRegisterTools(ToolFactory* factory);
+
+// 界面程序集：把本程序集全部参数编辑器按 typeId 注册进 ToolEditorFactory
+extern "C" void vfRegisterEditors(ToolEditorFactory* factory);
 ```
+
+宿主按符号探测类型：有 `vfRegisterTools` 即工具程序集，有 `vfRegisterEditors` 即界面程序集
+（一个 DLL 同时导出两者也合法，宿主会都调用）。
 
 规则：
 
-1. **版本校验**：宿主加载插件时先调用 `vfPluginApiVersion()`，返回值不等于宿主的 `VF_PLUGIN_API_VERSION` 时拒绝注册并记日志。
-2. **导出宏**：契约函数必须使用 `VF_PLUGIN_EXPORT` 标记（跨平台，见 `FrameToolPlugin.h`）：
-   - Windows：`extern "C" __declspec(dllexport)`
-   - Linux/macOS：`extern "C" __attribute__((visibility("default")))`
-3. **健壮性**：`vfRegisterTools` 实现开头必须判空 `factory`。
-4. **失败隔离**：单个插件加载失败（缺失导出、版本不符、崩溃）只记日志，不影响宿主和其它插件。
+1. **版本校验**：宿主加载程序集时先调用 `vfPluginApiVersion()`，返回值不等于宿主的 `VF_PLUGIN_API_VERSION` 时拒绝注册并记日志。
+2. **生成方式**：导出函数由宏生成（内部使用 `VF_PLUGIN_EXPORT`，跨平台）：
+   - `VF_PLUGIN_EXPORT_MAIN()` → 工具程序集（`vfPluginApiVersion` + `vfRegisterTools`）
+   - `VF_UI_PLUGIN_EXPORT_MAIN()` → 界面程序集（`vfPluginApiVersion` + `vfRegisterEditors`）
+   - Windows：`extern "C" __declspec(dllexport)`；Linux/macOS：`extern "C" __attribute__((visibility("default")))`
+3. **健壮性**：宏内已判空注册表指针；手写时同样必须判空。
+4. **失败隔离**：单个程序集加载失败（缺失导出、版本不符、崩溃）只记日志，不影响宿主和其它程序集。
+5. **无界面场景**：`--headless` 下宿主不注册界面程序集（`ToolPluginManager::loadAll(false)`），
+   因此工具程序集可脱离 Qt Widgets 单独部署。
 
-标准写法见 `FrameImageTools/PluginExport.cpp`：
+两类程序集的导出文件都只有一行：
 
 ```cpp
-VF_PLUGIN_EXPORT int vfPluginApiVersion()
-{
-    return VF_PLUGIN_API_VERSION;
-}
+// FrameImageTools/PluginExport.cpp
+#include "FrameToolPlugin.h"
+VF_PLUGIN_EXPORT_MAIN()
 
-VF_PLUGIN_EXPORT void vfRegisterTools(ToolFactory* f)
-{
-    if (!f)
-        return;
-    // 逐个 registerTool(...)
-}
+// FrameImageToolsUI/EditorExport.cpp
+#include "FrameToolPlugin.h"
+VF_UI_PLUGIN_EXPORT_MAIN()
 ```
 
 ---
@@ -84,10 +109,37 @@ VF_PLUGIN_EXPORT void vfRegisterTools(ToolFactory* f)
 | 字段 | 类型 | 要求 |
 |---|---|---|
 | `typeId` | `QString` | **全局唯一**、稳定的类型标识（如 `"ImageSaveTool"`）。已保存工程（.vfproj）按它反序列化节点，**一旦发布不可更改** |
-| `displayName` | `QString` | UI 显示名（中文，如 `"图像保存"`），用 `QString::fromUtf8` 构造 |
-| `category` | `QString` | 工具箱分类名（如 `"图像处理"` / `"图像源"`） |
-| `create` | `std::function<FrameToolBase*()>` | 工具工厂函数，每次调用返回新实例 |
-| `createWidget` | `std::function<QWidget*(FrameToolBase*)>` | 参数控件工厂；**可为 `nullptr`**（无 UI 的工具，如 `ImageGrayscaleTool`） |
+| `displayName` | `QString` | UI 显示名（中文，如 `"图像保存"`），由宏用 `QString::fromUtf8` 构造 |
+| `category` | `QString` | 工具箱分类名（如 `"图像处理"` / `"图像采集"`）。内置工具统一为 `图像采集` / `图像处理` / `定位` / `测量` |
+| `icon` | `QString` | 图标名（如 `"blur"`）：宿主先查内置资源 `:/vf/icons/<name>.svg`，再当作文件路径。可空 |
+| `create` | `std::function<FrameToolBase*()>` | 工具工厂函数，每次调用返回新实例；由 `makeToolEntry<T>` 模板自动推导 |
+
+注册项不包含任何 UI 字段：参数界面由**界面程序集**按 `typeId` 注册进 `ToolEditorFactory`（见第 7 节），
+因此工具程序集不出现 Qt 控件类型，也不需要链接 Qt Widgets。
+
+### 3.1 自注册（推荐，等价于类型反射）
+
+每个工具在自己的 `.cpp` 末尾写一行，编译期完成登记、静态初始化期进插件自注册表，
+`vfRegisterTools` 统一交给宿主：
+
+```cpp
+// ImageBlurTool.cpp 末尾
+VF_REGISTER_TOOL_ICON(ImageBlurTool, "ImageBlurTool", "图像滤波", "图像处理", "filter");
+// 无图标时用四参数版本（等价于 icon=nullptr）
+// VF_REGISTER_TOOL(ImageBlurTool, "ImageBlurTool", "图像滤波", "图像处理");
+```
+
+```cpp
+#define VF_REGISTER_TOOL_ICON(ToolClass, typeId, displayName, category, icon) \
+    static const bool vf_reg_##ToolClass =                                   \
+        ::vfplugin::addTool<ToolClass>(typeId, displayName, category, icon)
+```
+
+规则：
+
+1. 自注册表 `vfplugin::toolEntries()` 是 header-inline 的函数局部静态，**按 DLL 隔离**——各插件互不干扰。
+2. 同一工具类在同一插件内只能注册一次（宏会生成重复符号/重复项）。
+3. 注册项顺序 = 链接顺序，工具箱按 `category` 分组显示，顺序不影响功能。
 
 注册表接口（宿主与插件共用 `FrameToolRegistry` 动态库，保证单例唯一）：
 
@@ -97,7 +149,37 @@ FrameToolBase* create(const QString& typeId) const;  // 按类型创建实例
 const ToolEntry* find(const QString& typeId) const;
 const QVector<ToolEntry>& tools() const;         // 全部已注册工具
 QVector<QString> categories() const;             // 去重后的分类列表
+
+// 头文件中的自由函数模板：由工具类推导注册项
+template <typename T>
+ToolEntry makeToolEntry(const char* typeId, const char* displayName, const char* category);
 ```
+
+### 3.2 界面注册（界面程序集，等价于类型反射）
+
+参数界面不在工具程序集里，而是由界面程序集按 `typeId` 注册编辑器工厂：
+
+```cpp
+// FrameImageToolsUI/ImageBlurToolWidget.cpp 末尾
+VF_REGISTER_TOOL_EDITOR("ImageBlurTool", ImageBlurTool, ImageBlurToolWidget);
+```
+
+```cpp
+#define VF_REGISTER_TOOL_EDITOR(typeId, ToolClass, WidgetClass) \
+    static const bool vf_reg_editor_##ToolClass =               \
+        ::vfplugin::addToolEditor<ToolClass, WidgetClass>(typeId)
+```
+
+规则：
+
+1. `typeId` 必须与工具程序集中 `VF_REGISTER_TOOL` 的 `typeId` 完全一致——它是两侧唯一的连接键。
+2. `WidgetClass` 的构造函数必须接受 `ToolClass*`（第一个参数），宏内部完成 `static_cast`，
+   这是全链路中唯一的一处类型转换，且被封装在界面程序集内部。
+3. 同一个 `typeId` 重复注册会覆盖前一项（`ToolEditorFactory::registerEditor` 用 `insert`）。
+4. 无界面的工具（如灰度、截取）不要在界面程序集里注册任何条目，宿主会提示"该工具无参数界面"。
+5. 界面程序集只 include 工具头、**不链接**工具 DLL：为此工具的参数字段访问器应写成头文件内联
+   （如 `ImageBlurTool::kernelSize()`），否则界面程序集会因缺符号而链接失败——这是刻意设计的
+   编译期检查：一旦有人把参数访问器改成 out-of-line，构建立刻报错，提醒保持两侧解耦。
 
 ---
 
@@ -116,11 +198,15 @@ QVector<QString> categories() const;             // 去重后的分类列表
 
 | 虚函数 | 默认行为 | 何时覆写 |
 |---|---|---|
-| `void GetPorts(std::vector<FPort>&) const` | 空（无引脚） | 声明蓝图式引脚的工具 |
+| `void GetTerminals(std::vector<FTerminal>&) const` | 空（无终端） | 声明蓝图式终端的工具 |
 | `std::string SaveParamsToJson() const` | 空串 | 有可持久化参数的工具 |
 | `void LoadParamsFromJson(const std::string&)` | 忽略 | 与上一条成对实现 |
-| `ToolResult execute(const std::map<std::string,NodeData>& in, std::map<std::string,NodeData>& out)` | 回退到无参 `execute()` | 参与数据流的引脚工具 |
+| `ToolResult execute(const std::map<std::string,NodeData>& in, std::map<std::string,NodeData>& out)` | 回退到无参 `execute()` | 参与数据流的终端工具 |
 | `void setOwnerQueueName(const std::string&)` | 空 | 需感知所属任务队列的工具（如出队工具） |
+| `bool getRoiRect(FRect*) const` / `void setRoiRect(const FRect&)` | 不支持 | 在原图上框选 ROI 的工具（见第 8 节） |
+
+> `FrameToolBase` 里**没有**任何 UI 相关成员：没有 `createWidget`，也没有 `createEditor`。
+> 工具只管算法与参数；界面统一走第 7 节的界面程序集契约。
 
 ### 4.1 执行结果 `ToolResult`
 
@@ -136,9 +222,9 @@ enum ToolResult {
 
 ### 4.2 数据流执行契约
 
-- 输入 `in`：键为**输入引脚名**（`FPort::name`）。取值前必须用 `find` 判断键存在，缺失且引脚非 `optional` 时返回 `ToolError`。
-- 输出 `out`：键为**输出引脚名**。成功路径必须为每个非 optional 输出引脚写入数据。
-- 声明为 `PinType::Image` 的引脚，`std::any` 内承载 `cv::Mat`。
+- 输入 `in`：键为**输入终端名**（`FTerminal::name`）。取值前必须用 `find` 判断键存在，缺失且终端非 `optional` 时返回 `ToolError`。
+- 输出 `out`：键为**输出终端名**。成功路径必须为每个非 optional 输出终端写入数据。
+- 声明为 `PinType::Image` 的终端，`std::any` 内承载 `cv::Mat`。
 
 示例（`ImageSaveTool::execute`）：
 
@@ -160,26 +246,26 @@ ToolResult ImageSaveTool::execute(const std::map<std::string, NodeData>& in,
 
 ---
 
-## 5. 引脚契约（FPort / PinType）
+## 5. 终端契约（FTerminal / PinType）
 
 ```cpp
 enum class PinType { Image, Bool, Int, Double, String, Any };
 
-struct FPort {
+struct FTerminal {
     std::string name;
     PinType     type = PinType::Any;
-    bool        isInput = true;   // true=输入引脚, false=输出引脚
-    bool        optional = false; // 输入引脚是否可缺省
+    bool        isInput = true;   // true=输入终端, false=输出终端
+    bool        optional = false; // 输入终端是否可缺省
 };
 ```
 
 连接规则（宿主 `TaskGraph::canConnect` 强制执行）：
 
-1. 同名引脚必须存在且方向匹配（输出→输入）。
-2. 一个输入引脚**最多一条入边**。
+1. 同名终端必须存在且方向匹配（输出→输入）。
+2. 一个输入终端**最多一条入边**。
 3. 类型兼容：两侧类型相等，或任一侧为 `PinType::Any`。
 4. 不允许成环（拓扑排序校验）。
-5. `GetPorts` 返回的引脚名即工程文件中边（edges）的 `fromPin`/`toPin` 值，**发布后不可随意改名**。
+5. `GetTerminals` 返回的终端名即工程文件中边（edges）的 `fromPin`/`toPin` 值，**发布后不可随意改名**。
 
 ---
 
@@ -197,32 +283,178 @@ struct FPort {
 
 ---
 
-## 7. 参数控件契约（可选）
+## 7. 参数界面契约（界面程序集）
 
-`createWidget` 非空时，控件必须遵守：
-
-1. 控件以工具实例指针入参，构造时**从工具读初始值**填充 UI。
-2. UI 修改即通过 `changed()` 信号（或多个具名信号）通知，PluginExport 中连接信号**回写工具**（双向绑定）。
-3. 控件内部回填初始值时用抑制标志（如 `m_updating`）避免误发 `changed()`。
-4. 控件不直接持有工具生命周期，**不得 delete 工具**；宿主负责工具与控件的生命周期。
-5. 控件使用 `QWidget + Ui 前置声明` 模式，`.ui` 文件的 `<class>` 必须与控件类名一致。
-
-标准写法见 `FrameImageTools/PluginExport.cpp` 中 `ImageSaveTool` 的注册：
+界面单独构成一个程序集（如 `FrameImageToolsUI.dll`），按 `typeId` 向 `ToolEditorFactory` 注册编辑器工厂。
+宿主在双击节点时按 `node->toolTypeId` 取编辑器，拿到的类型只有 `IFrameToolEditor*`，
+**不认识具体工具、也不认识具体控件**——相当于"按 `typeId` 反射出界面"。
 
 ```cpp
-save.createWidget = [](FrameToolBase* t) -> QWidget* {
-    auto* tool = static_cast<ImageSaveTool*>(t);
-    auto* w = new ImageSaveToolWidget();
-    w->setSavePath(tool->savePath());                      // 工具 -> 控件
-    QObject::connect(w, &ImageSaveToolWidget::changed, w,  // 控件 -> 工具
-        [tool, w]() { tool->setSavePath(w->savePath()); });
-    return w;
+// FrameToolRegistry/ToolEditorFactory.h
+class FRAMETOOLREGISTRY_API IFrameToolEditor
+{
+public:
+    IFrameToolEditor();
+    virtual ~IFrameToolEditor();
+    virtual QWidget* widget() = 0;   // 编辑器控件本体（实现类即控件，返回 this）
+};
+
+class FRAMETOOLREGISTRY_API ToolEditorFactory
+{
+public:
+    static ToolEditorFactory& instance();
+    void registerEditor(const QString& typeId,
+                        std::function<IFrameToolEditor*(FrameToolBase*)> create);
+    bool has(const QString& typeId) const;
+    IFrameToolEditor* create(const QString& typeId, FrameToolBase* tool) const;
+    int count() const;
 };
 ```
 
+### 7.1 实现约定（必须遵守）
+
+1. **实现类必须同时继承 QWidget**，`widget()` 返回 `this`——编辑器即控件，没有独立的所有权对象。
+2. 构造入参为**具体工具指针**（可为 `nullptr` 表示纯视图），构造体内完成双向绑定：
+   - 工具 -> 控件：读工具参数填充控件；
+   - 控件 -> 工具：`connect` 控件信号（或 `changed()`）回写工具。
+3. 生命周期：控件由**容器**（参数对话框/面板）接管，宿主**不 delete 编辑器**；容器销毁即编辑器销毁。
+   控件不持有工具所有权，**不得 delete 工具**。
+4. 控件内部程序设值时用抑制标志（如 `m_updating`）避免误发 `changed()` 造成回写风暴。
+5. 控件使用 `QWidget + Ui 前置声明` 模式，`.ui` 文件的 `<class>` 必须与控件类名一致。
+6. **依赖方向**：界面程序集可 include 工具头（拿参数 getter/setter），但工具程序集不得 include 控件头、
+   不得出现任何 Qt 控件类型——工具程序集链接 Qt Core + OpenCV，不链接 Qt Widgets。
+7. 界面程序集不链接工具 DLL，只依赖工具头；因此参数字段的访问器必须在头文件内联。
+
+### 7.2 标准写法
+
+```cpp
+// FrameImageToolsUI/ImageSaveToolWidget.h
+class ImageSaveToolWidget : public QWidget, public IFrameToolEditor
+{
+    Q_OBJECT
+public:
+    explicit ImageSaveToolWidget(ImageSaveTool* tool = nullptr, QWidget* parent = nullptr);
+    QWidget* widget() override { return this; }
+    // ...
+};
+
+// FrameImageToolsUI/ImageSaveToolWidget.cpp（构造体内绑定）
+if (tool)
+{
+    setSavePath(tool->savePath());                                     // 工具 -> 控件
+    connect(this, &ImageSaveToolWidget::changed, this,
+        [tool, this]() { tool->setSavePath(savePath()); });            // 控件 -> 工具
+}
+
+// 文件末尾：把界面登记到界面程序集的自注册表
+VF_REGISTER_TOOL_EDITOR("ImageSaveTool", ImageSaveTool, ImageSaveToolWidget);
+```
+
+宿主侧（`VisionFrame::onNodeEditRequested`）不含任何工具分支：
+
+```cpp
+IFrameToolEditor* editor =
+    ToolEditorFactory::instance().create(node->toolTypeId, node->tool.get());
+if (!editor) { /* 该工具无参数界面（或未安装界面程序集） */ }
+QWidget* w = editor->widget();
+lay->addWidget(w);       // 容器接管，随对话框销毁
+dlg.exec();
+```
+
+> 约定：`create()` 每次调用返回**新实例**，不要缓存复用（节点复用同一工具实例，
+> 但界面每次打开都应反映最新参数）。
+
+### 7.3 宿主服务（v4，可选）
+
+参数面板要像 VisionMaster 那样「拿上游实时图跑一次」，需要宿主提供数据与执行能力。
+宿主在 `create()` 之后调用 `setHost()` 注入，指针在对话框存续期内有效：
+
+```cpp
+class FRAMETOOLREGISTRY_API IToolEditorHost
+{
+public:
+    virtual bool fetchInput(const std::string& pinName, NodeData* out) = 0; // 取上游输入
+    virtual bool inputsReady() = 0;                      // 非 optional 输入是否齐备
+    virtual ToolResult runOnce() = 0;                    // 用当前参数执行一次并回写节点输出
+    virtual bool fetchOutput(const std::string& pinName, NodeData* out) = 0;
+    virtual std::string lastError() const = 0;
+    virtual ToolResult runUpstream() = 0;                // 先把上游链路跑到本节点
+};
+```
+
+约定：
+
+1. `setHost()` 默认空实现——不需要执行能力的旧编辑器无需改动。
+2. 所有方法在 GUI 线程调用；宿主内部加锁读缓存。**任务正在运行时 `runOnce()` 直接返回 `ToolError`**
+   （工具实例不保证可重入），面板据此提示「先停止任务」。
+3. `NodeData` 为 `std::any`，图像终端内承载 `cv::Mat`。
+4. 推荐直接用 `FrameImageToolsUI/ToolPanel.h` 的面板基类：工具栏/图像区/参数页/结果页/终端页已就绪，
+   子类只实现参数页与结果绘制。
+5. 「终端」页由基类自动生成：遍历工具 `GetTerminals()` 列出全部输入/输出终端及实时值。
+   终端可以删除 / 重命名 / 恢复，但**不提供手动新增**——终端数量由工具自己的
+   `GetTerminals()` 决定（例如「格式化」按格式模板占位符生成）。
+6. **终端数量随参数变化**时（例如「格式化」改了格式模板导致占位符数量变化），编辑器必须调用
+   `notifyPortsChanged()`（`ToolPanel` 提供）。宿主在对话框关闭后通过
+   `IFrameToolEditor::takePortsChanged()` 取标志，为 true 则重建节点终端并清理失效连线。
+   约束：`GetTerminals()` 必须只依赖已加载的参数（不能依赖执行期状态），否则工程加载时终端会对不上。
+
 ---
 
-## 8. 插件加载契约（宿主侧）
+## 8. ROI 编辑契约（可选）
+
+用于"在原图上框选区域"类工具（`ImageShotTool`、`EdgeFindTool` 等）。宿主**不依赖任何具体工具类型**，仅通过 `FrameToolBase` 的两个虚接口发现并驱动 ROI 编辑。
+
+> **v4 入口优先级变更**：双击节点时宿主**先找参数面板**（`ToolEditorFactory::create`），
+> 有面板就打开对话框（ROI 在面板图像区里编辑）；只有「没有面板」的工具才退回主视图 ROI 编辑。
+> 因此新写的 ROI 类工具应当注册参数面板，不要再依赖主视图入口。
+
+### 8.1 接口
+
+```cpp
+// 图像像素坐标下的矩形 ROI（基础库不依赖 Qt，故用 POD 承载）
+struct FRect {
+    double x = 0, y = 0, w = 0, h = 0;
+    bool valid() const { return w > 0 && h > 0; }
+};
+
+// 支持 ROI 编辑的工具返回 true 并经 out 带出当前值；默认不支持
+virtual bool getRoiRect(FRect* out) const { (void)out; return false; }
+virtual void setRoiRect(const FRect& r) { (void)r; }
+```
+
+契约要点：
+
+1. `getRoiRect` 的返回值即"是否支持 ROI 编辑"的能力声明，**必须与是否覆写 `setRoiRect` 一致**；返回 `true` 时必须写回 `out`，且 `out` 可能为 `nullptr`，需判空。
+2. 坐标语义：**以该工具图像输入终端所承载图像的左上角为原点、单位为像素**，与 `GetTerminals` 中第一个 `PinType::Image` 输入终端的 `cv::Mat` 尺寸一致（不是显示控件的视口/场景坐标）。
+3. `setRoiRect` 由宿主在用户拖拽结束或边界裁剪后调用，工具须**原样保存**、不做异步延迟；实现应保持轻量（仅赋值）。
+4. ROI 必须纳入参数持久化：`SaveParamsToJson`/`LoadParamsFromJson` 成对读写同一组字段（`ImageShotTool` 用 `x/y/width/height`），否则工程存取后 ROI 丢失。
+5. ROI 类工具不在界面程序集注册参数界面：双击节点的入口已被 ROI 编辑占用，参数对话框不可达，不要保留不可达控件代码。
+
+### 8.2 宿主联动时序
+
+宿主（`VisionFrame::onNodeEditRequested` + `ImageDisplayWidget`）在节点被双击时：
+
+1. 调 `getRoiRect(&probe)` 探测是否支持 ROI 编辑；不支持则先退出可能残留的 ROI 编辑，再走原有参数对话框流程。
+2. 支持则从 `GetTerminals` 取**第一个 `PinType::Image` 输入终端**（不硬编码终端名），把图像显示面板切到该终端的上游输出（`showNodeInput`）。
+3. 若该输入终端未连线，或上游输出尚无可显示图像（任务未运行），提示用户后放弃进入。
+4. `enterRoiEdit`：把工具已有 ROI（经边界裁剪后）画到视图并开启视图的 ROI 拖拽；工具尚未有 ROI 时给出默认 ROI（图像中央 1/3）。
+5. 用户拖拽绘制 / 拖动移动 / 拖手柄缩放结束时，视图发 `roiChanged` → 宿主裁剪到图像范围 → `setRoiRect` 写回工具；**越界部分被裁剪后同时回写视图**，保证"画面所见 = 工具所得"，避免工具因越界静默返回 `ToolError`。
+6. 再次双击同一节点退出编辑；显示节点被手动切换、任务切换、节点被删除、上游图像尺寸变化时，宿主自动解除绑定或重新裁剪。
+7. 退出时视图清除 ROI 图元，但**工具保留 ROI 值**，下次进入自动恢复。
+
+> 约定：宿主负责把 ROI 约束在图像范围内，工具侧可假定 `setRoiRect` 收到的值合法；但 `execute()` 仍须自行校验范围（宿主之外的调用方不受此保证）。
+
+### 8.3 视图控件复用
+
+`RoiImageViewWidget`（`FrameImageView`，对外头 `RoiImageViewWidget.h`）提供可复用的 ROI 显示视图：
+
+- `setRoiEditEnabled(bool)`：关闭时行为与普通 `ImageViewWidget` 完全一致（只读显示平移/缩放），因此宿主显示面板可统一改用该控件而不影响原有交互。
+- `setRoi(QRectF)` / `roiRect()` / `clearRoi()`：像素坐标读写；`roiChanged(QRectF)` 在交互结束时发出。
+- `RectRoiItem` 假定置于场景原点，故 `rect()` 即图像像素坐标（宿主通过 `imageRect()` 提供边界约束）。
+
+---
+
+## 9. 插件加载契约（宿主侧）
 
 宿主 `ToolPluginManager::loadAll()` 的行为（`VisionFrame/NodeEditor/ToolPluginManager.h/.cpp`）：
 
@@ -236,13 +468,18 @@ save.createWidget = [](FrameToolBase* t) -> QWidget* {
    | Linux | `*.so` |
    | macOS | `*.dylib`、`*.so` |
 
-4. **加载方式**：`QLibrary` 依次 resolve `vfPluginApiVersion` 与 `vfRegisterTools`，任一缺失即判定非法并记日志跳过。
+4. **加载方式**：`QLibrary` 依次 resolve `vfPluginApiVersion` 与注册函数，按符号判定类型：
+   - 有 `vfRegisterTools` → 工具程序集，调 `vfRegisterTools(&ToolFactory::instance())`
+   - 有 `vfRegisterEditors` → 界面程序集，调 `vfRegisterEditors(&ToolEditorFactory::instance())`
+   - 两者都没有 → 判定为非法库并记日志跳过
 5. **版本校验**：`vfPluginApiVersion() != VF_PLUGIN_API_VERSION` 时拒绝注册。
-6. **结果**：返回成功注册的插件数量；单个插件失败不影响其它插件。
+6. **界面程序集开关**：`loadAll(bool loadUi = true)`；`--headless` 传 `false` 时界面程序集不注册
+   （日志 `ui plugin skipped`，模块随即卸载），保证边缘部署不需要 Qt Widgets。
+7. **结果**：返回成功注册的程序集数量（工具 + 界面）；单个失败不影响其它。
 
 ---
 
-## 9. 工程文件格式契约（.vfproj）
+## 10. 工程文件格式契约（.vfproj）
 
 工程文件为**UTF-8 JSON**（`ProjectConfig::saveProject/loadProject`），缺省扩展名自动补 `.vfproj`。
 
@@ -284,14 +521,14 @@ save.createWidget = [](FrameToolBase* t) -> QWidget* {
 反序列化规则（`TaskGraph::fromJson`）：
 
 - `type` 经 `ToolFactory::create` 创建工具实例；`params` 原样传给 `LoadParamsFromJson`。**未注册的 typeId 将产生空工具节点**，因此插件必须先于工程加载注册。
-- `edges` 的 `fromPin`/`toPin` 与工具 `GetPorts` 声明的引脚名对应。
+- `edges` 的 `fromPin`/`toPin` 与工具 `GetTerminals` 声明的终端名对应。
 - `version` 当前固定为 `1`。
 
 ---
 
-## 10. 跨平台与部署约定
+## 11. 跨平台与部署约定
 
-### 10.1 目录布局（Windows 与 Linux 一致）
+### 11.1 目录布局（Windows 与 Linux 一致）
 
 ```
 <App>/
@@ -300,13 +537,25 @@ save.createWidget = [](FrameToolBase* t) -> QWidget* {
 ├── FrameToolRegistry.dll      # 注册表锚点（宿主与插件共用同一实例）
 ├── FrameToolBase.dll / FrameCameraBase.dll / FrameLog.dll / FrameImageView.dll
 ├── Bin/
-│   └── plugins/               # ★ 工具插件目录（扫描入口）
-│       ├── FrameImageTools.dll(.so)
+│   └── plugins/               # ★ 插件目录（扫描入口）
+│       ├── FrameImageTools.dll(.so)     # 工具程序集（Qt Core + OpenCV，无界面）
+│       ├── FrameImageToolsUI.dll(.so)   # 界面程序集（Qt Widgets，可选）
 │       └── ...
 └── logs/                      # 运行日志与崩溃转储
 ```
 
-### 10.2 跨平台符号导出
+**无界面部署**：只需拷 `FrameImageTools.dll` 与工具链依赖（FrameToolBase / FrameToolRegistry /
+Qt5Core / OpenCV），不拷 `FrameImageToolsUI.dll`、`FrameImageView.dll`、`Qt5Widgets.dll`、`Qt5Gui.dll`。
+本机实测依赖（`dumpbin /dependents`）：
+
+| 程序集 | 依赖 |
+|---|---|
+| `FrameImageTools.dll` | FrameToolBase、FrameToolRegistry、Qt5Core、opencv_world |
+| `FrameImageToolsUI.dll` | FrameToolRegistry、FrameImageView、Qt5Widgets、Qt5Gui、Qt5Core、opencv_world |
+
+注意界面程序集**不依赖**工具程序集：两者是头文件级耦合，装载顺序无关。
+
+### 11.2 跨平台符号导出
 
 公共接口宏统一采用条件定义（以 `FARMETOOLBASE_API` 为例，各库同构）：
 
@@ -322,12 +571,12 @@ save.createWidget = [](FrameToolBase* t) -> QWidget* {
 #endif
 ```
 
-### 10.3 Linux 运行时解析
+### 11.3 Linux 运行时解析
 
 - 可执行文件与动态库设置 RPATH：`$ORIGIN;$ORIGIN/Bin;$ORIGIN/..`，保证 `App/`、`App/Bin/`、`App/Bin/plugins/` 三层都能相互找到依赖库。
 - 插件在 Linux 下为 LIBRARY 产物，CMake 已同时设置 `RUNTIME` 与 `LIBRARY_OUTPUT_DIRECTORY` 指向 `App/Bin/plugins/`。
 
-### 10.4 无头运行（边缘部署）
+### 11.4 无头运行（边缘部署）
 
 ```bash
 VisionFrame --headless /path/to/project.vfproj
@@ -340,13 +589,26 @@ VisionFrame --headless /path/to/project.vfproj
 
 ---
 
-## 11. 新工具接入清单（Checklist）
+## 12. 新工具接入清单（Checklist）
 
 新增一个工具（以 `MyTool` 为例）需要完成：
 
-- [ ] `MyTool.h/.cpp`：继承 `FrameToolBase`，实现 4 个纯虚函数；引脚工具另实现 `GetPorts` + `execute(in,out)`；有参数则成对实现 `SaveParamsToJson/LoadParamsFromJson`
-- [ ] （可选）`MyToolWidget.h/.cpp/.ui`：参数控件，`changed()` 信号 + `m_updating` 抑制
-- [ ] `PluginExport.cpp`：构造 `ToolEntry`（typeId 全局唯一且稳定）并 `f->registerTool(...)`
-- [ ] 模块 `CMakeLists.txt`：加入源文件与 .ui；新插件库确保输出到 `App/Bin/plugins/`
-- [ ] 构建后确认插件被扫描加载（日志 `tool plugins registered`），GUI 工具箱/参数面板正常
-- [ ] 若工具出现在示例工程中，同步核对 `.vfproj` 的 `type` 与引脚名
+**工具程序集部分（必须，无 UI 依赖）**
+- [ ] `MyTool.h/.cpp`：继承 `FrameToolBase`，实现 4 个纯虚函数；终端工具另实现 `GetTerminals` + `execute(in,out)`；有参数则成对实现 `SaveParamsToJson/LoadParamsFromJson`
+- [ ] 参数字段访问器写成头文件内联（`int foo() const { return m_foo; }`），界面程序集才能只靠头文件调用
+- [ ] `MyTool.cpp` 末尾一行自注册：`VF_REGISTER_TOOL(MyTool, "MyTool", "显示名", "分类")`（typeId 全局唯一且稳定）
+- [ ] （可选）ROI 类工具：成对覆写 `getRoiRect/setRoiRect`、ROI 字段纳入 JSON 持久化、界面程序集不注册参数界面，详见第 8 节
+- [ ] 模块 `CMakeLists.txt`：只链接 `FarmeToolBase / FrameToolRegistry / FrameLog / Qt5::Core / OpenCV`，**不得链接 Qt5::Widgets**
+- [ ] 模块 `CMakeLists.txt`：工具对外头加入 `FIT_PUBLIC_HEADERS`（同步到 `Include/include`，供第三方插件开发引用）
+
+**界面程序集部分（可选，需要参数对话框时）**
+- [ ] `MyToolWidget.h/.cpp/.ui`：`public QWidget, public IFrameToolEditor` + `widget()` 返回 `this`，构造入参 `MyTool*` 并完成双向绑定，`changed()` 信号 + `m_updating` 抑制
+- [ ] 控件 `.cpp` 末尾：`VF_REGISTER_TOOL_EDITOR("MyTool", MyTool, MyToolWidget);`（typeId 与工具侧一致）
+- [ ] 界面模块 `CMakeLists.txt`：include 工具目录（只 include 头，**不 link 工具 DLL**）+ Qt5::Widgets + OpenCV
+- [ ] 界面 DLL 内有一处 `VF_UI_PLUGIN_EXPORT_MAIN()`，输出到 `App/Bin/plugins/`
+
+**验证**
+- [ ] 构建后日志 `tool plugins loaded: N, tools: M [...]` 里能看到新 typeId
+- [ ] GUI 日志 `ui plugins loaded: K, editors: J` 计数增加，双击节点弹出参数对话框
+- [ ] `--headless` 日志出现 `ui plugin skipped: ...`，任务照常执行
+- [ ] 若工具出现在示例工程中，同步核对 `.vfproj` 的 `type` 与终端名

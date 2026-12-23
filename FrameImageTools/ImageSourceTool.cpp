@@ -1,4 +1,5 @@
 #include "ImageSourceTool.h"
+#include "FrameToolPlugin.h"
 #include <opencv2/opencv.hpp>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,10 +12,10 @@ std::string ImageSourceTool::ToolName()
     return "ImageSourceTool";
 }
 
-void ImageSourceTool::GetPorts(std::vector<FPort>& ports) const
+void ImageSourceTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
     ports.clear();
-    FPort out;
+    FTerminal out;
     out.name = "OutputImage";
     out.type = PinType::Image;
     out.isInput = false;
@@ -63,12 +64,5 @@ void ImageSourceTool::LoadParamsFromJson(const std::string& json)
     m_imagePath = o["imagePath"].toString().toStdString();
 }
 
-std::string ImageSourceTool::imagePath() const
-{
-    return m_imagePath;
-}
-
-void ImageSourceTool::setImagePath(const std::string& path)
-{
-    m_imagePath = path;
-}
+// 参数界面由界面程序集（FrameImageToolsUI）按 typeId 注册，工具侧不含任何 UI 代码。
+VF_REGISTER_TOOL_ICON(ImageSourceTool, "ImageSourceTool", "图像源", "图像采集", "image-source");

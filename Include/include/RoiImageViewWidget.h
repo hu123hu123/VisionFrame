@@ -14,6 +14,9 @@ class FRAMEIMAGEVIEW_API RoiImageViewWidget : public ImageViewWidget
 public:
     explicit RoiImageViewWidget(QWidget* parent = nullptr);
 
+    // ROI 编辑模式：开启后空白处左键拖拽可绘制 ROI；关闭时行为与普通 ImageViewWidget 一致。
+    void  setRoiEditEnabled(bool on) { m_roiEditEnabled = on; }
+    bool  roiEditEnabled() const { return m_roiEditEnabled; }
     void  setRoi(const QRectF& imageRect);  // 用像素坐标设置/替换 ROI；empty 则清除
     QRectF roiRect() const;                 // 当前 ROI（像素坐标）；无则 empty
     void  clearRoi();
@@ -31,5 +34,6 @@ private:
 
     RectRoiItem* m_roi = nullptr;
     bool         m_drawing = false;
+    bool         m_roiEditEnabled = false;
     QPointF      m_drawStart;
 };

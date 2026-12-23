@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>HistogramToolWidget</class>
+ <widget class="QWidget" name="HistogramToolWidget">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>300</height></rect></property>
+  <widget class="QWidget" name="paramPage">
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>300</height></rect></property>
+   <layout class="QFormLayout" name="paramLayout">
+    <property name="horizontalSpacing"><number>6</number></property>
+    <property name="verticalSpacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item row="0" column="0"><widget class="QLabel" name="labelMode"><property name="text"><string>均衡方式</string></property></widget></item>
+    <item row="0" column="1"><widget class="QComboBox" name="mModeCombo"/></item>
+    <item row="1" column="0"><widget class="QLabel" name="labelClip"><property name="text"><string>对比度限制</string></property></widget></item>
+    <item row="1" column="1">
+     <widget class="QDoubleSpinBox" name="mClipSpin">
+      <property name="toolTip"><string>对比度限制：越大越强，过大容易放大噪声</string></property>
+      <property name="decimals"><number>1</number></property>
+      <property name="minimum"><double>0.1</double></property>
+      <property name="maximum"><double>40.0</double></property>
+      <property name="singleStep"><double>0.5</double></property>
+     </widget>
+    </item>
+    <item row="2" column="0"><widget class="QLabel" name="labelTile"><property name="text"><string>分块数</string></property></widget></item>
+    <item row="2" column="1">
+     <widget class="QSpinBox" name="mTileSpin">
+      <property name="toolTip"><string>分块网格数量：越大越局部</string></property>
+      <property name="minimum"><number>2</number></property>
+      <property name="maximum"><number>32</number></property>
+     </widget>
+    </item>
+    <item row="3" column="1">
+     <widget class="QLabel" name="m_hint">
+      <property name="text"><string>彩色图只均衡亮度通道（YCrCb 的 Y），不会偏色</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QWidget" name="resultPage">
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>300</height></rect></property>
+   <layout class="QVBoxLayout" name="resultLayout">
+    <property name="spacing"><number>6</number></property>
+    <property name="leftMargin"><number>4</number></property>
+    <property name="topMargin"><number>6</number></property>
+    <property name="rightMargin"><number>4</number></property>
+    <property name="bottomMargin"><number>4</number></property>
+    <item>
+     <widget class="QLabel" name="mSummary">
+      <property name="text"><string>尚未执行</string></property>
+      <property name="wordWrap"><bool>true</bool></property>
+     </widget>
+    </item>
+    <item>
+     <spacer name="resultSpacer">
+      <property name="orientation"><enum>Qt::Vertical</enum></property>
+      <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
