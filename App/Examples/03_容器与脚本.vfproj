@@ -1,0 +1,155 @@
+{
+  "blocks": [
+    {
+      "blockName": "block + script",
+      "graph": {
+        "edges": [
+          {
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "id": "a",
+            "toNode": "blk",
+            "toPin": "边缘检测.InputImage"
+          },
+          {
+            "fromNode": "blk",
+            "fromPin": "像素统计.Mean",
+            "id": "b",
+            "toNode": "sc",
+            "toPin": "value"
+          },
+          {
+            "fromNode": "blk",
+            "fromPin": "像素统计.Mean",
+            "id": "c",
+            "toNode": "fmt",
+            "toPin": "V0"
+          },
+          {
+            "fromNode": "sc",
+            "fromPin": "level",
+            "id": "d",
+            "toNode": "fmt",
+            "toPin": "V1"
+          },
+          {
+            "fromNode": "sc",
+            "fromPin": "ok",
+            "id": "e",
+            "toNode": "fmt",
+            "toPin": "V2"
+          },
+          {
+            "fromNode": "blk",
+            "fromPin": "像素统计.OutputImage",
+            "id": "f",
+            "toNode": "fmt",
+            "toPin": "InputImage"
+          },
+          {
+            "fromNode": "fmt",
+            "fromPin": "OutputImage",
+            "id": "g",
+            "toNode": "sv",
+            "toPin": "InputImage"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "src",
+            "params": {
+              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+            },
+            "title": "图像源",
+            "type": "ImageSourceTool",
+            "x": -214.8900758364692,
+            "y": 175.25870939121873
+          },
+          {
+            "id": "blk",
+            "subGraph": {
+              "edges": [
+                {
+                  "fromNode": "ed",
+                  "fromPin": "OutputImage",
+                  "id": "s1",
+                  "toNode": "st",
+                  "toPin": "InputImage"
+                }
+              ],
+              "nodes": [
+                {
+                  "id": "ed",
+                  "params": {
+                    "aperture": 3,
+                    "highThreshold": 160,
+                    "lowThreshold": 60,
+                    "method": 0
+                  },
+                  "title": "边缘检测",
+                  "type": "EdgeDetectTool",
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "id": "st",
+                  "params": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "title": "像素统计",
+                  "type": "PixelStatTool",
+                  "x": 200,
+                  "y": 0
+                }
+              ]
+            },
+            "title": "检测块",
+            "type": "__ToolBlock",
+            "x": 76.70241550366518,
+            "y": 168.21313313428536
+          },
+          {
+            "id": "sc",
+            "params": {
+              "inputs": "value",
+              "outputs": "level,ok",
+              "timeoutMs": 5000,
+              "code": "// 示例脚本：按边缘密度给零件分级\n// Inputs[\"value\"] = 上游给的平均灰度（边缘图上就是边缘密度）\nnew\n{\n    level = Inputs[\"value\"] > 40 ? 3.0 : (Inputs[\"value\"] > 20 ? 2.0 : 1.0),\n    ok = Inputs[\"value\"] > 10 ? 1.0 : 0.0\n}\n",
+              "sourcePath": ""
+            },
+            "title": "C# 脚本",
+            "type": "ScriptTool",
+            "x": 495.11527946860105,
+            "y": 193.75334706566895
+          },
+          {
+            "id": "fmt",
+            "params": {
+              "decimals": 2,
+              "format": "edge_density={0}  level={1}  ok={2}"
+            },
+            "title": "格式化",
+            "type": "FormatTool",
+            "x": 93.59920653291067,
+            "y": 551.3163421050399
+          },
+          {
+            "id": "sv",
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/03_result.png"
+            },
+            "title": "图像保存",
+            "type": "ImageSaveTool",
+            "x": 412.493305868662,
+            "y": 630.5790749955409
+          }
+        ]
+      }
+    }
+  ],
+  "projectName": "03_容器与脚本",
+  "version": 2
+}

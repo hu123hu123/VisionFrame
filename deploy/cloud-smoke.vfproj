@@ -1,0 +1,180 @@
+{
+  "version": 2,
+  "projectName": "CloudSmoke",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "n1",
+            "type": "PointCloudSourceTool",
+            "title": "点云读取",
+            "x": 80,
+            "y": 60,
+            "params": {
+              "path": "D:/WorkSpace/PCL/PCL/rabbit.pcd"
+            }
+          },
+          {
+            "id": "n2",
+            "type": "PointCloudTransformTool",
+            "title": "点云变换",
+            "x": 300,
+            "y": 60,
+            "params": {
+              "tx": 0.1,
+              "ty": 0.0,
+              "tz": 0.0,
+              "rx": 0.0,
+              "ry": 0.0,
+              "rz": 90.0
+            }
+          },
+          {
+            "id": "n3",
+            "type": "PointCloudVoxelTool",
+            "title": "体素降采样",
+            "x": 520,
+            "y": 60,
+            "params": {
+              "leafSize": 0.004
+            }
+          },
+          {
+            "id": "n4",
+            "type": "PointCloudPassThroughTool",
+            "title": "直通滤波",
+            "x": 740,
+            "y": 60,
+            "params": {
+              "axis": 2,
+              "min": -10.0,
+              "max": 10.0,
+              "negative": false
+            }
+          },
+          {
+            "id": "n5",
+            "type": "PointCloudOutlierTool",
+            "title": "离群点去除",
+            "x": 960,
+            "y": 60,
+            "params": {
+              "mode": 0,
+              "meanK": 8,
+              "stddev": 1.0,
+              "radius": 0.02,
+              "minNeighbors": 5
+            }
+          },
+          {
+            "id": "n6",
+            "type": "PointCloudSaveTool",
+            "title": "点云保存",
+            "x": 1180,
+            "y": 60,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/temp/cloud_out.pcd"
+            }
+          },
+          {
+            "id": "n7",
+            "type": "CloudToHeightTool",
+            "title": "点云转高度图",
+            "x": 960,
+            "y": 260,
+            "params": {
+              "resolution": 0.003,
+              "minZ": 0.0,
+              "maxZ": 0.0
+            }
+          },
+          {
+            "id": "n8",
+            "type": "ImageSaveTool",
+            "title": "图像保存",
+            "x": 1180,
+            "y": 260,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/temp/cloud_height.png"
+            }
+          },
+          {
+            "id": "n9",
+            "type": "PointCloudMergeTool",
+            "title": "点云合并",
+            "x": 740,
+            "y": 260,
+            "params": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "n1",
+            "fromPin": "Output",
+            "toNode": "n2",
+            "toPin": "Input"
+          },
+          {
+            "id": "e2",
+            "fromNode": "n2",
+            "fromPin": "Output",
+            "toNode": "n3",
+            "toPin": "Input"
+          },
+          {
+            "id": "e3",
+            "fromNode": "n3",
+            "fromPin": "Output",
+            "toNode": "n4",
+            "toPin": "Input"
+          },
+          {
+            "id": "e4",
+            "fromNode": "n4",
+            "fromPin": "Output",
+            "toNode": "n5",
+            "toPin": "Input"
+          },
+          {
+            "id": "e5",
+            "fromNode": "n5",
+            "fromPin": "Output",
+            "toNode": "n6",
+            "toPin": "Input"
+          },
+          {
+            "id": "e6",
+            "fromNode": "n5",
+            "fromPin": "Output",
+            "toNode": "n7",
+            "toPin": "Input"
+          },
+          {
+            "id": "e7",
+            "fromNode": "n7",
+            "fromPin": "ColorImage",
+            "toNode": "n8",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e8",
+            "fromNode": "n3",
+            "fromPin": "Output",
+            "toNode": "n9",
+            "toPin": "InputA"
+          },
+          {
+            "id": "e9",
+            "fromNode": "n5",
+            "fromPin": "Output",
+            "toNode": "n9",
+            "toPin": "InputB"
+          }
+        ]
+      }
+    }
+  ]
+}

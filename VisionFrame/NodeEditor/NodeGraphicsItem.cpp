@@ -1,4 +1,5 @@
 #include "NodeGraphicsItem.h"
+#include "PointCloud.h"
 #include "Graph/ToolBlock.h"
 #include "PinItem.h"
 #include "NodeEditor/Style.h"
@@ -84,6 +85,9 @@ namespace {
 
 QString formatTerminalValue(const NodeData& data)
 {
+    if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
+        return (!c || !*c || (*c)->empty()) ? QString::fromUtf8("空点云")
+                                            : QString::fromUtf8("%1 点").arg(qulonglong((*c)->size()));
     if (const auto* m = std::any_cast<cv::Mat>(&data))
         return m->empty() ? QString::fromUtf8("空")
                           : QStringLiteral("%1x%2").arg(m->cols).arg(m->rows);

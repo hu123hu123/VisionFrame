@@ -99,7 +99,7 @@ ToolBlockEditorDialog::ToolBlockEditorDialog(TaskGraph* subGraph, const QString&
         btnRow->addWidget(closeBtn);
         lay->addLayout(btnRow);
         QObject::connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
-        dlg.resize(780, 720);
+        dlg.resize(980, 720);
         dlg.exec();
 
         n->tool = std::shared_ptr<FrameToolBase>(copy);

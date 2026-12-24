@@ -1,5 +1,7 @@
 <RCC>
     <qresource prefix="/vf">
+        <file>icons/app.svg</file>
+        <file>icons/app.png</file>
         <file>icons/affine.svg</file>
         <file>icons/angle-measure.svg</file>
         <file>icons/arithmetic.svg</file>
@@ -33,5 +35,26 @@
         <file>icons/script.svg</file>
         <file>icons/template-match.svg</file>
         <file>icons/threshold.svg</file>
+        <file>icons/cloud-depth.svg</file>
+        <file>icons/cloud-height.svg</file>
+        <file>icons/cloud-merge.svg</file>
+        <file>icons/cloud-outlier.svg</file>
+        <file>icons/cloud-pass.svg</file>
+        <file>icons/cloud-save.svg</file>
+        <file>icons/cloud-source.svg</file>
+        <file>icons/cloud-transform.svg</file>
+        <file>icons/cloud-voxel.svg</file>
+        <file>icons/cloud-angle.svg</file>
+        <file>icons/cloud-cluster.svg</file>
+        <file>icons/cloud-compare.svg</file>
+        <file>icons/cloud-distance.svg</file>
+        <file>icons/cloud-height-calc.svg</file>
+        <file>icons/cloud-line-fit.svg</file>
+        <file>icons/cloud-plane.svg</file>
+        <file>icons/cloud-plane-fit.svg</file>
+        <file>icons/cloud-register.svg</file>
+        <file>icons/cloud-section.svg</file>
+        <file>icons/cloud-shape.svg</file>
+        <file>icons/cloud-volume.svg</file>
     </qresource>
 </RCC>

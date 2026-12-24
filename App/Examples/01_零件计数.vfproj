@@ -1,0 +1,126 @@
+{
+  "version": 2,
+  "projectName": "01_零件计数",
+  "blocks": [
+    {
+      "blockName": "hole measuring",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ImageSourceTool",
+            "title": "图像源",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+            }
+          },
+          {
+            "id": "gray",
+            "type": "ImageGrayscaleTool",
+            "title": "灰度化",
+            "x": 180,
+            "y": 0,
+            "params": {}
+          },
+          {
+            "id": "thr",
+            "type": "ImageThresholdTool",
+            "title": "二值化",
+            "x": 360,
+            "y": 0,
+            "params": {
+              "mode": 0,
+              "threshold": 100,
+              "maxValue": 255,
+              "inverse": 0,
+              "blockSize": 11,
+              "c": 2
+            }
+          },
+          {
+            "id": "blob",
+            "type": "BlobTool",
+            "title": "斑点分析",
+            "x": 540,
+            "y": 0,
+            "params": {
+              "otsu": 0,
+              "threshold": 128,
+              "inverse": false,
+              "minArea": 1000,
+              "maxArea": 400000,
+              "maxCount": 10
+            }
+          },
+          {
+            "id": "fmt",
+            "type": "FormatTool",
+            "title": "格式化",
+            "x": 720,
+            "y": 0,
+            "params": {
+              "format": "parts={0}",
+              "decimals": 1
+            }
+          },
+          {
+            "id": "sv",
+            "type": "ImageSaveTool",
+            "title": "图像保存",
+            "x": 900,
+            "y": 0,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/01_result.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "a",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "gray",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "b",
+            "fromNode": "gray",
+            "fromPin": "OutputImage",
+            "toNode": "thr",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "c",
+            "fromNode": "thr",
+            "fromPin": "OutputImage",
+            "toNode": "blob",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "d",
+            "fromNode": "blob",
+            "fromPin": "Count",
+            "toNode": "fmt",
+            "toPin": "V0"
+          },
+          {
+            "id": "e",
+            "fromNode": "blob",
+            "fromPin": "OutputImage",
+            "toNode": "fmt",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "f",
+            "fromNode": "fmt",
+            "fromPin": "OutputImage",
+            "toNode": "sv",
+            "toPin": "InputImage"
+          }
+        ]
+      }
+    }
+  ]
+}

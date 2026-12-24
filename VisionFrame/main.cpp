@@ -1,6 +1,7 @@
-﻿#include "VisonFrame.h"
+#include "VisonFrame.h"
 #include "NodeEditor/ToolPluginManager.h"
 #include <QtWidgets/QApplication>
+#include <QIcon>
 #include <QCoreApplication>
 #include <QTimer>
 #include <atomic>
@@ -140,7 +141,12 @@ int main(int argc, char* argv[])
     if (headless)
         app = std::make_unique<QCoreApplication>(argc, argv);
     else
-        app = std::make_unique<QApplication>(argc, argv);
+    {
+        auto* guiApp = new QApplication(argc, argv);
+        // 应用图标：QIcon 用 256px PNG（qrc 内），exe 文件图标另由 app.rc 内嵌
+        guiApp->setWindowIcon(QIcon(QStringLiteral(":/vf/icons/app.png")));
+        app.reset(guiApp);
+    }
 
     // 1) 初始化日志核心：文件 sink（<exe>/logs）+ 调试输出 sink 内建于 logger
     vflog::Config logCfg;

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <string>
 #include <vector>
 #include <map>
@@ -25,7 +25,9 @@ enum ToolResult
 };
 
 // 终端数据类型。Image 终端内部承载 cv::Mat（由图像工具与显示层解释）。
-enum class PinType { Image, Bool, Int, Double, String, Any };
+// 新类型只能追加在末尾：工程文件按整数值保存终端类型，已有取值不可改。
+// PointCloud 终端内承载 FPointCloudPtr（见 PointCloud.h），算法单位为米。
+enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud };
 
 // 终端描述：工具通过 GetTerminals() 声明它对外暴露哪些终端。
 // 终端就是蓝图节点上的具名出入口，输入终端接收上游数据，输出终端产出结果。
@@ -85,6 +87,10 @@ public:
 		(void)in; (void)out;
 		return execute();
 	}
+
+	// 可选：最近一次 execute() 失败的原因（utf-8，默认空串）。
+	// 宿主在任务失败日志与参数面板里展示，便于定位问题；新工具可按需覆写。
+	virtual std::string LastError() const { return std::string(); }
 
 	// 外部 ROI 编辑契约：支持 ROI 编辑的工具返回 true 并经 out 带出当前值；
 	// 宿主（图像显示视图）拖拽 ROI 后经 setRoiRect 写回。默认不支持。

@@ -16,6 +16,7 @@ inline QColor pinColor(PinType t)
     case PinType::Int:    return QColor(0x4bc6d9); // 青
     case PinType::Double: return QColor(0x4b7bd9); // 蓝
     case PinType::String: return QColor(0xe0a700); // 橙
+    case PinType::PointCloud: return QColor(0x9b59b6); // 紫
     case PinType::Any:    return QColor(0x999999); // 灰
     }
     return QColor(0x999999);
@@ -33,6 +34,8 @@ inline QColor categoryColor(const QString& category)
         return QColor(0x2fa36b); // 绿
     if (category == QString::fromUtf8("逻辑"))
         return QColor(0xc0506e); // 红
+    if (category == QString::fromUtf8("3D"))
+        return QColor(0x0f8f8f); // 青绿
     if (category == QString::fromUtf8("容器"))
         return QColor(0x8a6d3b); // 棕，ToolBlock 专用
     return QColor(0x555555);

@@ -1,0 +1,2 @@
+// VisionFrame executable icon (Explorer / taskbar / shortcut)
+IDI_APP_ICON ICON "icons/app.ico"

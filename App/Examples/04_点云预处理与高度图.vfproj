@@ -1,0 +1,116 @@
+{
+  "version": 2,
+  "projectName": "04_点云预处理与高度图",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "n1",
+            "type": "PointCloudSourceTool",
+            "title": "点云读取",
+            "x": 60,
+            "y": 80,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/rabbit.pcd"
+            }
+          },
+          {
+            "id": "n2",
+            "type": "PointCloudVoxelTool",
+            "title": "体素降采样",
+            "x": 280,
+            "y": 80,
+            "params": {
+              "leafSize": 0.004
+            }
+          },
+          {
+            "id": "n3",
+            "type": "PointCloudOutlierTool",
+            "title": "离群点去除",
+            "x": 500,
+            "y": 80,
+            "params": {
+              "mode": 0,
+              "meanK": 8,
+              "stddev": 1.0,
+              "radius": 0.02,
+              "minNeighbors": 5
+            }
+          },
+          {
+            "id": "n4",
+            "type": "CloudToHeightTool",
+            "title": "点云转高度图",
+            "x": 740,
+            "y": 20,
+            "params": {
+              "resolution": 0.002,
+              "minZ": 0.0,
+              "maxZ": 0.0
+            }
+          },
+          {
+            "id": "n5",
+            "type": "ImageSaveTool",
+            "title": "高度图保存",
+            "x": 980,
+            "y": 20,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/04_height.png"
+            }
+          },
+          {
+            "id": "n6",
+            "type": "PointCloudSaveTool",
+            "title": "点云保存",
+            "x": 740,
+            "y": 220,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/04_cloud.pcd"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "n1",
+            "fromPin": "Output",
+            "toNode": "n2",
+            "toPin": "Input"
+          },
+          {
+            "id": "e2",
+            "fromNode": "n2",
+            "fromPin": "Output",
+            "toNode": "n3",
+            "toPin": "Input"
+          },
+          {
+            "id": "e3",
+            "fromNode": "n3",
+            "fromPin": "Output",
+            "toNode": "n4",
+            "toPin": "Input"
+          },
+          {
+            "id": "e4",
+            "fromNode": "n4",
+            "fromPin": "ColorImage",
+            "toNode": "n5",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e5",
+            "fromNode": "n3",
+            "fromPin": "Output",
+            "toNode": "n6",
+            "toPin": "Input"
+          }
+        ]
+      }
+    }
+  ]
+}

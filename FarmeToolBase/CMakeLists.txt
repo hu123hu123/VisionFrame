@@ -8,6 +8,7 @@ add_library(FarmeToolBase SHARED
     pch.h
     framework.h
     FrameToolBase.h
+    PointCloud.h
 )
 
 # 预编译头
@@ -37,5 +38,8 @@ add_custom_command(TARGET FarmeToolBase POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/FrameToolBase.h"
         "${VF_INCLUDE_DIR}/FrameToolBase.h"
-    COMMENT "Copy FrameToolBase.h -> Include/include"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/PointCloud.h"
+        "${VF_INCLUDE_DIR}/PointCloud.h"
+    COMMENT "Copy FrameToolBase.h / PointCloud.h -> Include/include"
 )

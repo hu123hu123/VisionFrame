@@ -1,0 +1,221 @@
+{
+  "version": 2,
+  "projectName": "07_3D模板匹配与比对",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "t1",
+            "type": "PointCloudSourceTool",
+            "title": "待配准点云",
+            "x": 60,
+            "y": 40,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/part_moved.xyz"
+            }
+          },
+          {
+            "id": "reg",
+            "type": "PointCloudRegistrationTool",
+            "title": "3D 模板匹配",
+            "x": 300,
+            "y": 40,
+            "params": {
+              "templatePath": "D:/WorkSpace/VisionFrame/App/Examples/data3d/part_template.xyz",
+              "leafSize": 0.004,
+              "normalRadius": 0.008,
+              "fpfhRadius": 0.02,
+              "maxCorrespondenceDistance": 0.02,
+              "maxIterations": 5000,
+              "icpMaxIterations": 50
+            }
+          },
+          {
+            "id": "saveA",
+            "type": "PointCloudSaveTool",
+            "title": "配准点云保存",
+            "x": 560,
+            "y": 120,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/07_aligned.pcd"
+            }
+          },
+          {
+            "id": "g1",
+            "type": "FormatTool",
+            "title": "格式化-位姿",
+            "x": 560,
+            "y": 20,
+            "params": {
+              "format": "pose=({0},{1},{2}) yaw={3} fit={4}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j1",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 820,
+            "y": 20,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/07_pose.png"
+            }
+          },
+          {
+            "id": "r1",
+            "type": "PointCloudSourceTool",
+            "title": "参考平板",
+            "x": 60,
+            "y": 300,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/ref_plate.xyz"
+            }
+          },
+          {
+            "id": "r2",
+            "type": "PointCloudSourceTool",
+            "title": "实测平板(带凸点)",
+            "x": 60,
+            "y": 420,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/test_plate_ng.xyz"
+            }
+          },
+          {
+            "id": "cmp",
+            "type": "PointCloudCompareTool",
+            "title": "点云比对",
+            "x": 300,
+            "y": 340,
+            "params": {
+              "threshold": 0.0015
+            }
+          },
+          {
+            "id": "g2",
+            "type": "FormatTool",
+            "title": "格式化-偏差",
+            "x": 560,
+            "y": 320,
+            "params": {
+              "format": "maxdev={0} meandev={1}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j2",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 820,
+            "y": 320,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/07_compare.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "t1",
+            "fromPin": "Output",
+            "toNode": "reg",
+            "toPin": "Input"
+          },
+          {
+            "id": "e2",
+            "fromNode": "reg",
+            "fromPin": "Output",
+            "toNode": "saveA",
+            "toPin": "Input"
+          },
+          {
+            "id": "f1",
+            "fromNode": "reg",
+            "fromPin": "PoseX",
+            "toNode": "g1",
+            "toPin": "V0"
+          },
+          {
+            "id": "f2",
+            "fromNode": "reg",
+            "fromPin": "PoseY",
+            "toNode": "g1",
+            "toPin": "V1"
+          },
+          {
+            "id": "f3",
+            "fromNode": "reg",
+            "fromPin": "PoseZ",
+            "toNode": "g1",
+            "toPin": "V2"
+          },
+          {
+            "id": "f4",
+            "fromNode": "reg",
+            "fromPin": "Yaw",
+            "toNode": "g1",
+            "toPin": "V3"
+          },
+          {
+            "id": "f5",
+            "fromNode": "reg",
+            "fromPin": "FitnessScore",
+            "toNode": "g1",
+            "toPin": "V4"
+          },
+          {
+            "id": "f6",
+            "fromNode": "g1",
+            "fromPin": "OutputImage",
+            "toNode": "j1",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "c1",
+            "fromNode": "r1",
+            "fromPin": "Output",
+            "toNode": "cmp",
+            "toPin": "Reference"
+          },
+          {
+            "id": "c2",
+            "fromNode": "r2",
+            "fromPin": "Output",
+            "toNode": "cmp",
+            "toPin": "Test"
+          },
+          {
+            "id": "c3",
+            "fromNode": "cmp",
+            "fromPin": "MaxDeviation",
+            "toNode": "g2",
+            "toPin": "V0"
+          },
+          {
+            "id": "c4",
+            "fromNode": "cmp",
+            "fromPin": "MeanDeviation",
+            "toNode": "g2",
+            "toPin": "V1"
+          },
+          {
+            "id": "c5",
+            "fromNode": "g2",
+            "fromPin": "OutputImage",
+            "toNode": "j2",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "eImg",
+            "fromNode": "cmp",
+            "fromPin": "ColorImage",
+            "toNode": "g2",
+            "toPin": "InputImage"
+          }
+        ]
+      }
+    }
+  ]
+}

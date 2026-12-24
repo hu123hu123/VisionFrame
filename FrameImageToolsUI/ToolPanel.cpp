@@ -3,7 +3,9 @@
 #include "TerminalPicker.h"
 
 #include "RoiImageViewWidget.h"
+#include "PointCloud.h"
 #include "ImageViewWidget.h"
+#include "VisionProSkin.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -15,7 +17,8 @@
 #include <QMessageBox>
 #include <QLabel>
 #include <QPushButton>
-#include <QTabWidget>
+#include <QStackedWidget>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTimer>
@@ -27,6 +30,19 @@ ToolPanel::ToolPanel(FrameToolBase* tool, QWidget* parent)
     , m_tool(tool)
 {
     ui->setupUi(this);
+
+    // VisionPro 风格：顶部页签（终端固定一个；参数/结果页由子类装配时插入）+
+    // 底部说明条（随参数控件悬停/聚焦切换）
+    ui->m_tabBar->addTab(QString::fromUtf8("终端"));
+    ui->m_pages->setCurrentIndex(0);
+    connect(ui->m_tabBar, &QTabBar::currentChanged, ui->m_pages, &QStackedWidget::setCurrentIndex);
+    vfskin::install(this, ui->m_help,
+        QString::fromUtf8("就绪：将鼠标移到参数上查看说明；按 F5 或点「运行」执行工具"));
+
+    // 左右结构：左参数/终端窄栏，右图像显示窗口（占剩余宽度）
+    ui->m_bodyLayout->setStretchFactor(ui->m_paramPanel, 0);
+    ui->m_bodyLayout->setStretchFactor(ui->m_view, 1);
+    ui->paramLayout->setStretchFactor(ui->m_pages, 1);
 
     connect(ui->m_runBtn, &QPushButton::clicked, this, [this]() { run(); });
     connect(ui->m_showResult, &QCheckBox::toggled, this, [this](bool) { refreshDisplay(); });
@@ -107,6 +123,7 @@ QColor terminalTypeColor(PinType t)
     case PinType::Int:    return QColor(0x4b, 0xc6, 0xd9);
     case PinType::Double: return QColor(0x4b, 0x7b, 0xd9);
     case PinType::String: return QColor(0xe0, 0xa7, 0x00);
+    case PinType::PointCloud: return QColor(0x9b, 0x59, 0xb6);
     case PinType::Any:
     default:              return QColor(0x99, 0x99, 0x99);
     }
@@ -121,6 +138,7 @@ QString pinTypeName(PinType t)
     case PinType::Int:    return QStringLiteral("Int");
     case PinType::Double: return QStringLiteral("Double");
     case PinType::String: return QStringLiteral("String");
+    case PinType::PointCloud: return QStringLiteral("PointCloud");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }
@@ -128,6 +146,9 @@ QString pinTypeName(PinType t)
 
 QString formatTerminalValue(const NodeData& data)
 {
+    if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
+        return (!c || !*c || (*c)->empty()) ? QString::fromUtf8("空点云")
+                                            : QString::fromUtf8("%1 点").arg(qulonglong((*c)->size()));
     if (const auto* m = std::any_cast<cv::Mat>(&data))
         return m->empty() ? QString::fromUtf8("空图像")
                           : QString::fromUtf8("%1×%2 · %3ch").arg(m->cols).arg(m->rows).arg(m->channels());
@@ -233,14 +254,27 @@ void ToolPanel::setHost(IToolEditorHost* host)
         run();
 }
 
+namespace {
+int findPanelTab(QTabBar* bar, const QString& text)
+{
+    if (!bar)
+        return -1;
+    for (int i = 0; i < bar->count(); ++i)
+        if (bar->tabText(i) == text)
+            return i;
+    return -1;
+}
+} // namespace
+
 void ToolPanel::setReadOnly(bool readOnly)
 {
     // 只禁参数页：结果页、终端页仍然可以看
     if (m_paramPage)
         m_paramPage->setEnabled(!readOnly);
 
-    if (auto* bar = ui->m_tabs)
-        bar->setTabToolTip(ui->m_tabs->indexOf(m_paramPage),
+    const int idx = findPanelTab(ui->m_tabBar, QString::fromUtf8("参数"));
+    if (idx >= 0)
+        ui->m_tabBar->setTabToolTip(idx,
             readOnly ? QString::fromUtf8("流程运行中，参数只读；停止后可改") : QString());
 }
 
@@ -249,20 +283,37 @@ void ToolPanel::setParamPage(QWidget* page)
     if (!page)
         return;
 
-    // 首次装配时给 Tab 一个名字；重复设置则替换内容
-    int idx = -1;
-    for (int i = 0; i < ui->m_tabs->count(); ++i)
-        if (ui->m_tabs->tabText(i) == QString::fromUtf8("参数"))
-            idx = i;
+    QTabBar* bar = ui->m_tabBar;
+    QStackedWidget* pages = ui->m_pages;
 
+    // 首次装配时给 Tab 一个名字；重复设置则替换内容
+    int idx = findPanelTab(bar, QString::fromUtf8("参数"));
     if (idx < 0)
-        idx = ui->m_tabs->insertTab(0, page, QString::fromUtf8("参数"));
+    {
+        idx = 0;
+        bar->blockSignals(true);
+        bar->insertTab(idx, QString::fromUtf8("参数"));
+        pages->insertWidget(idx, page);
+        bar->setCurrentIndex(idx);
+        bar->blockSignals(false);
+        pages->setCurrentIndex(idx);
+    }
     else
     {
-        ui->m_tabs->removeTab(idx);
-        ui->m_tabs->insertTab(idx, page, QString::fromUtf8("参数"));
+        QWidget* old = pages->widget(idx);
+        bar->blockSignals(true);
+        pages->insertWidget(idx, page);
+        if (old && old != page)
+        {
+            pages->removeWidget(old);
+            old->setParent(nullptr);
+            old->deleteLater();
+        }
+        bar->setCurrentIndex(idx);
+        bar->blockSignals(false);
+        pages->setCurrentIndex(idx);
     }
-    ui->m_tabs->setCurrentIndex(idx);
+    m_paramPage = page;
 }
 
 void ToolPanel::setResultPage(QWidget* page)
@@ -270,25 +321,39 @@ void ToolPanel::setResultPage(QWidget* page)
     if (!page)
         return;
 
-    int insertAt = 0;
-    for (int i = 0; i < ui->m_tabs->count(); ++i)
+    QTabBar* bar = ui->m_tabBar;
+    QStackedWidget* pages = ui->m_pages;
+
+    const QString curText = bar->currentIndex() >= 0 ? bar->tabText(bar->currentIndex()) : QString();
+
+    const int oldIdx = findPanelTab(bar, QString::fromUtf8("结果"));
+    if (oldIdx >= 0)
     {
-        if (ui->m_tabs->tabText(i) == QString::fromUtf8("结果"))
+        bar->blockSignals(true);
+        QWidget* old = pages->widget(oldIdx);
+        bar->removeTab(oldIdx);
+        if (old)
         {
-            ui->m_tabs->removeTab(i);
-            break;
+            pages->removeWidget(old);
+            old->setParent(nullptr);
+            old->deleteLater();
         }
+        bar->blockSignals(false);
     }
+
     // 结果页紧跟参数页，终端页保持在最后
-    for (int i = 0; i < ui->m_tabs->count(); ++i)
-    {
-        if (ui->m_tabs->tabText(i) == QString::fromUtf8("参数"))
-        {
-            insertAt = i + 1;
-            break;
-        }
-    }
-    ui->m_tabs->insertTab(insertAt, page, QString::fromUtf8("结果"));
+    const int paramIdx = findPanelTab(bar, QString::fromUtf8("参数"));
+    const int insertAt = paramIdx >= 0 ? paramIdx + 1 : 0;
+
+    bar->blockSignals(true);
+    bar->insertTab(insertAt, QString::fromUtf8("结果"));
+    pages->insertWidget(insertAt, page);
+    int restore = curText.isEmpty() ? -1 : findPanelTab(bar, curText);
+    if (restore < 0)
+        restore = bar->currentIndex() >= 0 ? bar->currentIndex() : 0;
+    bar->setCurrentIndex(restore);
+    bar->blockSignals(false);
+    pages->setCurrentIndex(restore);
 }
 
 void ToolPanel::setRunEnabled(bool on)

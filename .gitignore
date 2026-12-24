@@ -380,7 +380,10 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-/App/
+# App 只忽略运行产物，示例工程（App/Examples）随源码一起跟踪；out/ 是运行输出不跟踪
+/App/*
+!/App/Examples/
+/App/Examples/out/
 
 # Trae IDE workspace data
 .trae/

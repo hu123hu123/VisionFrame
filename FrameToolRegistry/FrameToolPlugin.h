@@ -23,7 +23,9 @@
 //     界面改为 ToolEditorFactory 按 typeId 注册（旧插件必须重编译）。
 // v4：IFrameToolEditor 增加 setHost()，界面可经 IToolEditorHost 取上游实时数据、
 //     用当前参数执行一次（VisionMaster 式「运行」按钮）。v3 编辑器仍能加载。
-#define VF_PLUGIN_API_VERSION 5
+// v6：PinType 新增 PointCloud（追加在末尾，旧类型取值不变）；工具头新增 PointCloud.h。
+//     旧插件按 v5 编译，终端类型表缺 PointCloud，升级后需重编译。
+#define VF_PLUGIN_API_VERSION 6
 
 // 插件侧导出函数指针类型（宿主经 GetProcAddress 获取）
 using VfPluginApiVersionFn = int (*)();

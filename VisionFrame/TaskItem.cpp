@@ -1,4 +1,4 @@
-﻿#include "TaskItem.h"
+#include "TaskItem.h"
 #include "Graph/ToolBlock.h"
 #include "Graph/PortConfig.h"
 #include "FrameDataQueueRegistry.h"
@@ -89,7 +89,13 @@ void TaskItem::doTask()
 			if (r == ToolResult::ToolOk)
 				VFL_DEBUG("task") << "块[" << tn << "] 工具[" << name << "] 结束";
 			else if (r == ToolResult::ToolError)
-				VFL_ERROR("task") << "块[" << tn << "] 工具[" << name << "] 失败";
+			{
+				const std::string why = tool->LastError();
+				if (!why.empty())
+					VFL_ERROR("task") << "块[" << tn << "] 工具[" << name << "] 失败：" << why;
+				else
+					VFL_ERROR("task") << "块[" << tn << "] 工具[" << name << "] 失败";
+			}
 			else
 				VFL_WARN("task") << "块[" << tn << "] 工具[" << name << "] 中断";
 			if (m_stop)
@@ -255,7 +261,13 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 			VFL_DEBUG("task") << "块[" << tn << "] 节点[" << id.toStdString() << "] 工具[" << name << "] 结束";
 		else if (r == ToolResult::ToolError)
 		{
-			VFL_ERROR("task") << "块[" << tn << "] 节点[" << id.toStdString() << "] 工具[" << name << "] 失败";
+			{
+				const std::string why = (!node->subGraph && node->tool) ? node->tool->LastError() : std::string();
+				if (!why.empty())
+					VFL_ERROR("task") << "块[" << tn << "] 节点[" << id.toStdString() << "] 工具[" << name << "] 失败：" << why;
+				else
+					VFL_ERROR("task") << "块[" << tn << "] 节点[" << id.toStdString() << "] 工具[" << name << "] 失败";
+			}
 			overall = ToolResult::ToolError;
 		}
 		else

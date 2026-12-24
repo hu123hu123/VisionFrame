@@ -8,6 +8,9 @@ add_library(FrameImageView SHARED
     ImageViewWidget.cpp ImageViewWidget.h
     RectRoiItem.cpp RectRoiItem.h
     RoiImageViewWidget.cpp RoiImageViewWidget.h
+    CloudGraphics.h
+    PointCloudCanvas.cpp PointCloudCanvas.h
+    PointCloudView.cpp     PointCloudView.h     PointCloudView.ui
 )
 
 target_compile_definitions(FrameImageView PRIVATE FRAMEIMAGEVIEW_EXPORTS)
@@ -23,6 +26,7 @@ endif()
 # 并能拿到 OpenCV 头路径与 Qt/OpenCV 链接依赖
 target_include_directories(FrameImageView PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${VF_INCLUDE_DIR}          # PointCloud.h（3D 点云视图的输入载荷）
     ${OpenCV_INCLUDE_DIRS}
 )
 
@@ -41,7 +45,8 @@ if(MSVC)
     )
 endif()
 
-foreach(_h FrameImageViewExport.h ImageViewWidget.h RectRoiItem.h RoiImageViewWidget.h)
+foreach(_h FrameImageViewExport.h ImageViewWidget.h RectRoiItem.h RoiImageViewWidget.h
+           CloudGraphics.h PointCloudCanvas.h PointCloudView.h)
     add_custom_command(TARGET FrameImageView POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/${_h}"

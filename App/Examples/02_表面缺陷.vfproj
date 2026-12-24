@@ -1,0 +1,130 @@
+{
+    "blocks": [
+        {
+            "blockName": "surface defects",
+            "graph": {
+                "edges": [
+                    {
+                        "fromNode": "src",
+                        "fromPin": "OutputImage",
+                        "id": "a",
+                        "toNode": "gray",
+                        "toPin": "InputImage"
+                    },
+                    {
+                        "fromNode": "gray",
+                        "fromPin": "OutputImage",
+                        "id": "b",
+                        "toNode": "thr",
+                        "toPin": "InputImage"
+                    },
+                    {
+                        "fromNode": "thr",
+                        "fromPin": "OutputImage",
+                        "id": "c",
+                        "toNode": "blob",
+                        "toPin": "InputImage"
+                    },
+                    {
+                        "fromNode": "blob",
+                        "fromPin": "Count",
+                        "id": "d",
+                        "toNode": "fmt",
+                        "toPin": "V0"
+                    },
+                    {
+                        "fromNode": "blob",
+                        "fromPin": "OutputImage",
+                        "id": "e",
+                        "toNode": "fmt",
+                        "toPin": "InputImage"
+                    },
+                    {
+                        "fromNode": "fmt",
+                        "fromPin": "OutputImage",
+                        "id": "f",
+                        "toNode": "sv",
+                        "toPin": "InputImage"
+                    }
+                ],
+                "nodes": [
+                    {
+                        "id": "src",
+                        "params": {
+                            "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/defect_plate.png"
+                        },
+                        "title": "图像源",
+                        "type": "ImageSourceTool",
+                        "x": 457.5533695856873,
+                        "y": -603.2334691619583
+                    },
+                    {
+                        "id": "gray",
+                        "title": "灰度化",
+                        "type": "ImageGrayscaleTool",
+                        "x": 450.1757914312617,
+                        "y": -514.6170030602636
+                    },
+                    {
+                        "id": "thr",
+                        "params": {
+                            "blockSize": 11,
+                            "c": 2,
+                            "inverse": false,
+                            "maxValue": 255,
+                            "mode": 0,
+                            "threshold": 110
+                        },
+                        "title": "二值化",
+                        "type": "ImageThresholdTool",
+                        "x": 450.33210475517876,
+                        "y": -418.4666454802258
+                    },
+                    {
+                        "id": "blob",
+                        "params": {
+                            "inverse": true,
+                            "maxArea": 100000,
+                            "maxCount": 30,
+                            "minArea": 40,
+                            "otsu": true,
+                            "threshold": 128
+                        },
+                        "title": "斑点分析",
+                        "type": "BlobTool",
+                        "x": 455.709927024482,
+                        "y": -331.7150040018831
+                    },
+                    {
+                        "id": "fmt",
+                        "params": {
+                            "decimals": 0,
+                            "format": "defects={0}"
+                        },
+                        "title": "格式化",
+                        "type": "FormatTool",
+                        "x": 455.4932754237289,
+                        "y": -185.4381605461393
+                    },
+                    {
+                        "id": "sv",
+                        "params": {
+                            "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/02_result.png"
+                        },
+                        "title": "图像保存",
+                        "type": "ImageSaveTool",
+                        "x": 458.7234010298183,
+                        "y": -61.26748092552833
+                    }
+                ]
+            }
+        }
+    ],
+    "comm": {
+        "channels": [
+        ],
+        "version": 1
+    },
+    "projectName": "02_表面缺陷",
+    "version": 2
+}

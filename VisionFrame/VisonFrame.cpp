@@ -63,7 +63,7 @@ VisionFrame::VisionFrame(QWidget* parent)
 
     // 编辑器与图像显示左右分栏
     splitDockWidget(ui->m_editorDock, ui->m_displayDock, Qt::Horizontal);
-    resizeDocks({ ui->m_editorDock, ui->m_displayDock }, { 600, 440 }, Qt::Horizontal);
+    resizeDocks({ ui->m_editorDock, ui->m_displayDock }, { 820, 420 }, Qt::Horizontal);
 
     // 允许 dock 嵌套：单个停靠区可沿任意方向拆分，横/竖布局互转更顺手
     setDockNestingEnabled(true);
@@ -253,7 +253,7 @@ VisionFrame::VisionFrame(QWidget* parent)
     // 默认比例仍给个初值（构造期设置会被 .ui 覆盖，所以 show 之后再来一次）
     QTimer::singleShot(0, this, [this]() {
         resizeDocks({ ui->m_paletteDock, ui->m_editorDock, ui->m_displayDock },
-                    { 200, 620, 480 }, Qt::Horizontal);
+                    { 200, 820, 420 }, Qt::Horizontal);
         // 右侧竖排：图像 6 成、日志 4 成
         resizeDocks({ ui->m_displayDock, ui->m_logDock }, { 380, 240 }, Qt::Vertical);
     });
@@ -612,6 +612,7 @@ QString pinTypeLabel(PinType t)
     case PinType::Int:    return QStringLiteral("Int");
     case PinType::Double: return QStringLiteral("Double");
     case PinType::String: return QStringLiteral("String");
+    case PinType::PointCloud: return QStringLiteral("PointCloud");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }
@@ -731,7 +732,7 @@ void VisionFrame::onNodeEditRequested(const QString& nodeId)
             dlg.setWindowTitle(node->title);
             if (const ToolEntry* entry = ToolFactory::instance().find(node->toolTypeId))
                 dlg.setWindowIcon(ToolIcons::icon(entry->icon, 24));
-            dlg.resize(760, 720);
+            dlg.resize(980, 720);
             auto* lay = new QVBoxLayout(&dlg);
             lay->addWidget(w); // 容器接管控件（编辑器即控件，随对话框销毁）
             auto* closeBtn = new QPushButton(QString::fromUtf8("关闭"), &dlg);

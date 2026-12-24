@@ -1,0 +1,1483 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>PointCloudToolWidget</class>
+ <widget class="QWidget" name="PointCloudToolWidget">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>980</width>
+    <height>640</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>3D 工具参数</string>
+  </property>
+  <layout class="QVBoxLayout" name="rootLayout">
+   <property name="spacing">
+    <number>4</number>
+   </property>
+   <property name="leftMargin">
+    <number>4</number>
+   </property>
+   <property name="topMargin">
+    <number>4</number>
+   </property>
+   <property name="rightMargin">
+    <number>4</number>
+   </property>
+   <property name="bottomMargin">
+    <number>4</number>
+   </property>
+   <item>
+    <widget class="QWidget" name="m_toolbar" native="true">
+     <layout class="QHBoxLayout" name="barLayout">
+      <property name="spacing">
+       <number>6</number>
+      </property>
+      <property name="leftMargin">
+       <number>4</number>
+      </property>
+      <property name="topMargin">
+       <number>2</number>
+      </property>
+      <property name="rightMargin">
+       <number>4</number>
+      </property>
+      <property name="bottomMargin">
+       <number>2</number>
+      </property>
+     <item>
+      <widget class="QPushButton" name="m_runBtn">
+       <property name="minimumSize">
+        <size>
+         <width>72</width>
+         <height>26</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>按当前参数执行一次（F5）</string>
+       </property>
+       <property name="text">
+        <string>▶ 运行</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="m_status">
+       <property name="text">
+        <string>未连接流程</string>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color:#666;</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="barSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="m_bodyLayout">
+     <property name="spacing">
+      <number>6</number>
+     </property>
+     <item>
+      <widget class="QWidget" name="m_paramPanel" native="true">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Preferred" vsizetype="Expanding">
+         <horstretch>0</horstretch>
+         <verstretch>1</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>280</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>340</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <layout class="QVBoxLayout" name="paramLayout">
+        <property name="spacing">
+         <number>4</number>
+        </property>
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+         <item>
+          <widget class="QStackedWidget" name="m_stack">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+             <horstretch>0</horstretch>
+             <verstretch>1</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="currentIndex">
+            <number>0</number>
+           </property>
+           <widget class="QWidget" name="pageFile">
+            <layout class="QVBoxLayout" name="fileLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="fileForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="m_pathLabel">
+                 <property name="text">
+                  <string>文件路径</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <layout class="QHBoxLayout" name="pathRow">
+                 <item>
+                  <widget class="QLineEdit" name="m_pathEdit">
+                   <property name="placeholderText">
+                    <string>选择或输入 .pcd / .ply / .xyz / .txt</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="m_browseBtn">
+                   <property name="maximumSize">
+                    <size>
+                     <width>64</width>
+                     <height>16777215</height>
+                    </size>
+                   </property>
+                   <property name="text">
+                    <string>浏览...</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="m_fileHint">
+               <property name="text">
+                <string>支持 PCD（ASCII/binary）、PLY（ASCII）、XYZ/TXT 文本，坐标单位与文件一致。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="fileSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageTransform">
+            <layout class="QVBoxLayout" name="transformLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="transformForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="txLabel">
+                 <property name="text">
+                  <string>平移 X (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_txSpin"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="tyLabel">
+                 <property name="text">
+                  <string>平移 Y (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_tySpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="tzLabel">
+                 <property name="text">
+                  <string>平移 Z (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_tzSpin"/>
+               </item>
+               <item row="3" column="0">
+                <widget class="QLabel" name="rxLabel">
+                 <property name="text">
+                  <string>旋转 X (°)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="1">
+                <widget class="QDoubleSpinBox" name="m_rxSpin"/>
+               </item>
+               <item row="4" column="0">
+                <widget class="QLabel" name="ryLabel">
+                 <property name="text">
+                  <string>旋转 Y (°)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="4" column="1">
+                <widget class="QDoubleSpinBox" name="m_rySpin"/>
+               </item>
+               <item row="5" column="0">
+                <widget class="QLabel" name="rzLabel">
+                 <property name="text">
+                  <string>旋转 Z (°)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="5" column="1">
+                <widget class="QDoubleSpinBox" name="m_rzSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="transformHint">
+               <property name="text">
+                <string>先按 Z·Y·X 顺序绕 X/Y/Z 旋转，再平移；点云颜色原样保留。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="transformSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageVoxel">
+            <layout class="QVBoxLayout" name="voxelLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="voxelForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="leafLabel">
+                 <property name="text">
+                  <string>体素边长 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_leafSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="voxelHint">
+               <property name="text">
+                <string>每个体素内的点取质心，输出点数随体素增大而减少（PCL VoxelGrid）。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="voxelSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pagePass">
+            <layout class="QVBoxLayout" name="passLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="passForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="axisLabel">
+                 <property name="text">
+                  <string>过滤轴</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QComboBox" name="m_axisCombo"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="minLabel">
+                 <property name="text">
+                  <string>下限 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_minSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="maxLabel">
+                 <property name="text">
+                  <string>上限 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_maxSpin"/>
+               </item>
+               <item row="3" column="1">
+                <widget class="QCheckBox" name="m_negativeCheck">
+                 <property name="text">
+                  <string>取反（保留区间外的点）</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <spacer name="passSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageOutlier">
+            <layout class="QVBoxLayout" name="outlierLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="outlierForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="modeLabel">
+                 <property name="text">
+                  <string>滤波模式</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QComboBox" name="m_outlierModeCombo"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="meanKLabel">
+                 <property name="text">
+                  <string>邻域点数 K</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QSpinBox" name="m_meanKSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="stddevLabel">
+                 <property name="text">
+                  <string>标准差倍数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_stddevSpin"/>
+               </item>
+               <item row="3" column="0">
+                <widget class="QLabel" name="radiusLabel">
+                 <property name="text">
+                  <string>搜索半径 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="1">
+                <widget class="QDoubleSpinBox" name="m_radiusSpin"/>
+               </item>
+               <item row="4" column="0">
+                <widget class="QLabel" name="neighborLabel">
+                 <property name="text">
+                  <string>最少邻域点数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="4" column="1">
+                <widget class="QSpinBox" name="m_minNeighborsSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="m_outlierHint">
+               <property name="text">
+                <string/>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="outlierSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageDepth">
+            <layout class="QVBoxLayout" name="depthLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="depthForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="fxLabel">
+                 <property name="text">
+                  <string>焦距 fx (px)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_fxSpin"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="fyLabel">
+                 <property name="text">
+                  <string>焦距 fy (px)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_fySpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="cxLabel">
+                 <property name="text">
+                  <string>主点 cx (px)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_cxSpin"/>
+               </item>
+               <item row="3" column="0">
+                <widget class="QLabel" name="cyLabel">
+                 <property name="text">
+                  <string>主点 cy (px)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="1">
+                <widget class="QDoubleSpinBox" name="m_cySpin"/>
+               </item>
+               <item row="4" column="0">
+                <widget class="QLabel" name="scaleLabel">
+                 <property name="text">
+                  <string>深度系数 (mm/单位)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="4" column="1">
+                <widget class="QDoubleSpinBox" name="m_depthScaleSpin"/>
+               </item>
+               <item row="5" column="0">
+                <widget class="QLabel" name="minDepthLabel">
+                 <property name="text">
+                  <string>最近深度 (mm)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="5" column="1">
+                <widget class="QDoubleSpinBox" name="m_minDepthSpin"/>
+               </item>
+               <item row="6" column="0">
+                <widget class="QLabel" name="maxDepthLabel">
+                 <property name="text">
+                  <string>最远深度 (mm)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="6" column="1">
+                <widget class="QDoubleSpinBox" name="m_maxDepthSpin"/>
+               </item>
+               <item row="7" column="0">
+                <widget class="QLabel" name="stepLabel">
+                 <property name="text">
+                  <string>像素步长</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="7" column="1">
+                <widget class="QSpinBox" name="m_stepSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="depthHint">
+               <property name="text">
+                <string>输入为单通道深度图（16U/32F）；cx/cy 填 0 取图像中心，深度范围填 0 表示不限。输出点云单位为米。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="depthSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageHeight">
+            <layout class="QVBoxLayout" name="heightLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="heightForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="resLabel">
+                 <property name="text">
+                  <string>分辨率 (m/px)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_resolutionSpin"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="minZLabel">
+                 <property name="text">
+                  <string>伪彩下限 Z (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_minZSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="maxZLabel">
+                 <property name="text">
+                  <string>伪彩上限 Z (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_maxZSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="heightHint">
+               <property name="text">
+                <string>按 XY 俯视栅格化，每格取最高点：HeightImage 为 CV_32F（米），ColorImage 为伪彩图。伪彩上下限保持 0/0 时自动取点云 Z 范围。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="heightSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageMerge">
+            <layout class="QVBoxLayout" name="mergeLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="m_mergeHint">
+               <property name="text">
+                <string>点云合并无参数：把 InputA、InputB 两路点云直接拼接输出（不去重、不配准）。两路都带颜色时才保留颜色。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="mergeSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pagePlaneSeg">
+            <layout class="QVBoxLayout" name="pagePlaneSegLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="planeSegForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="planeSegThreshLabel">
+                 <property name="text">
+                  <string>平面距离阈值 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_planeSegThreshSpin"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="planeSegIterLabel">
+                 <property name="text">
+                  <string>最大迭代次数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QSpinBox" name="m_planeSegIterSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="planeSegHint">
+               <property name="text">
+                <string>RANSAC 提取主平面：Output=平面内点，Remaining=其余点。阈值按点云噪声选，通常 1~5 mm。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pagePlaneSegSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageCluster">
+            <layout class="QVBoxLayout" name="pageClusterLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="clusterForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="clusterTolLabel">
+                 <property name="text">
+                  <string>聚类容差 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_clusterTolSpin"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="clusterMinLabel">
+                 <property name="text">
+                  <string>最小簇点数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QSpinBox" name="m_clusterMinSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="clusterMaxLabel">
+                 <property name="text">
+                  <string>最大簇点数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QSpinBox" name="m_clusterMaxSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="clusterHint">
+               <property name="text">
+                <string>欧氏聚类：邻域距离小于容差的点归为一簇；Output=最大簇，Remaining=其余簇。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pageClusterSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageShape">
+            <layout class="QVBoxLayout" name="pageShapeLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="shapeForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="shapeModeLabel">
+                 <property name="text">
+                  <string>拟合模型</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QComboBox" name="m_shapeModeCombo"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="shapeThreshLabel">
+                 <property name="text">
+                  <string>距离阈值 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_shapeThreshSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="shapeIterLabel">
+                 <property name="text">
+                  <string>最大迭代次数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QSpinBox" name="m_shapeIterSpin"/>
+               </item>
+               <item row="3" column="0">
+                <widget class="QLabel" name="shapeMinRLabel">
+                 <property name="text">
+                  <string>最小半径 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="1">
+                <widget class="QDoubleSpinBox" name="m_shapeMinRSpin"/>
+               </item>
+               <item row="4" column="0">
+                <widget class="QLabel" name="shapeMaxRLabel">
+                 <property name="text">
+                  <string>最大半径 (m，0=不限)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="4" column="1">
+                <widget class="QDoubleSpinBox" name="m_shapeMaxRSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="m_shapeHint">
+               <property name="text">
+                <string>球：Center=球心，Axis=Z；圆柱：Center=轴线上一点、Axis=轴向、Radius=柱半径；圆：Center=圆心、Axis=法向。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pageShapeSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageSection">
+            <layout class="QVBoxLayout" name="pageSectionLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="sectionForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="sectionAxisLabel">
+                 <property name="text">
+                  <string>截面法向轴</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QComboBox" name="m_sectionAxisCombo"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="sectionPosLabel">
+                 <property name="text">
+                  <string>截面位置 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_sectionPosSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="sectionThickLabel">
+                 <property name="text">
+                  <string>截面厚度 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_sectionThickSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="sectionHint">
+               <property name="text">
+                <string>取沿指定轴 |坐标-位置| ≤ 厚度/2 的点作为截面点云；Width/Height 为截面内另外两轴的跨度。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pageSectionSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageRegister">
+            <layout class="QVBoxLayout" name="registerLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="registerForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="tplLabel">
+                 <property name="text">
+                  <string>模板点云</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <layout class="QHBoxLayout" name="tplRow">
+                 <item>
+                  <widget class="QLineEdit" name="m_tplPathEdit">
+                   <property name="placeholderText">
+                    <string>选择模板 .pcd / .ply / .xyz / .txt</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="m_tplBrowseBtn">
+                   <property name="maximumSize">
+                    <size>
+                     <width>64</width>
+                     <height>16777215</height>
+                    </size>
+                   </property>
+                   <property name="text">
+                    <string>浏览...</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="regLeafLabel">
+                 <property name="text">
+                  <string>降采样体素 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_regLeafSpin"/>
+               </item>
+               <item row="2" column="0">
+                <widget class="QLabel" name="regNormalLabel">
+                 <property name="text">
+                  <string>法线估算半径 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="1">
+                <widget class="QDoubleSpinBox" name="m_regNormalRSpin"/>
+               </item>
+               <item row="3" column="0">
+                <widget class="QLabel" name="regFpfhLabel">
+                 <property name="text">
+                  <string>FPFH 特征半径 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="1">
+                <widget class="QDoubleSpinBox" name="m_regFpfhRSpin"/>
+               </item>
+               <item row="4" column="0">
+                <widget class="QLabel" name="regCorrLabel">
+                 <property name="text">
+                  <string>最大对应点距离 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="4" column="1">
+                <widget class="QDoubleSpinBox" name="m_regCorrDistSpin"/>
+               </item>
+               <item row="5" column="0">
+                <widget class="QLabel" name="regIterLabel">
+                 <property name="text">
+                  <string>粗配准迭代次数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="5" column="1">
+                <widget class="QSpinBox" name="m_regIterSpin"/>
+               </item>
+               <item row="6" column="0">
+                <widget class="QLabel" name="regIcpIterLabel">
+                 <property name="text">
+                  <string>ICP 迭代次数</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="6" column="1">
+                <widget class="QSpinBox" name="m_regIcpIterSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="registerHint">
+               <property name="text">
+                <string>模板点云加载后与实测点云做 FPFH 粗配准 + ICP 精配准；输出实测点云到模板坐标系的位姿（米 / 度）与已配准点云。模板与实测需有足够的几何特征。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="registerSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageCompare">
+            <layout class="QVBoxLayout" name="pageCompareLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="compareForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="compareThreshLabel">
+                 <property name="text">
+                  <string>偏差阈值 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_compareThreshSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="compareHint">
+               <property name="text">
+                <string>Test 每点到 Reference 最近距离为偏差；≤阈值为合格（绿），>阈值为 NG（红）。Result 为 true 表示无 NG 点。点云视窗请选「原始颜色」查看红绿。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pageCompareSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageHeightCalc">
+            <layout class="QVBoxLayout" name="pageHeightLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="heightCalcForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="heightThreshLabel">
+                 <property name="text">
+                  <string>基准面距离阈值 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_heightThreshSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="heightHint">
+               <property name="text">
+                <string>基准面：连接了 Reference 则对其 RANSAC 拟合平面，否则对 Input 自身拟合主平面。高度为沿基准面法向的有符号距离（法向朝上）。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pageHeightSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="pageVolume">
+            <layout class="QVBoxLayout" name="pageVolumeLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <layout class="QFormLayout" name="volumeForm">
+               <item row="0" column="0">
+                <widget class="QLabel" name="volumeResLabel">
+                 <property name="text">
+                  <string>栅格边长 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="0" column="1">
+                <widget class="QDoubleSpinBox" name="m_volumeResSpin"/>
+               </item>
+               <item row="1" column="0">
+                <widget class="QLabel" name="volumeThreshLabel">
+                 <property name="text">
+                  <string>基准面距离阈值 (m)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="1">
+                <widget class="QDoubleSpinBox" name="m_volumeThreshSpin"/>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="volumeHint">
+               <property name="text">
+                <string>按基准面法向栅格积分：每格取最高点高度 × 栅格面积求和；高度不超过「基准面距离阈值」的点视为基准面噪声，不计入。</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+               <property name="styleSheet">
+                <string notr="true">color:#777;</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="pageVolumeSpacer">
+               <property name="orientation">
+                <enum>Qt::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="m_summary">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="styleSheet">
+            <string notr="true">color:#333;</string>
+           </property>
+          </widget>
+         </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QStackedWidget" name="m_displayStack">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+         <horstretch>0</horstretch>
+         <verstretch>1</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>320</width>
+         <height>220</height>
+        </size>
+       </property>
+       <widget class="PointCloudView" name="m_cloudView"/>
+       <widget class="ImageViewWidget" name="m_imageView"/>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="m_help">
+     <property name="text">
+      <string>就绪：将鼠标移到参数上查看说明；按 F5 或点「运行」执行工具</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>PointCloudView</class>
+   <extends>QWidget</extends>
+   <header>PointCloudView.h</header>
+  </customwidget>
+  <customwidget>
+   <class>ImageViewWidget</class>
+   <extends>QGraphicsView</extends>
+   <header>ImageViewWidget.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

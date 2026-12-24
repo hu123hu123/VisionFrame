@@ -1,8 +1,11 @@
 # VisionFrame 工具插件契约文档
 
-> 版本：`VF_PLUGIN_API_VERSION = 5`
+> 版本：`VF_PLUGIN_API_VERSION = 6`
 > 本文档描述宿主（VisionFrame）与插件程序集之间的全部接口约定。
 > 实现新工具或新插件时，必须遵守本文档中的每一项契约。
+>
+> **v6 变更**：`PinType` 末尾新增 `PointCloud`（终端载荷 `FPointCloudPtr`，定义见
+> `FarmeToolBase/PointCloud.h`，随 `Include/include` 发布）；旧类型整数值不变，v5 插件需重编译。
 >
 > **v5 变更（破坏性）**：统一术语——`FPort` → `FTerminal`，`GetPorts()` → `GetTerminals()`，
 > 项目里不再有"端口/引脚"叫法。任何按 v4 头文件编译的工具/界面 DLL 都必须重新编译，
@@ -204,6 +207,7 @@ VF_REGISTER_TOOL_EDITOR("ImageBlurTool", ImageBlurTool, ImageBlurToolWidget);
 | `ToolResult execute(const std::map<std::string,NodeData>& in, std::map<std::string,NodeData>& out)` | 回退到无参 `execute()` | 参与数据流的终端工具 |
 | `void setOwnerQueueName(const std::string&)` | 空 | 需感知所属任务队列的工具（如出队工具） |
 | `bool getRoiRect(FRect*) const` / `void setRoiRect(const FRect&)` | 不支持 | 在原图上框选 ROI 的工具（见第 8 节） |
+| `std::string LastError() const` | 空串 | 失败时需要给出原因的工具；宿主任务失败日志会附带该文本（如 `PointCloudToolBase`） |
 
 > `FrameToolBase` 里**没有**任何 UI 相关成员：没有 `createWidget`，也没有 `createEditor`。
 > 工具只管算法与参数；界面统一走第 7 节的界面程序集契约。
@@ -225,6 +229,8 @@ enum ToolResult {
 - 输入 `in`：键为**输入终端名**（`FTerminal::name`）。取值前必须用 `find` 判断键存在，缺失且终端非 `optional` 时返回 `ToolError`。
 - 输出 `out`：键为**输出终端名**。成功路径必须为每个非 optional 输出终端写入数据。
 - 声明为 `PinType::Image` 的终端，`std::any` 内承载 `cv::Mat`。
+- 声明为 `PinType::PointCloud` 的终端，`std::any` 内承载 `FPointCloudPtr`（`std::shared_ptr<const FPointCloud>`，
+  `xyz` 每点 3 个 float，可选 `rgb`）。算法侧（`FramePointTools`）在内部转成 PCL 点云计算，公开头不依赖 PCL。
 
 示例（`ImageSaveTool::execute`）：
 
@@ -249,7 +255,7 @@ ToolResult ImageSaveTool::execute(const std::map<std::string, NodeData>& in,
 ## 5. 终端契约（FTerminal / PinType）
 
 ```cpp
-enum class PinType { Image, Bool, Int, Double, String, Any };
+enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud };
 
 struct FTerminal {
     std::string name;

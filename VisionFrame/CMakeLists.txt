@@ -59,6 +59,8 @@ if(WIN32)
         _WINDOWS
         WIN32_LEAN_AND_MEAN
     )
+    # Windows 可执行文件图标（exe 内嵌资源，资源管理器/任务栏显示）
+    target_sources(VisionFrame PRIVATE app.rc)
 endif()
 target_include_directories(VisionFrame PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}           # 使 Graph/、NodeEditor/、Display/ 相对包含可解析
@@ -174,6 +176,23 @@ if(VF_COMM_ENABLED AND WIN32)
                 "${VF_COMM_ROOT}/bin/QTCommunicationCtrl.dll"
                 "$<TARGET_FILE_DIR:VisionFrame>/QTCommunicationCtrl.dll"
         COMMENT "Copy QTCommunication runtime DLLs to exe directory"
+    )
+endif()
+
+# PCL 运行期 DLL：FramePointTools 隐式链接，插件加载时按 exe 同级目录搜索，
+# 拷贝到 App/（不需要 VTK，见顶层 CMake 的说明）。
+if(VF_PCL_ENABLED AND WIN32)
+    set(_vf_pcl_dlls pcl_common pcl_filters pcl_kdtree pcl_search pcl_octree pcl_sample_consensus pcl_features pcl_ml pcl_segmentation pcl_registration)
+    set(_vf_pcl_copy_cmds "")
+    foreach(_n ${_vf_pcl_dlls})
+        list(APPEND _vf_pcl_copy_cmds
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${VF_PCL_ROOT}/bin/$<IF:$<CONFIG:Debug>,${_n}d.dll,${_n}.dll>"
+                "$<TARGET_FILE_DIR:VisionFrame>/$<IF:$<CONFIG:Debug>,${_n}d.dll,${_n}.dll>")
+    endforeach()
+    add_custom_command(TARGET VisionFrame POST_BUILD
+        ${_vf_pcl_copy_cmds}
+        COMMENT "Copy PCL runtime DLLs to exe directory"
     )
 endif()
 

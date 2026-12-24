@@ -1,0 +1,436 @@
+{
+  "version": 2,
+  "projectName": "06_几何体与截面拟合",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "sph",
+            "type": "PointCloudSourceTool",
+            "title": "球点云",
+            "x": 60,
+            "y": 40,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/sphere.xyz"
+            }
+          },
+          {
+            "id": "cyl",
+            "type": "PointCloudSourceTool",
+            "title": "圆柱点云",
+            "x": 60,
+            "y": 180,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/cylinder.xyz"
+            }
+          },
+          {
+            "id": "cir",
+            "type": "PointCloudSourceTool",
+            "title": "圆点云",
+            "x": 60,
+            "y": 320,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/circle.xyz"
+            }
+          },
+          {
+            "id": "lin",
+            "type": "PointCloudSourceTool",
+            "title": "直线点云",
+            "x": 60,
+            "y": 460,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/line.xyz"
+            }
+          },
+          {
+            "id": "cls",
+            "type": "PointCloudSourceTool",
+            "title": "聚类场景点云",
+            "x": 60,
+            "y": 600,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/cluster_scene.xyz"
+            }
+          },
+          {
+            "id": "fs",
+            "type": "PointCloudShapeFitTool",
+            "title": "几何体拟合-球",
+            "x": 300,
+            "y": 30,
+            "params": {
+              "mode": 0,
+              "distanceThreshold": 0.001,
+              "maxIterations": 3000,
+              "minRadius": 0.0,
+              "maxRadius": 0.0
+            }
+          },
+          {
+            "id": "fc",
+            "type": "PointCloudShapeFitTool",
+            "title": "几何体拟合-圆柱",
+            "x": 300,
+            "y": 170,
+            "params": {
+              "mode": 1,
+              "distanceThreshold": 0.0008,
+              "maxIterations": 5000,
+              "minRadius": 0.01,
+              "maxRadius": 0.04
+            }
+          },
+          {
+            "id": "fci",
+            "type": "PointCloudShapeFitTool",
+            "title": "几何体拟合-圆",
+            "x": 300,
+            "y": 320,
+            "params": {
+              "mode": 2,
+              "distanceThreshold": 0.0008,
+              "maxIterations": 5000,
+              "minRadius": 0.0,
+              "maxRadius": 0.0
+            }
+          },
+          {
+            "id": "fl",
+            "type": "PointCloudLineFitTool",
+            "title": "直线拟合",
+            "x": 300,
+            "y": 470,
+            "params": {}
+          },
+          {
+            "id": "cl",
+            "type": "PointCloudClusterTool",
+            "title": "欧氏聚类",
+            "x": 300,
+            "y": 600,
+            "params": {
+              "clusterTolerance": 0.005,
+              "minClusterSize": 20,
+              "maxClusterSize": 100000
+            }
+          },
+          {
+            "id": "sec",
+            "type": "PointCloudSectionTool",
+            "title": "截面提取",
+            "x": 560,
+            "y": 180,
+            "params": {
+              "axis": 2,
+              "position": 0.04,
+              "thickness": 0.004
+            }
+          },
+          {
+            "id": "psave",
+            "type": "PointCloudSaveTool",
+            "title": "最大簇保存",
+            "x": 560,
+            "y": 620,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/06_largest_cluster.pcd"
+            }
+          },
+          {
+            "id": "g1",
+            "type": "FormatTool",
+            "title": "格式化-球",
+            "x": 780,
+            "y": 20,
+            "params": {
+              "format": "sphere cx={0} cy={1} r={2}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j1",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1020,
+            "y": 20,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/06_sphere.png"
+            }
+          },
+          {
+            "id": "g2",
+            "type": "FormatTool",
+            "title": "格式化-圆柱",
+            "x": 780,
+            "y": 150,
+            "params": {
+              "format": "cyl r={0} ax={1} az={2}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j2",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1020,
+            "y": 150,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/06_cylinder.png"
+            }
+          },
+          {
+            "id": "g3",
+            "type": "FormatTool",
+            "title": "格式化-圆",
+            "x": 780,
+            "y": 290,
+            "params": {
+              "format": "circle cx={0} r={1}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j3",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1020,
+            "y": 290,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/06_circle.png"
+            }
+          },
+          {
+            "id": "g4",
+            "type": "FormatTool",
+            "title": "格式化-直线",
+            "x": 780,
+            "y": 430,
+            "params": {
+              "format": "line d=({0},{1},{2}) rms={3}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j4",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1020,
+            "y": 430,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/06_line.png"
+            }
+          },
+          {
+            "id": "g5",
+            "type": "FormatTool",
+            "title": "格式化-截面",
+            "x": 800,
+            "y": 560,
+            "params": {
+              "format": "section W={0} H={1}",
+              "decimals": 4
+            }
+          },
+          {
+            "id": "j5",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1040,
+            "y": 560,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/06_section.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "sph",
+            "fromPin": "Output",
+            "toNode": "fs",
+            "toPin": "Input"
+          },
+          {
+            "id": "e2",
+            "fromNode": "cyl",
+            "fromPin": "Output",
+            "toNode": "fc",
+            "toPin": "Input"
+          },
+          {
+            "id": "e3",
+            "fromNode": "cir",
+            "fromPin": "Output",
+            "toNode": "fci",
+            "toPin": "Input"
+          },
+          {
+            "id": "e4",
+            "fromNode": "lin",
+            "fromPin": "Output",
+            "toNode": "fl",
+            "toPin": "Input"
+          },
+          {
+            "id": "e5",
+            "fromNode": "cls",
+            "fromPin": "Output",
+            "toNode": "cl",
+            "toPin": "Input"
+          },
+          {
+            "id": "e6",
+            "fromNode": "cyl",
+            "fromPin": "Output",
+            "toNode": "sec",
+            "toPin": "Input"
+          },
+          {
+            "id": "e7",
+            "fromNode": "cl",
+            "fromPin": "Output",
+            "toNode": "psave",
+            "toPin": "Input"
+          },
+          {
+            "id": "a1",
+            "fromNode": "fs",
+            "fromPin": "CenterX",
+            "toNode": "g1",
+            "toPin": "V0"
+          },
+          {
+            "id": "a2",
+            "fromNode": "fs",
+            "fromPin": "CenterY",
+            "toNode": "g1",
+            "toPin": "V1"
+          },
+          {
+            "id": "a3",
+            "fromNode": "fs",
+            "fromPin": "Radius",
+            "toNode": "g1",
+            "toPin": "V2"
+          },
+          {
+            "id": "a4",
+            "fromNode": "g1",
+            "fromPin": "OutputImage",
+            "toNode": "j1",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "b1",
+            "fromNode": "fc",
+            "fromPin": "Radius",
+            "toNode": "g2",
+            "toPin": "V0"
+          },
+          {
+            "id": "b2",
+            "fromNode": "fc",
+            "fromPin": "AxisX",
+            "toNode": "g2",
+            "toPin": "V1"
+          },
+          {
+            "id": "b3",
+            "fromNode": "fc",
+            "fromPin": "AxisZ",
+            "toNode": "g2",
+            "toPin": "V2"
+          },
+          {
+            "id": "b4",
+            "fromNode": "g2",
+            "fromPin": "OutputImage",
+            "toNode": "j2",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "c1",
+            "fromNode": "fci",
+            "fromPin": "CenterX",
+            "toNode": "g3",
+            "toPin": "V0"
+          },
+          {
+            "id": "c2",
+            "fromNode": "fci",
+            "fromPin": "Radius",
+            "toNode": "g3",
+            "toPin": "V1"
+          },
+          {
+            "id": "c3",
+            "fromNode": "g3",
+            "fromPin": "OutputImage",
+            "toNode": "j3",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "d1",
+            "fromNode": "fl",
+            "fromPin": "DirX",
+            "toNode": "g4",
+            "toPin": "V0"
+          },
+          {
+            "id": "d2",
+            "fromNode": "fl",
+            "fromPin": "DirY",
+            "toNode": "g4",
+            "toPin": "V1"
+          },
+          {
+            "id": "d3",
+            "fromNode": "fl",
+            "fromPin": "DirZ",
+            "toNode": "g4",
+            "toPin": "V2"
+          },
+          {
+            "id": "d4",
+            "fromNode": "fl",
+            "fromPin": "Rms",
+            "toNode": "g4",
+            "toPin": "V3"
+          },
+          {
+            "id": "d5",
+            "fromNode": "g4",
+            "fromPin": "OutputImage",
+            "toNode": "j4",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "h1",
+            "fromNode": "sec",
+            "fromPin": "Width",
+            "toNode": "g5",
+            "toPin": "V0"
+          },
+          {
+            "id": "h2",
+            "fromNode": "sec",
+            "fromPin": "Height",
+            "toNode": "g5",
+            "toPin": "V1"
+          },
+          {
+            "id": "h3",
+            "fromNode": "g5",
+            "fromPin": "OutputImage",
+            "toNode": "j5",
+            "toPin": "InputImage"
+          }
+        ]
+      }
+    }
+  ]
+}

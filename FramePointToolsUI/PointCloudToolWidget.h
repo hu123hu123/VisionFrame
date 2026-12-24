@@ -1,0 +1,81 @@
+#pragma once
+
+#include <QWidget>
+#include <string>
+
+#include "ToolEditorFactory.h"
+#include "ToolEditorHost.h"
+
+class FrameToolBase;
+
+namespace Ui {
+class PointCloudToolWidget;
+}
+
+// 3D 点云工具的统一参数面板。
+//
+// 界面在 PointCloudToolWidget.ui（Qt Designer）：顶部「执行 + 状态」，下方左右分栏——
+// 左参数栏（QStackedWidget 按工具类型切到对应参数页 + 底部输出摘要），右显示窗口
+// （点云视图 / 图像视图二选一），最底通栏说明条。同一套面板按 typeId 注册给
+// FramePointTools 的全部工具，避免为每个工具各维护一份表单。
+class PointCloudToolWidget : public QWidget, public IFrameToolEditor
+{
+    Q_OBJECT
+public:
+    explicit PointCloudToolWidget(FrameToolBase* tool = nullptr, QWidget* parent = nullptr);
+    ~PointCloudToolWidget() override;
+
+    QWidget* widget() override { return this; }
+    void setHost(IToolEditorHost* host) override;
+    void setReadOnly(bool readOnly) override;
+
+private:
+    enum class Kind
+    {
+        Unknown,
+        Source,
+        Save,
+        Transform,
+        Merge,
+        Voxel,
+        Pass,
+        Outlier,
+        Depth,
+        Height,
+        PlaneSeg,
+        PlaneFit,
+        Cluster,
+        Shape,
+        LineFit,
+        Section,
+        Registration,
+        Compare,
+        HeightCalc,
+        Volume,
+        Distance,
+        Angle
+    };
+
+    static Kind kindOf(const std::string& toolName);
+
+    void setupPages();
+    void setupRanges();
+    void loadFromTool();
+    void applyFromWidgets();
+    void bindSignals();
+    void updateOutlierEnable();
+    void browsePath();
+    void applyPath(bool autoRun);
+    void run();
+    void refreshSummary();
+    // 显示窗口：优先输出点云/输出图像，其次退到输入点云/输入图像（VisionPro 同样显示输入）
+    void updateDisplay();
+    void autoRunIfReady();
+    void showStatus(const QString& text, bool error = false);
+
+    Ui::PointCloudToolWidget* ui{ nullptr };
+    FrameToolBase*            m_tool{ nullptr };
+    IToolEditorHost*          m_host{ nullptr };
+    Kind                      m_kind{ Kind::Unknown };
+    bool                      m_updating{ false };
+};

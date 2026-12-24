@@ -3,6 +3,8 @@
 #include "ui_ImageDisplayWidget.h"
 #include "ImageViewWidget.h"
 #include "RoiImageViewWidget.h"
+#include "PointCloudView.h"
+#include "PointCloud.h"
 #include "TaskItem.h"
 
 #include <QComboBox>
@@ -128,7 +130,7 @@ void ImageDisplayWidget::rebuildToolCombo()
             ports = nodeTerminals(n);
             bool hasImageOut = false;
             for (const auto& p : ports)
-                if (!p.isInput && p.type == PinType::Image)
+                if (!p.isInput && (p.type == PinType::Image || p.type == PinType::PointCloud))
                 {
                     hasImageOut = true;
                     break;
@@ -165,7 +167,7 @@ void ImageDisplayWidget::rebuildOutputCombo(const QString& preferPin)
             std::vector<FTerminal> ports;
             ports = nodeTerminals(*n);
             for (const auto& p : ports)
-                if (!p.isInput && p.type == PinType::Image)
+                if (!p.isInput && (p.type == PinType::Image || p.type == PinType::PointCloud))
                     ui->m_outputCombo->addItem(QString::fromStdString(p.name), QString::fromStdString(p.name));
         }
     }
@@ -190,6 +192,8 @@ void ImageDisplayWidget::reloadPixmap()
         return;
 
     QImage img;
+    FPointCloudPtr cloud;
+    bool hasCloud = false;
     if (t && !nodeId.isEmpty() && !outName.isEmpty())
     {
         std::map<std::string, NodeData> outs;
@@ -198,9 +202,16 @@ void ImageDisplayWidget::reloadPixmap()
             auto it = outs.find(outName.toStdString());
             if (it != outs.end())
             {
-                const cv::Mat* m = std::any_cast<cv::Mat>(&it->second);
-                if (m && !m->empty())
-                    img = matToQImage(*m);
+                if (const auto* cp = std::any_cast<FPointCloudPtr>(&it->second))
+                {
+                    cloud = *cp;
+                    hasCloud = true;
+                }
+                else if (const cv::Mat* m = std::any_cast<cv::Mat>(&it->second))
+                {
+                    if (m && !m->empty())
+                        img = matToQImage(*m);
+                }
             }
         }
     }
@@ -216,7 +227,19 @@ void ImageDisplayWidget::reloadPixmap()
     const bool sizeChanged = (newSize != m_lastImageSize) && !newSize.isEmpty();
     m_lastImageSize = newSize;
 
-    ui->m_view->setImage(img);
+    if (hasCloud)
+    {
+        // 点云输出：切到 3D 画布（同一显示卡内，按输出终端类型自动切换）
+        if (ui->m_viewStack->currentWidget() != ui->m_cloudView)
+            ui->m_viewStack->setCurrentWidget(ui->m_cloudView);
+        ui->m_cloudView->setCloud(cloud);
+    }
+    else
+    {
+        if (ui->m_viewStack->currentWidget() != ui->m_view)
+            ui->m_viewStack->setCurrentWidget(ui->m_view);
+        ui->m_view->setImage(img);
+    }
 
     if (m_roiTool && sizeChanged)
         syncRoiToTool();
@@ -299,7 +322,12 @@ void ImageDisplayWidget::updateRoiHint()
 
 bool ImageDisplayWidget::enterRoiEdit(FrameToolBase* tool)
 {
-    if (!tool || !ui->m_view->hasImage())
+    if (!tool)
+        return false;
+    // ROI 只在图像上编辑：当前若停在点云画布，先切回图像页
+    if (ui->m_viewStack->currentWidget() != ui->m_view)
+        ui->m_viewStack->setCurrentWidget(ui->m_view);
+    if (!ui->m_view->hasImage())
         return false;
     exitRoiEdit();
 

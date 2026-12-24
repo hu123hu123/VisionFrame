@@ -1,0 +1,1067 @@
+#include "PointCloudToolWidget.h"
+#include "ui_PointCloudToolWidget.h"
+#include "VisionProSkin.h"
+
+#include "PointCloudToolBase.h"
+#include "PointCloud.h"
+#include "PointCloudView.h"
+#include "ImageViewWidget.h"
+#include "CloudGraphics.h"
+
+#include "PointCloudSourceTool.h"
+#include "PointCloudSaveTool.h"
+#include "PointCloudTransformTool.h"
+#include "PointCloudMergeTool.h"
+#include "PointCloudVoxelTool.h"
+#include "PointCloudPassThroughTool.h"
+#include "PointCloudOutlierTool.h"
+#include "DepthToCloudTool.h"
+#include "CloudToHeightTool.h"
+#include "PointCloudPlaneSegmentTool.h"
+#include "PointCloudPlaneFitTool.h"
+#include "PointCloudClusterTool.h"
+#include "PointCloudShapeFitTool.h"
+#include "PointCloudLineFitTool.h"
+#include "PointCloudSectionTool.h"
+#include "PointCloudRegistrationTool.h"
+#include "PointCloudCompareTool.h"
+#include "PointCloudHeightTool.h"
+#include "PointCloudVolumeTool.h"
+#include "PointCloudDistanceTool.h"
+#include "PointCloudAngleTool.h"
+
+#include "FrameToolPlugin.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDir>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QFormLayout>
+#include <QLayout>
+#include <QStackedWidget>
+#include <QVector3D>
+#include <QSpinBox>
+#include <QStringList>
+
+#include <opencv2/core.hpp>
+
+PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
+    : QWidget(parent)
+    , ui(new Ui::PointCloudToolWidget)
+    , m_tool(tool)
+    , m_kind(kindOf(tool ? tool->ToolName() : std::string()))
+{
+    ui->setupUi(this);
+    ui->m_runBtn->setEnabled(false);
+
+    // VisionPro 风格外观：经典灰页签/属性页 + 底部说明条（参数页内边距与行距收紧）
+    vfskin::install(this, ui->m_help,
+        QString::fromUtf8("就绪：将鼠标移到参数上查看说明；按 F5 或点「运行」执行工具"));
+    // 左右结构：左参数栏（固定窄栏）+ 右显示窗口（吃掉剩余宽度）
+    ui->m_bodyLayout->setStretchFactor(ui->m_paramPanel, 0);
+    ui->m_bodyLayout->setStretchFactor(ui->m_displayStack, 1);
+    ui->paramLayout->setStretchFactor(ui->m_stack, 1);
+    ui->paramLayout->setStretchFactor(ui->m_summary, 0);
+    for (int i = 0; i < ui->m_stack->count(); ++i)
+    {
+        QWidget* pg = ui->m_stack->widget(i);
+        if (pg && pg->layout())
+            pg->layout()->setContentsMargins(6, 6, 6, 6);
+    }
+    for (QFormLayout* fl : ui->m_stack->findChildren<QFormLayout*>())
+    {
+        if (!fl)
+            continue;
+        fl->setHorizontalSpacing(10);
+        fl->setVerticalSpacing(5);
+        fl->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        fl->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+        fl->setRowWrapPolicy(QFormLayout::DontWrapRows);
+    }
+
+    setupPages();
+    setupRanges();
+    loadFromTool();
+    bindSignals();
+    updateOutlierEnable();
+}
+
+PointCloudToolWidget::~PointCloudToolWidget()
+{
+    delete ui;
+}
+
+PointCloudToolWidget::Kind PointCloudToolWidget::kindOf(const std::string& toolName)
+{
+    if (toolName == "PointCloudSourceTool") return Kind::Source;
+    if (toolName == "PointCloudSaveTool") return Kind::Save;
+    if (toolName == "PointCloudTransformTool") return Kind::Transform;
+    if (toolName == "PointCloudMergeTool") return Kind::Merge;
+    if (toolName == "PointCloudVoxelTool") return Kind::Voxel;
+    if (toolName == "PointCloudPassThroughTool") return Kind::Pass;
+    if (toolName == "PointCloudOutlierTool") return Kind::Outlier;
+    if (toolName == "DepthToCloudTool") return Kind::Depth;
+    if (toolName == "CloudToHeightTool") return Kind::Height;
+    if (toolName == "PointCloudPlaneSegmentTool") return Kind::PlaneSeg;
+    if (toolName == "PointCloudPlaneFitTool") return Kind::PlaneFit;
+    if (toolName == "PointCloudClusterTool") return Kind::Cluster;
+    if (toolName == "PointCloudShapeFitTool") return Kind::Shape;
+    if (toolName == "PointCloudLineFitTool") return Kind::LineFit;
+    if (toolName == "PointCloudSectionTool") return Kind::Section;
+    if (toolName == "PointCloudRegistrationTool") return Kind::Registration;
+    if (toolName == "PointCloudCompareTool") return Kind::Compare;
+    if (toolName == "PointCloudHeightTool") return Kind::HeightCalc;
+    if (toolName == "PointCloudVolumeTool") return Kind::Volume;
+    if (toolName == "PointCloudDistanceTool") return Kind::Distance;
+    if (toolName == "PointCloudAngleTool") return Kind::Angle;
+    return Kind::Unknown;
+}
+
+void PointCloudToolWidget::setupPages()
+{
+    QWidget* page = ui->pageMerge;
+    QString info;
+
+    switch (m_kind)
+    {
+    case Kind::Source:
+        page = ui->pageFile;
+        break;
+    case Kind::Save:
+        page = ui->pageFile;
+        ui->m_pathLabel->setText(QString::fromUtf8("保存路径"));
+        ui->m_pathEdit->setPlaceholderText(QString::fromUtf8("选择或输入 .pcd / .ply / .xyz / .txt"));
+        ui->m_fileHint->setText(QString::fromUtf8(
+            "按扩展名写格式：.pcd（ASCII）、.ply（ASCII，带颜色时保留）、.xyz / .txt（每行 x y z）。"));
+        break;
+    case Kind::Transform:
+        page = ui->pageTransform;
+        break;
+    case Kind::Voxel:
+        page = ui->pageVoxel;
+        break;
+    case Kind::Pass:
+        page = ui->pagePass;
+        break;
+    case Kind::Outlier:
+        page = ui->pageOutlier;
+        break;
+    case Kind::Depth:
+        page = ui->pageDepth;
+        break;
+    case Kind::Height:
+        page = ui->pageHeight;
+        break;
+    case Kind::PlaneSeg:
+        page = ui->pagePlaneSeg;
+        break;
+    case Kind::Cluster:
+        page = ui->pageCluster;
+        break;
+    case Kind::Shape:
+        page = ui->pageShape;
+        break;
+    case Kind::Section:
+        page = ui->pageSection;
+        break;
+    case Kind::Registration:
+        page = ui->pageRegister;
+        break;
+    case Kind::Compare:
+        page = ui->pageCompare;
+        break;
+    case Kind::HeightCalc:
+        page = ui->pageHeightCalc;
+        break;
+    case Kind::Volume:
+        page = ui->pageVolume;
+        break;
+    case Kind::Merge:
+        info = QString::fromUtf8("点云合并无参数：把 InputA、InputB 两路点云直接拼接输出（不去重、不配准）。两路都带颜色时才保留颜色。");
+        break;
+    case Kind::PlaneFit:
+        info = QString::fromUtf8("平面拟合无参数：对输入点云做最小二乘平面拟合（PCA），输出质心、单位法向、平面度与 RMS。");
+        break;
+    case Kind::LineFit:
+        info = QString::fromUtf8("直线拟合无参数：对输入点云做主成分直线拟合，输出质心、单位方向与点到直线 RMS 距离。");
+        break;
+    case Kind::Distance:
+        info = QString::fromUtf8("点云距离量测无参数：统计 InputA 各点到 InputB 的最近距离（最小/平均/最大）。");
+        break;
+    case Kind::Angle:
+        info = QString::fromUtf8("平面角度量测无参数：分别对 InputA、InputB 拟合平面，输出两平面夹角、质心距离与平行/垂直判定。");
+        break;
+    case Kind::Unknown:
+    default:
+        info = QString::fromUtf8("该工具没有可配置参数。");
+        break;
+    }
+    if (page == ui->pageMerge)
+        ui->m_mergeHint->setText(info);
+    ui->m_stack->setCurrentWidget(page);
+
+    if (m_kind == Kind::Pass)
+    {
+        ui->m_axisCombo->addItem(QString::fromUtf8("X 轴"), 0);
+        ui->m_axisCombo->addItem(QString::fromUtf8("Y 轴"), 1);
+        ui->m_axisCombo->addItem(QString::fromUtf8("Z 轴（高度）"), 2);
+    }
+    else if (m_kind == Kind::Outlier)
+    {
+        ui->m_outlierModeCombo->addItem(QString::fromUtf8("统计滤波（平均距离离群）"),
+                                        PointCloudOutlierTool::Statistical);
+        ui->m_outlierModeCombo->addItem(QString::fromUtf8("半径滤波（邻域点数不足）"),
+                                        PointCloudOutlierTool::Radius);
+    }
+    else if (m_kind == Kind::Shape)
+    {
+        ui->m_shapeModeCombo->addItem(QString::fromUtf8("球"), PointCloudShapeFitTool::Sphere);
+        ui->m_shapeModeCombo->addItem(QString::fromUtf8("圆柱"), PointCloudShapeFitTool::Cylinder);
+        ui->m_shapeModeCombo->addItem(QString::fromUtf8("圆"), PointCloudShapeFitTool::Circle);
+    }
+    else if (m_kind == Kind::Section)
+    {
+        ui->m_sectionAxisCombo->addItem(QString::fromUtf8("X 轴"), 0);
+        ui->m_sectionAxisCombo->addItem(QString::fromUtf8("Y 轴（XZ 截面）"), 1);
+        ui->m_sectionAxisCombo->addItem(QString::fromUtf8("Z 轴（XY 截面）"), 2);
+    }
+}
+
+void PointCloudToolWidget::setupRanges()
+{
+    auto setupDouble = [](QDoubleSpinBox* s, double lo, double hi, int decimals,
+                          double step, const QString& suffix = QString())
+    {
+        if (!s)
+            return;
+        s->setRange(lo, hi);
+        s->setDecimals(decimals);
+        s->setSingleStep(step);
+        if (!suffix.isEmpty())
+            s->setSuffix(suffix);
+    };
+    auto setupInt = [](QSpinBox* s, int lo, int hi, int step)
+    {
+        if (!s)
+            return;
+        s->setRange(lo, hi);
+        s->setSingleStep(step);
+    };
+
+    const QString m = QString::fromUtf8(" m");
+    const QString deg = QString::fromUtf8(" °");
+
+    // 变换
+    for (QDoubleSpinBox* s : { ui->m_txSpin, ui->m_tySpin, ui->m_tzSpin })
+        setupDouble(s, -10000.0, 10000.0, 4, 0.01, m);
+    for (QDoubleSpinBox* s : { ui->m_rxSpin, ui->m_rySpin, ui->m_rzSpin })
+        setupDouble(s, -360.0, 360.0, 2, 5.0, deg);
+    // 体素
+    setupDouble(ui->m_leafSpin, 0.0001, 100.0, 4, 0.002, m);
+    // 直通
+    setupDouble(ui->m_minSpin, -10000.0, 10000.0, 4, 0.005, m);
+    setupDouble(ui->m_maxSpin, -10000.0, 10000.0, 4, 0.005, m);
+    // 离群点
+    setupInt(ui->m_meanKSpin, 2, 1000, 1);
+    setupDouble(ui->m_stddevSpin, 0.01, 100.0, 2, 0.1);
+    setupDouble(ui->m_radiusSpin, 0.0001, 100.0, 4, 0.005, m);
+    setupInt(ui->m_minNeighborsSpin, 1, 1000, 1);
+    // 深度图
+    setupDouble(ui->m_fxSpin, 1.0, 100000.0, 2, 10.0);
+    setupDouble(ui->m_fySpin, 1.0, 100000.0, 2, 10.0);
+    setupDouble(ui->m_cxSpin, 0.0, 100000.0, 2, 1.0);
+    setupDouble(ui->m_cySpin, 0.0, 100000.0, 2, 1.0);
+    setupDouble(ui->m_depthScaleSpin, 0.0001, 1000.0, 4, 0.1);
+    setupDouble(ui->m_minDepthSpin, 0.0, 1000000.0, 2, 10.0);
+    setupDouble(ui->m_maxDepthSpin, 0.0, 1000000.0, 2, 10.0);
+    setupInt(ui->m_stepSpin, 1, 64, 1);
+    // 高度图（点云转高度图）
+    setupDouble(ui->m_resolutionSpin, 0.00001, 1.0, 5, 0.001, QString::fromUtf8(" m/px"));
+    setupDouble(ui->m_minZSpin, -10000.0, 10000.0, 4, 0.01, m);
+    setupDouble(ui->m_maxZSpin, -10000.0, 10000.0, 4, 0.01, m);
+    // 平面分割
+    setupDouble(ui->m_planeSegThreshSpin, 0.0001, 10.0, 4, 0.001, m);
+    setupInt(ui->m_planeSegIterSpin, 1, 100000, 100);
+    // 欧氏聚类
+    setupDouble(ui->m_clusterTolSpin, 0.0001, 100.0, 4, 0.001, m);
+    setupInt(ui->m_clusterMinSpin, 1, 1000000, 1);
+    setupInt(ui->m_clusterMaxSpin, 1, 1000000, 10);
+    // 几何体拟合
+    setupDouble(ui->m_shapeThreshSpin, 0.0001, 10.0, 4, 0.001, m);
+    setupInt(ui->m_shapeIterSpin, 1, 100000, 100);
+    setupDouble(ui->m_shapeMinRSpin, 0.0, 100.0, 4, 0.001, m);
+    setupDouble(ui->m_shapeMaxRSpin, 0.0, 100.0, 4, 0.001, m);
+    // 截面
+    setupDouble(ui->m_sectionPosSpin, -10000.0, 10000.0, 4, 0.005, m);
+    setupDouble(ui->m_sectionThickSpin, 0.0001, 100.0, 4, 0.001, m);
+    // 配准
+    setupDouble(ui->m_regLeafSpin, 0.0005, 1.0, 4, 0.001, m);
+    setupDouble(ui->m_regNormalRSpin, 0.001, 10.0, 3, 0.001, m);
+    setupDouble(ui->m_regFpfhRSpin, 0.001, 10.0, 3, 0.001, m);
+    setupDouble(ui->m_regCorrDistSpin, 0.001, 10.0, 4, 0.001, m);
+    setupInt(ui->m_regIterSpin, 100, 100000, 500);
+    setupInt(ui->m_regIcpIterSpin, 1, 1000, 5);
+    // 比对
+    setupDouble(ui->m_compareThreshSpin, 0.0001, 100.0, 4, 0.001, m);
+    // 高度计算
+    setupDouble(ui->m_heightThreshSpin, 0.0001, 10.0, 4, 0.001, m);
+    // 体积
+    setupDouble(ui->m_volumeResSpin, 0.0001, 1.0, 5, 0.0005, m);
+    setupDouble(ui->m_volumeThreshSpin, 0.0001, 10.0, 4, 0.001, m);
+}
+
+void PointCloudToolWidget::loadFromTool()
+{
+    m_updating = true;
+    if (m_tool)
+    {
+        switch (m_kind)
+        {
+        case Kind::Source:
+            ui->m_pathEdit->setText(QString::fromStdString(static_cast<PointCloudSourceTool*>(m_tool)->path()));
+            break;
+        case Kind::Save:
+            ui->m_pathEdit->setText(QString::fromStdString(static_cast<PointCloudSaveTool*>(m_tool)->path()));
+            break;
+        case Kind::Transform:
+        {
+            auto* t = static_cast<PointCloudTransformTool*>(m_tool);
+            ui->m_txSpin->setValue(t->tx());
+            ui->m_tySpin->setValue(t->ty());
+            ui->m_tzSpin->setValue(t->tz());
+            ui->m_rxSpin->setValue(t->rx());
+            ui->m_rySpin->setValue(t->ry());
+            ui->m_rzSpin->setValue(t->rz());
+            break;
+        }
+        case Kind::Voxel:
+            ui->m_leafSpin->setValue(static_cast<PointCloudVoxelTool*>(m_tool)->leafSize());
+            break;
+        case Kind::Pass:
+        {
+            auto* t = static_cast<PointCloudPassThroughTool*>(m_tool);
+            const int idx = ui->m_axisCombo->findData(t->axis());
+            ui->m_axisCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+            ui->m_minSpin->setValue(t->minValue());
+            ui->m_maxSpin->setValue(t->maxValue());
+            ui->m_negativeCheck->setChecked(t->negative());
+            break;
+        }
+        case Kind::Outlier:
+        {
+            auto* t = static_cast<PointCloudOutlierTool*>(m_tool);
+            const int idx = ui->m_outlierModeCombo->findData(t->mode());
+            ui->m_outlierModeCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+            ui->m_meanKSpin->setValue(t->meanK());
+            ui->m_stddevSpin->setValue(t->stddev());
+            ui->m_radiusSpin->setValue(t->radius());
+            ui->m_minNeighborsSpin->setValue(t->minNeighbors());
+            break;
+        }
+        case Kind::Depth:
+        {
+            auto* t = static_cast<DepthToCloudTool*>(m_tool);
+            ui->m_fxSpin->setValue(t->fx());
+            ui->m_fySpin->setValue(t->fy());
+            ui->m_cxSpin->setValue(t->cx());
+            ui->m_cySpin->setValue(t->cy());
+            ui->m_depthScaleSpin->setValue(t->depthScaleMm());
+            ui->m_minDepthSpin->setValue(t->minDepthMm());
+            ui->m_maxDepthSpin->setValue(t->maxDepthMm());
+            ui->m_stepSpin->setValue(t->step());
+            break;
+        }
+        case Kind::Height:
+        {
+            auto* t = static_cast<CloudToHeightTool*>(m_tool);
+            ui->m_resolutionSpin->setValue(t->resolution());
+            ui->m_minZSpin->setValue(t->minZ());
+            ui->m_maxZSpin->setValue(t->maxZ());
+            break;
+        }
+        case Kind::PlaneSeg:
+        {
+            auto* t = static_cast<PointCloudPlaneSegmentTool*>(m_tool);
+            ui->m_planeSegThreshSpin->setValue(t->distanceThreshold());
+            ui->m_planeSegIterSpin->setValue(t->maxIterations());
+            break;
+        }
+        case Kind::Cluster:
+        {
+            auto* t = static_cast<PointCloudClusterTool*>(m_tool);
+            ui->m_clusterTolSpin->setValue(t->clusterTolerance());
+            ui->m_clusterMinSpin->setValue(t->minClusterSize());
+            ui->m_clusterMaxSpin->setValue(t->maxClusterSize());
+            break;
+        }
+        case Kind::Shape:
+        {
+            auto* t = static_cast<PointCloudShapeFitTool*>(m_tool);
+            const int idx = ui->m_shapeModeCombo->findData(t->mode());
+            ui->m_shapeModeCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+            ui->m_shapeThreshSpin->setValue(t->distanceThreshold());
+            ui->m_shapeIterSpin->setValue(t->maxIterations());
+            ui->m_shapeMinRSpin->setValue(t->minRadius());
+            ui->m_shapeMaxRSpin->setValue(t->maxRadius());
+            break;
+        }
+        case Kind::Section:
+        {
+            auto* t = static_cast<PointCloudSectionTool*>(m_tool);
+            const int idx = ui->m_sectionAxisCombo->findData(t->axis());
+            ui->m_sectionAxisCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+            ui->m_sectionPosSpin->setValue(t->position());
+            ui->m_sectionThickSpin->setValue(t->thickness());
+            break;
+        }
+        case Kind::Registration:
+        {
+            auto* t = static_cast<PointCloudRegistrationTool*>(m_tool);
+            ui->m_tplPathEdit->setText(QString::fromStdString(t->templatePath()));
+            ui->m_regLeafSpin->setValue(t->leafSize());
+            ui->m_regNormalRSpin->setValue(t->normalRadius());
+            ui->m_regFpfhRSpin->setValue(t->fpfhRadius());
+            ui->m_regCorrDistSpin->setValue(t->maxCorrespondenceDistance());
+            ui->m_regIterSpin->setValue(t->maxIterations());
+            ui->m_regIcpIterSpin->setValue(t->icpMaxIterations());
+            break;
+        }
+        case Kind::Compare:
+            ui->m_compareThreshSpin->setValue(static_cast<PointCloudCompareTool*>(m_tool)->threshold());
+            break;
+        case Kind::HeightCalc:
+            ui->m_heightThreshSpin->setValue(static_cast<PointCloudHeightTool*>(m_tool)->distanceThreshold());
+            break;
+        case Kind::Volume:
+        {
+            auto* t = static_cast<PointCloudVolumeTool*>(m_tool);
+            ui->m_volumeResSpin->setValue(t->gridResolution());
+            ui->m_volumeThreshSpin->setValue(t->distanceThreshold());
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    m_updating = false;
+}
+
+void PointCloudToolWidget::applyFromWidgets()
+{
+    if (!m_tool)
+        return;
+
+    switch (m_kind)
+    {
+    case Kind::Transform:
+    {
+        auto* t = static_cast<PointCloudTransformTool*>(m_tool);
+        t->setTx(ui->m_txSpin->value());
+        t->setTy(ui->m_tySpin->value());
+        t->setTz(ui->m_tzSpin->value());
+        t->setRx(ui->m_rxSpin->value());
+        t->setRy(ui->m_rySpin->value());
+        t->setRz(ui->m_rzSpin->value());
+        break;
+    }
+    case Kind::Voxel:
+        static_cast<PointCloudVoxelTool*>(m_tool)->setLeafSize(ui->m_leafSpin->value());
+        break;
+    case Kind::Pass:
+    {
+        auto* t = static_cast<PointCloudPassThroughTool*>(m_tool);
+        t->setAxis(ui->m_axisCombo->currentData().toInt());
+        t->setMinValue(ui->m_minSpin->value());
+        t->setMaxValue(ui->m_maxSpin->value());
+        t->setNegative(ui->m_negativeCheck->isChecked());
+        break;
+    }
+    case Kind::Outlier:
+    {
+        auto* t = static_cast<PointCloudOutlierTool*>(m_tool);
+        t->setMode(ui->m_outlierModeCombo->currentData().toInt());
+        t->setMeanK(ui->m_meanKSpin->value());
+        t->setStddev(ui->m_stddevSpin->value());
+        t->setRadius(ui->m_radiusSpin->value());
+        t->setMinNeighbors(ui->m_minNeighborsSpin->value());
+        break;
+    }
+    case Kind::Depth:
+    {
+        auto* t = static_cast<DepthToCloudTool*>(m_tool);
+        t->setFx(ui->m_fxSpin->value());
+        t->setFy(ui->m_fySpin->value());
+        t->setCx(ui->m_cxSpin->value());
+        t->setCy(ui->m_cySpin->value());
+        t->setDepthScaleMm(ui->m_depthScaleSpin->value());
+        t->setMinDepthMm(ui->m_minDepthSpin->value());
+        t->setMaxDepthMm(ui->m_maxDepthSpin->value());
+        t->setStep(ui->m_stepSpin->value());
+        break;
+    }
+    case Kind::Height:
+    {
+        auto* t = static_cast<CloudToHeightTool*>(m_tool);
+        t->setResolution(ui->m_resolutionSpin->value());
+        t->setMinZ(ui->m_minZSpin->value());
+        t->setMaxZ(ui->m_maxZSpin->value());
+        break;
+    }
+    case Kind::PlaneSeg:
+    {
+        auto* t = static_cast<PointCloudPlaneSegmentTool*>(m_tool);
+        t->setDistanceThreshold(ui->m_planeSegThreshSpin->value());
+        t->setMaxIterations(ui->m_planeSegIterSpin->value());
+        break;
+    }
+    case Kind::Cluster:
+    {
+        auto* t = static_cast<PointCloudClusterTool*>(m_tool);
+        t->setClusterTolerance(ui->m_clusterTolSpin->value());
+        t->setMinClusterSize(ui->m_clusterMinSpin->value());
+        t->setMaxClusterSize(ui->m_clusterMaxSpin->value());
+        break;
+    }
+    case Kind::Shape:
+    {
+        auto* t = static_cast<PointCloudShapeFitTool*>(m_tool);
+        t->setMode(ui->m_shapeModeCombo->currentData().toInt());
+        t->setDistanceThreshold(ui->m_shapeThreshSpin->value());
+        t->setMaxIterations(ui->m_shapeIterSpin->value());
+        t->setMinRadius(ui->m_shapeMinRSpin->value());
+        t->setMaxRadius(ui->m_shapeMaxRSpin->value());
+        break;
+    }
+    case Kind::Section:
+    {
+        auto* t = static_cast<PointCloudSectionTool*>(m_tool);
+        t->setAxis(ui->m_sectionAxisCombo->currentData().toInt());
+        t->setPosition(ui->m_sectionPosSpin->value());
+        t->setThickness(ui->m_sectionThickSpin->value());
+        break;
+    }
+    case Kind::Registration:
+    {
+        auto* t = static_cast<PointCloudRegistrationTool*>(m_tool);
+        t->setTemplatePath(ui->m_tplPathEdit->text().toStdString());
+        t->setLeafSize(ui->m_regLeafSpin->value());
+        t->setNormalRadius(ui->m_regNormalRSpin->value());
+        t->setFpfhRadius(ui->m_regFpfhRSpin->value());
+        t->setMaxCorrespondenceDistance(ui->m_regCorrDistSpin->value());
+        t->setMaxIterations(ui->m_regIterSpin->value());
+        t->setIcpMaxIterations(ui->m_regIcpIterSpin->value());
+        break;
+    }
+    case Kind::Compare:
+        static_cast<PointCloudCompareTool*>(m_tool)->setThreshold(ui->m_compareThreshSpin->value());
+        break;
+    case Kind::HeightCalc:
+        static_cast<PointCloudHeightTool*>(m_tool)->setDistanceThreshold(ui->m_heightThreshSpin->value());
+        break;
+    case Kind::Volume:
+    {
+        auto* t = static_cast<PointCloudVolumeTool*>(m_tool);
+        t->setGridResolution(ui->m_volumeResSpin->value());
+        t->setDistanceThreshold(ui->m_volumeThreshSpin->value());
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void PointCloudToolWidget::bindSignals()
+{
+    connect(ui->m_runBtn, &QPushButton::clicked, this, [this]() { run(); });
+
+    if (m_kind == Kind::Source || m_kind == Kind::Save)
+    {
+        connect(ui->m_browseBtn, &QPushButton::clicked, this, [this]() { browsePath(); });
+        connect(ui->m_pathEdit, &QLineEdit::editingFinished, this, [this]() {
+            if (m_updating)
+                return;
+            applyPath(m_kind == Kind::Source);
+        });
+        return;
+    }
+    if (m_kind == Kind::Registration)
+    {
+        connect(ui->m_tplBrowseBtn, &QPushButton::clicked, this, [this]() { browsePath(); });
+        connect(ui->m_tplPathEdit, &QLineEdit::editingFinished, this, [this]() {
+            if (m_updating)
+                return;
+            applyPath(true);
+        });
+    }
+    if (m_kind == Kind::Merge || m_kind == Kind::PlaneFit || m_kind == Kind::LineFit ||
+        m_kind == Kind::Distance || m_kind == Kind::Angle || m_kind == Kind::Unknown)
+        return;
+
+    const auto onDouble = [this](double) {
+        if (m_updating)
+            return;
+        applyFromWidgets();
+        autoRunIfReady();
+    };
+    const auto onInt = [this](int) {
+        if (m_updating)
+            return;
+        applyFromWidgets();
+        autoRunIfReady();
+    };
+    const auto onCombo = [this](int) {
+        if (m_updating)
+            return;
+        applyFromWidgets();
+        autoRunIfReady();
+    };
+
+    switch (m_kind)
+    {
+    case Kind::Transform:
+        for (QDoubleSpinBox* s : { ui->m_txSpin, ui->m_tySpin, ui->m_tzSpin,
+                                  ui->m_rxSpin, ui->m_rySpin, ui->m_rzSpin })
+            connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::Voxel:
+        connect(ui->m_leafSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::Pass:
+        connect(ui->m_axisCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, onCombo);
+        connect(ui->m_minSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_maxSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_negativeCheck, &QCheckBox::toggled, this, [this](bool) {
+            if (m_updating)
+                return;
+            applyFromWidgets();
+            autoRunIfReady();
+        });
+        break;
+    case Kind::Outlier:
+        connect(ui->m_outlierModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) {
+                if (m_updating)
+                    return;
+                updateOutlierEnable();
+                applyFromWidgets();
+                autoRunIfReady();
+            });
+        connect(ui->m_meanKSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        connect(ui->m_minNeighborsSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        connect(ui->m_stddevSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_radiusSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::Depth:
+        for (QDoubleSpinBox* s : { ui->m_fxSpin, ui->m_fySpin, ui->m_cxSpin, ui->m_cySpin,
+                                  ui->m_depthScaleSpin, ui->m_minDepthSpin, ui->m_maxDepthSpin })
+            connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_stepSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        break;
+    case Kind::Height:
+        for (QDoubleSpinBox* s : { ui->m_resolutionSpin, ui->m_minZSpin, ui->m_maxZSpin })
+            connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::PlaneSeg:
+        connect(ui->m_planeSegThreshSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_planeSegIterSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        break;
+    case Kind::Cluster:
+        connect(ui->m_clusterTolSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_clusterMinSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        connect(ui->m_clusterMaxSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        break;
+    case Kind::Shape:
+        connect(ui->m_shapeModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, onCombo);
+        for (QDoubleSpinBox* s : { ui->m_shapeThreshSpin, ui->m_shapeMinRSpin, ui->m_shapeMaxRSpin })
+            connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_shapeIterSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        break;
+    case Kind::Section:
+        connect(ui->m_sectionAxisCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, onCombo);
+        connect(ui->m_sectionPosSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_sectionThickSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::Registration:
+        for (QDoubleSpinBox* s : { ui->m_regLeafSpin, ui->m_regNormalRSpin, ui->m_regFpfhRSpin,
+                                  ui->m_regCorrDistSpin })
+            connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_regIterSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        connect(ui->m_regIcpIterSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
+        break;
+    case Kind::Compare:
+        connect(ui->m_compareThreshSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::HeightCalc:
+        connect(ui->m_heightThreshSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    case Kind::Volume:
+        connect(ui->m_volumeResSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        connect(ui->m_volumeThreshSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
+        break;
+    default:
+        break;
+    }
+}
+
+void PointCloudToolWidget::updateOutlierEnable()
+{
+    if (m_kind != Kind::Outlier)
+        return;
+    const bool statistical = ui->m_outlierModeCombo->currentData().toInt() == PointCloudOutlierTool::Statistical;
+    ui->m_meanKSpin->setEnabled(statistical);
+    ui->m_stddevSpin->setEnabled(statistical);
+    ui->m_radiusSpin->setEnabled(!statistical);
+    ui->m_minNeighborsSpin->setEnabled(!statistical);
+    ui->m_outlierHint->setText(statistical
+        ? QString::fromUtf8("统计滤波：计算每点到 K 个近邻的平均距离，超过 全局均值 + 倍数×标准差 的点视为离群并剔除。")
+        : QString::fromUtf8("半径滤波：搜索半径内邻居数少于「最少邻域点数」的点视为离群并剔除。"));
+}
+
+void PointCloudToolWidget::browsePath()
+{
+    const QString filter = QString::fromUtf8("点云文件 (*.pcd *.ply *.xyz *.txt);;所有文件 (*)");
+    QLineEdit* edit = (m_kind == Kind::Registration) ? ui->m_tplPathEdit : ui->m_pathEdit;
+    QString path;
+    if (m_kind == Kind::Save)
+        path = QFileDialog::getSaveFileName(this, QString::fromUtf8("保存点云"), edit->text(), filter);
+    else if (m_kind == Kind::Registration)
+        path = QFileDialog::getOpenFileName(this, QString::fromUtf8("选择模板点云"), edit->text(), filter);
+    else
+        path = QFileDialog::getOpenFileName(this, QString::fromUtf8("选择点云文件"), edit->text(), filter);
+    if (path.isEmpty())
+        return;
+    edit->setText(path);
+    applyPath(m_kind == Kind::Source || m_kind == Kind::Registration);
+}
+
+void PointCloudToolWidget::applyPath(bool autoRun)
+{
+    if (!m_tool)
+        return;
+    const std::string path = ui->m_pathEdit->text().toStdString();
+    if (m_kind == Kind::Source)
+        static_cast<PointCloudSourceTool*>(m_tool)->setPath(path);
+    else if (m_kind == Kind::Save)
+        static_cast<PointCloudSaveTool*>(m_tool)->setPath(path);
+    else if (m_kind == Kind::Registration)
+        static_cast<PointCloudRegistrationTool*>(m_tool)->setTemplatePath(ui->m_tplPathEdit->text().toStdString());
+
+    if (autoRun)
+        autoRunIfReady();
+}
+
+void PointCloudToolWidget::setHost(IToolEditorHost* host)
+{
+    m_host = host;
+    ui->m_runBtn->setEnabled(m_host != nullptr);
+    if (!m_host)
+    {
+        showStatus(QString::fromUtf8("未连接流程"));
+        return;
+    }
+    if (!m_host->inputsReady())
+        showStatus(QString::fromUtf8("上游无数据：先运行任务，或点「执行」尝试执行上游链路"));
+    else
+        showStatus(QString::fromUtf8("就绪"));
+    refreshSummary();
+    updateDisplay();
+}
+
+void PointCloudToolWidget::setReadOnly(bool readOnly)
+{
+    setEnabled(!readOnly);
+}
+
+void PointCloudToolWidget::showStatus(const QString& text, bool error)
+{
+    ui->m_status->setText(text);
+    ui->m_status->setStyleSheet(error ? QStringLiteral("color:#c0392b;") : QStringLiteral("color:#666;"));
+}
+
+void PointCloudToolWidget::autoRunIfReady()
+{
+    if (!m_host || !m_host->inputsReady())
+        return;
+    run();
+}
+
+void PointCloudToolWidget::run()
+{
+    if (!m_host)
+    {
+        showStatus(QString::fromUtf8("未连接流程，无法执行"), true);
+        return;
+    }
+
+    showStatus(QString::fromUtf8("执行中..."));
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    ToolResult r = m_host->runOnce();
+    if (r == ToolResult::ToolError && !m_host->inputsReady())
+    {
+        if (m_host->runUpstream() == ToolResult::ToolOk)
+            r = m_host->runOnce();
+    }
+    QApplication::restoreOverrideCursor();
+
+    if (r == ToolResult::ToolOk)
+    {
+        showStatus(QString::fromUtf8("执行完成"));
+        refreshSummary();
+        updateDisplay();
+    }
+    else
+    {
+        QString why;
+        if (auto* base = dynamic_cast<PointCloudToolBase*>(m_tool))
+            why = QString::fromStdString(base->lastError());
+        if (why.isEmpty())
+            why = QString::fromStdString(m_host->lastError());
+        if (why.isEmpty())
+            why = QString::fromUtf8("执行失败");
+        showStatus(why, true);
+    }
+}
+
+void PointCloudToolWidget::refreshSummary()
+{
+    if (!m_host || !m_tool)
+        return;
+
+    std::vector<FTerminal> ports;
+    m_tool->GetTerminals(ports);
+
+    QStringList parts;
+    for (const FTerminal& p : ports)
+    {
+        if (p.isInput)
+            continue;
+        NodeData data;
+        if (!m_host->fetchOutput(p.name, &data))
+            continue;
+        QString text;
+        if (const auto* cloud = std::any_cast<FPointCloudPtr>(&data))
+        {
+            text = (!cloud || (*cloud)->empty())
+                       ? QString::fromUtf8("空点云")
+                       : QString::fromUtf8("%1 点").arg(qulonglong((*cloud)->size()));
+        }
+        else if (const auto* img = std::any_cast<cv::Mat>(&data))
+        {
+            text = img->empty() ? QString::fromUtf8("空图像")
+                                : QString::fromUtf8("%1×%2").arg(img->cols).arg(img->rows);
+        }
+        else if (const auto* i = std::any_cast<int>(&data))
+        {
+            text = QString::number(*i);
+        }
+        else if (const auto* d = std::any_cast<double>(&data))
+        {
+            text = QString::number(*d, 'f', 4);
+        }
+        else if (const auto* b = std::any_cast<bool>(&data))
+        {
+            text = *b ? QStringLiteral("true") : QStringLiteral("false");
+        }
+        else if (const auto* s = std::any_cast<std::string>(&data))
+        {
+            text = QString::fromStdString(*s);
+        }
+        else
+        {
+            continue;
+        }
+        parts << QStringLiteral("%1: %2").arg(QString::fromStdString(p.name), text);
+    }
+
+    ui->m_summary->setText(parts.isEmpty() ? QString::fromUtf8("（尚无输出）")
+                                           : parts.join(QStringLiteral("    ")));
+}
+
+void PointCloudToolWidget::updateDisplay()
+{
+    if (!m_host || !m_tool)
+        return;
+
+    std::vector<FTerminal> ports;
+    m_tool->GetTerminals(ports);
+
+    FPointCloudPtr outCloud, inCloud;
+    cv::Mat outImg, inImg;
+
+    // 扫描两遍：先按名字拿 ColorImage（伪彩图/伪彩高度结果），再拿其它 PointCloud/Image。
+    // 点云与图像分别记录「输出」与「输入」候选；工具没有输出时显示输入（VisionPro 也显示输入图）。
+    for (int inputPass = 0; inputPass < 2; ++inputPass)
+    {
+        const bool wantInput = (inputPass == 1);
+        for (int namePass = 0; namePass < 2; ++namePass)
+        {
+            const bool wantColorName = (namePass == 0);
+            for (const FTerminal& p : ports)
+            {
+                if (p.isInput != wantInput)
+                    continue;
+                const bool isColorName = (p.name == "ColorImage");
+                if (isColorName != wantColorName)
+                    continue;
+                if (p.type != PinType::PointCloud && p.type != PinType::Image)
+                    continue;
+
+                NodeData data;
+                const bool ok = wantInput ? m_host->fetchInput(p.name, &data)
+                                          : m_host->fetchOutput(p.name, &data);
+                if (!ok)
+                    continue;
+
+                if (p.type == PinType::PointCloud)
+                {
+                    const auto* cp = std::any_cast<FPointCloudPtr>(&data);
+                    if (!cp || !*cp || (*cp)->empty())
+                        continue;
+                    if (wantInput)
+                    {
+                        if (!inCloud)
+                            inCloud = *cp;
+                    }
+                    else
+                    {
+                        outCloud = *cp;
+                    }
+                }
+                else
+                {
+                    const cv::Mat* m = std::any_cast<cv::Mat>(&data);
+                    if (!m || m->empty())
+                        continue;
+                    cv::Mat& slot = wantInput ? inImg : outImg;
+                    if (slot.empty() || isColorName)
+                        slot = m->clone();
+                }
+            }
+        }
+    }
+
+    // 结果优先级：
+    //   点云转高度图：输出图像（ColorImage）优先，其次点云；
+    //   其它工具：输出点云 → 输入点云 → 输出图像 → 输入图像。
+    const bool imageFirst = (m_kind == Kind::Height);
+    FPointCloudPtr showCloud;
+    cv::Mat showImg;
+    if (imageFirst)
+    {
+        if (!outImg.empty())      showImg = outImg;
+        else if (outCloud)        showCloud = outCloud;
+        else if (inCloud)         showCloud = inCloud;
+        else if (!inImg.empty())  showImg = inImg;
+    }
+    else
+    {
+        if (outCloud)             showCloud = outCloud;
+        else if (inCloud)         showCloud = inCloud;
+        else if (!outImg.empty()) showImg = outImg;
+        else if (!inImg.empty())  showImg = inImg;
+    }
+
+    if (showCloud)
+    {
+        ui->m_displayStack->setCurrentWidget(ui->m_cloudView);
+        // 带颜色（高度着色/比对红绿）的点云直接按原始颜色显示，否则用高度色带
+        ui->m_cloudView->setColorMode(showCloud->hasRgb() ? 2 : 0);
+        ui->m_cloudView->setCloud(showCloud);
+
+        // 3D 图形叠加：几何体拟合画出中心点（圆柱/圆再画轴线）
+        CloudGraphics g;
+        if (m_kind == Kind::Shape)
+        {
+            auto fetchD = [this](const char* name, double& v) -> bool {
+                NodeData d;
+                if (!m_host->fetchOutput(name, &d))
+                    return false;
+                if (const double* x = std::any_cast<double>(&d))
+                {
+                    v = *x;
+                    return true;
+                }
+                return false;
+            };
+            double cx = 0, cy = 0, cz = 0, r = 0, ax = 0, ay = 0, az = 0;
+            if (fetchD("CenterX", cx) && fetchD("CenterY", cy) && fetchD("CenterZ", cz))
+            {
+                const QVector3D center(static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(cz));
+                CloudGraphics::Marker mk;
+                mk.pos = center;
+                mk.size = 10.0f;
+                g.markers.append(mk);
+
+                const auto* sf = static_cast<const PointCloudShapeFitTool*>(m_tool);
+                if (sf->mode() != PointCloudShapeFitTool::Sphere &&
+                    fetchD("AxisX", ax) && fetchD("AxisY", ay) && fetchD("AxisZ", az))
+                {
+                    QVector3D axis(static_cast<float>(ax), static_cast<float>(ay), static_cast<float>(az));
+                    if (axis.lengthSquared() > 1e-12f)
+                    {
+                        axis.normalize();
+                        const float len = (fetchD("Radius", r) && r > 0.0)
+                                              ? static_cast<float>(r) * 1.8f
+                                              : 0.03f;
+                        CloudGraphics::Segment seg;
+                        seg.a = center - axis * len;
+                        seg.b = center + axis * len;
+                        g.segments.append(seg);
+                    }
+                }
+            }
+        }
+        ui->m_cloudView->setGraphics(g);
+    }
+    else if (!showImg.empty())
+    {
+        ui->m_displayStack->setCurrentWidget(ui->m_imageView);
+        ui->m_imageView->setImage(matToQImage(showImg));
+        ui->m_imageView->fitToWindow();
+    }
+    else
+    {
+        ui->m_cloudView->clear();
+        ui->m_cloudView->setGraphics(CloudGraphics());
+        ui->m_imageView->clearImage();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 按 typeId 把统一面板注册给 FramePointTools 的全部工具
+// ---------------------------------------------------------------------------
+namespace
+{
+const bool vf_reg_pointtools_editors = []
+{
+    bool ok = true;
+    ok &= vfplugin::addToolEditor<PointCloudSourceTool, PointCloudToolWidget>("PointCloudSourceTool");
+    ok &= vfplugin::addToolEditor<PointCloudSaveTool, PointCloudToolWidget>("PointCloudSaveTool");
+    ok &= vfplugin::addToolEditor<PointCloudTransformTool, PointCloudToolWidget>("PointCloudTransformTool");
+    ok &= vfplugin::addToolEditor<PointCloudMergeTool, PointCloudToolWidget>("PointCloudMergeTool");
+    ok &= vfplugin::addToolEditor<PointCloudVoxelTool, PointCloudToolWidget>("PointCloudVoxelTool");
+    ok &= vfplugin::addToolEditor<PointCloudPassThroughTool, PointCloudToolWidget>("PointCloudPassThroughTool");
+    ok &= vfplugin::addToolEditor<PointCloudOutlierTool, PointCloudToolWidget>("PointCloudOutlierTool");
+    ok &= vfplugin::addToolEditor<DepthToCloudTool, PointCloudToolWidget>("DepthToCloudTool");
+    ok &= vfplugin::addToolEditor<CloudToHeightTool, PointCloudToolWidget>("CloudToHeightTool");
+    ok &= vfplugin::addToolEditor<PointCloudPlaneSegmentTool, PointCloudToolWidget>("PointCloudPlaneSegmentTool");
+    ok &= vfplugin::addToolEditor<PointCloudPlaneFitTool, PointCloudToolWidget>("PointCloudPlaneFitTool");
+    ok &= vfplugin::addToolEditor<PointCloudClusterTool, PointCloudToolWidget>("PointCloudClusterTool");
+    ok &= vfplugin::addToolEditor<PointCloudShapeFitTool, PointCloudToolWidget>("PointCloudShapeFitTool");
+    ok &= vfplugin::addToolEditor<PointCloudLineFitTool, PointCloudToolWidget>("PointCloudLineFitTool");
+    ok &= vfplugin::addToolEditor<PointCloudSectionTool, PointCloudToolWidget>("PointCloudSectionTool");
+    ok &= vfplugin::addToolEditor<PointCloudRegistrationTool, PointCloudToolWidget>("PointCloudRegistrationTool");
+    ok &= vfplugin::addToolEditor<PointCloudCompareTool, PointCloudToolWidget>("PointCloudCompareTool");
+    ok &= vfplugin::addToolEditor<PointCloudHeightTool, PointCloudToolWidget>("PointCloudHeightTool");
+    ok &= vfplugin::addToolEditor<PointCloudVolumeTool, PointCloudToolWidget>("PointCloudVolumeTool");
+    ok &= vfplugin::addToolEditor<PointCloudDistanceTool, PointCloudToolWidget>("PointCloudDistanceTool");
+    ok &= vfplugin::addToolEditor<PointCloudAngleTool, PointCloudToolWidget>("PointCloudAngleTool");
+    return ok;
+}();
+} // namespace

@@ -168,6 +168,49 @@ elseif(VF_WITH_COMM)
 endif()
 
 # =============================================================================
+# PCL 点云库（3D 工具，可选外部依赖）
+#
+#   「3D」分类的点云工具（FramePointTools / FramePointToolsUI）建立在 PCL 上。
+#   Windows 用 PCL 1.14 AllInOne 安装（默认 D:/PCL 1.14.0，含 cmake/ include/ lib/ bin/）；
+#   Linux 边缘部署走系统安装（apt libpcl-dev / vcpkg 等），find_package(PCL) 自动命中。
+#   找不到就整体跳过：其余功能照常构建，「3D」分类不出工具。
+#
+#   只链接 common/filters/kdtree/search/octree/sample_consensus/features/segmentation/registration，
+#   并显式过滤 VTK：点云文件读写由 FramePointTools 自带（CloudIO），不依赖 pcl_io，
+#   因此运行期只需 pcl_*.dll，不需要 VTK / OpenNI2 那套重依赖。
+#
+#   程序集划分：
+#     FramePointTools    3D 工具（PCL 算法，无 UI，App/Bin/plugins）
+#     FramePointToolsUI  参数面板（界面程序集，App/Bin/plugins）
+# =============================================================================
+option(VF_WITH_PCL "集成 PCL 点云库（3D 工具）" ON)
+set(VF_PCL_ROOT "D:/PCL 1.14.0" CACHE PATH "PCL 安装根目录（含 cmake/ include/ lib/ bin/）")
+
+set(VF_PCL_ENABLED OFF)
+if(VF_WITH_PCL)
+    if(EXISTS "${VF_PCL_ROOT}/cmake/PCLConfig.cmake")
+        set(PCL_DIR "${VF_PCL_ROOT}/cmake" CACHE PATH "PCLConfig.cmake 所在目录")
+    endif()
+    find_package(PCL QUIET COMPONENTS common filters kdtree search octree sample_consensus features segmentation registration)
+    if(PCL_FOUND)
+        set(VF_PCL_ENABLED ON)
+        set(_vf_pcl_libs "")
+        foreach(_l ${PCL_LIBRARIES})
+            if(NOT _l MATCHES "^VTK::")
+                list(APPEND _vf_pcl_libs ${_l})
+            endif()
+        endforeach()
+        add_library(vf::pcl INTERFACE IMPORTED)
+        set_target_properties(vf::pcl PROPERTIES
+            INTERFACE_INCLUDE_DIRECTORIES "${PCL_INCLUDE_DIRS}"
+            INTERFACE_LINK_LIBRARIES "${_vf_pcl_libs}")
+        message(STATUS "PCL: ${PCL_VERSION} (${VF_PCL_ROOT})")
+    else()
+        message(STATUS "PCL 未找到，跳过 3D 工具集成：${VF_PCL_ROOT}")
+    endif()
+endif()
+
+# =============================================================================
 # 公共目标：导出 Include/include 与 Include/lib 给上层构建使用
 # =============================================================================
 file(MAKE_DIRECTORY "${VF_INCLUDE_DIR}")
@@ -186,5 +229,9 @@ if(VF_COMM_ENABLED)
     add_subdirectory(FrameComm)
     add_subdirectory(FrameCommTools)
     add_subdirectory(FrameCommToolsUI)
+endif()
+if(VF_PCL_ENABLED)
+    add_subdirectory(FramePointTools)
+    add_subdirectory(FramePointToolsUI)
 endif()
 add_subdirectory(VisionFrame)

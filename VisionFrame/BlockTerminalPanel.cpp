@@ -14,6 +14,7 @@
 
 #include <any>
 #include <opencv2/core.hpp>
+#include "PointCloud.h"
 
 namespace {
 
@@ -26,6 +27,7 @@ QString typeName(PinType t)
     case PinType::Int:    return QStringLiteral("Int");
     case PinType::Double: return QStringLiteral("Double");
     case PinType::String: return QStringLiteral("String");
+    case PinType::PointCloud: return QStringLiteral("PointCloud");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }
@@ -40,6 +42,7 @@ QColor typeColor(PinType t)
     case PinType::Int:    return QColor(0x4b, 0xc6, 0xd9);
     case PinType::Double: return QColor(0x4b, 0x7b, 0xd9);
     case PinType::String: return QColor(0xe0, 0xa7, 0x00);
+    case PinType::PointCloud: return QColor(0x9b, 0x59, 0xb6);
     case PinType::Any:
     default:              return QColor(0x99, 0x99, 0x99);
     }
@@ -47,6 +50,9 @@ QColor typeColor(PinType t)
 
 QString formatValue(const NodeData& data)
 {
+    if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
+        return (!c || !*c || (*c)->empty()) ? QString::fromUtf8("空点云")
+                                            : QString::fromUtf8("%1 点").arg(qulonglong((*c)->size()));
     if (const auto* m = std::any_cast<cv::Mat>(&data))
         return m->empty() ? QString::fromUtf8("空图像")
                           : QString::fromUtf8("%1×%2 · %3ch").arg(m->cols).arg(m->rows).arg(m->channels());
