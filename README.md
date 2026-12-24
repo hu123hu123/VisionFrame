@@ -36,8 +36,9 @@ VisionFrame/
 ├── Include/
 │   ├── include/                # 对外公共头文件（构建后自动拷贝）
 │   ├── lib/                    # 导入库 / 静态库（*.lib）
-│   └── opencv4120/             # OpenCV 4.12.0（include/ x64/bin/ x64/lib）
-│   └── QTCommunication/        # 通信库（include/ lib/ bin/），通信页面与收发工具用
+│   ├── opencv4120/             # OpenCV 4.12.0（include/ x64/bin/ x64/lib）
+│   └── QTCommunication/        # 通信库 QTCommunication（include/ lib/ bin/），通信页面与收发工具用
+│                               # 上游仓库：https://github.com/hu123hu123/Communication.git
 ├── FarmeToolBase/              # 工具基类库
 ├── FrameCameraBase/            # 相机基类库
 ├── FrameImageView/             # 图像显示与 ROI 绘制 DLL
@@ -71,8 +72,11 @@ VisionFrame/
 | `OPENCV_INCLUDE` | `${OPENCV_ROOT}/include` | OpenCV 头文件目录 |
 | `OPENCV_LIB_DIR` | `${OPENCV_ROOT}/x64/lib` | OpenCV 导入库目录 |
 | `OPENCV_BIN_DIR` / `OPENCV_BIN` | `${OPENCV_ROOT}/x64/bin` | OpenCV DLL 目录 |
+| `VF_COMM_ROOT` | `${CMAKE_SOURCE_DIR}/Include/QTCommunication` | QTCommunication 通信库根（`include/` `lib/` `bin/`），源码见下方说明 |
 
 > OpenCV 目录需满足 `include/`、`x64/bin/`、`x64/lib/` 的结构（即安装版 layout）。工程默认使用 `Include/opencv4120` 内嵌目录。
+>
+> QTCommunication 通信库源码仓库：<https://github.com/hu123hu123/Communication.git>。仓库内 `Include/QTCommunication/` 只保留编译好的头文件、导入库与运行期 DLL（随仓库分发），需要改通信库本身时到上游仓库构建，再替换该目录或改用 `-DVF_COMM_ROOT=<路径>` 指向自己的构建产物。
 
 ## 如何修改依赖路径
 
