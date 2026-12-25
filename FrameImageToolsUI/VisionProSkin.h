@@ -86,6 +86,12 @@ QStackedWidget#m_displayStack {
     border: 1px solid #9A9A9A;
 }
 QWidget#m_paramPanel { background: #F0F0F0; }
+/* 显示区顶部「记录」选择条（工具面板 / 3D 面板共用） */
+QWidget#m_recordBar {
+    background-color: #E4E4E4;
+    border-bottom: 1px solid #B8B8B8;
+}
+QLabel#m_recordLabel { color: #333333; }
 
 /* ----- 按钮 ----- */
 QPushButton {
@@ -324,6 +330,8 @@ inline void install(QWidget* root, QLabel* help, const QString& defaultText)
     if (help)
     {
         help->setWordWrap(true);
+        // 说明条贴底通栏：当前参数 tooltip 可能较长，至少留两行高度不被压扁裁字
+        help->setMinimumHeight(34);
         if (!defaultText.isEmpty())
             help->setText(defaultText);
     }

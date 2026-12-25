@@ -1,0 +1,208 @@
+{
+  "version": 2,
+  "projectName": "09_图像算术与几何量测",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ImageSourceTool",
+            "title": "图像源",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+            }
+          },
+          {
+            "id": "gray",
+            "type": "ImageGrayscaleTool",
+            "title": "灰度化",
+            "x": 200,
+            "y": 0,
+            "params": {}
+          },
+          {
+            "id": "arith",
+            "type": "ImageArithmeticTool",
+            "title": "加法常数 20",
+            "x": 400,
+            "y": 0,
+            "params": {
+              "opType": 0,
+              "constant": 20.0,
+              "gain": 1.0
+            }
+          },
+          {
+            "id": "aff",
+            "type": "AffineTransformTool",
+            "title": "仿射变换",
+            "x": 600,
+            "y": 0,
+            "params": {
+              "angle": 8.0,
+              "scale": 1.0,
+              "transX": 25.0,
+              "transY": 15.0,
+              "interpolation": 1
+            }
+          },
+          {
+            "id": "shot",
+            "type": "ImageShotTool",
+            "title": "ROI 抓取",
+            "x": 800,
+            "y": 0,
+            "params": {
+              "x": 280.0,
+              "y": 160.0,
+              "width": 360.0,
+              "height": 240.0
+            }
+          },
+          {
+            "id": "sv1",
+            "type": "ImageSaveTool",
+            "title": "保存几何结果",
+            "x": 1000,
+            "y": 0,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/09_geom.png"
+            }
+          },
+          {
+            "id": "dist",
+            "type": "DistanceMeasureTool",
+            "title": "两点距离",
+            "x": 200,
+            "y": 260,
+            "params": {
+              "p1x": 322.0,
+              "p1y": 291.0,
+              "p2x": 583.0,
+              "p2y": 291.0
+            }
+          },
+          {
+            "id": "angle",
+            "type": "AngleMeasureTool",
+            "title": "三点角度",
+            "x": 460,
+            "y": 260,
+            "params": {
+              "p1x": 322.0,
+              "p1y": 291.0,
+              "p2x": 583.0,
+              "p2y": 291.0,
+              "p3x": 583.0,
+              "p3y": 420.0
+            }
+          },
+          {
+            "id": "fmt",
+            "type": "FormatTool",
+            "title": "格式化",
+            "x": 720,
+            "y": 260,
+            "params": {
+              "format": "dist={0}  angle={1}",
+              "decimals": 1
+            }
+          },
+          {
+            "id": "sv2",
+            "type": "ImageSaveTool",
+            "title": "保存测量图",
+            "x": 960,
+            "y": 260,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/09_measure.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "gray",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e2",
+            "fromNode": "gray",
+            "fromPin": "OutputImage",
+            "toNode": "arith",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e3",
+            "fromNode": "arith",
+            "fromPin": "OutputImage",
+            "toNode": "aff",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e4",
+            "fromNode": "aff",
+            "fromPin": "OutputImage",
+            "toNode": "shot",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e5",
+            "fromNode": "shot",
+            "fromPin": "OutputImage",
+            "toNode": "sv1",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e6",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "dist",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e7",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "angle",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e8",
+            "fromNode": "dist",
+            "fromPin": "Distance",
+            "toNode": "fmt",
+            "toPin": "V0"
+          },
+          {
+            "id": "e9",
+            "fromNode": "angle",
+            "fromPin": "Angle",
+            "toNode": "fmt",
+            "toPin": "V1"
+          },
+          {
+            "id": "e10",
+            "fromNode": "angle",
+            "fromPin": "OutputImage",
+            "toNode": "fmt",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e11",
+            "fromNode": "fmt",
+            "fromPin": "OutputImage",
+            "toNode": "sv2",
+            "toPin": "InputImage"
+          }
+        ]
+      }
+    }
+  ]
+}

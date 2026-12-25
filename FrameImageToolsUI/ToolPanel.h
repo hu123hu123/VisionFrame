@@ -22,9 +22,9 @@ class ToolPanel;
 //   ┌─────────────────────────────────────────┐
 //   │ [▶ 执行] [显示结果]            状态文本  │  工具栏（通栏）
 //   ├──────────────┬──────────────────────────┤
-//   │ 参数 / 结果 / │                          │
-//   │ 终端页签     │    图像区（结果叠加）      │  左窄栏 + 右显示
-//   │ （窄栏）     │                          │
+//   │ 参数 / 结果 / │ [记录 ▼ InputImage ...]  │  右侧顶部记录下拉：列出
+//   │ 终端页签     │                          │  输入/输出各图像终端，
+//   │ （窄栏）     │    图像区（结果叠加）      │  切换即可回看对应记录
 //   └──────────────┴──────────────────────────┘
 //
 // 子类只需：构造参数页 -> setParamPage()；按需实现 drawOverlay() 与 refreshResultPage()。
@@ -97,13 +97,15 @@ protected:
     void notifyPortsChanged() { m_portsChanged = true; refreshTerminalPage(); }
 
 private:
+    // 重建「记录」下拉（输入/输出图像终端；保留/挑选默认记录）
+    void refreshRecordCombo();
     void refreshDisplay();
-    bool pickDisplayImage(cv::Mat* out) const;
 
     Ui::ToolPanel*      ui{ nullptr };
     FrameToolBase*      m_tool{ nullptr };
     IToolEditorHost*    m_host{ nullptr };
     QWidget*            m_paramPage{ nullptr };
     bool                m_portsChanged{ false }; // 终端数量变过，宿主需要重建终端
+    bool                m_recordUserChosen{ false }; // 用户手动选过记录后，重建时保留其选择
     cv::Mat             m_baseImage;
 };

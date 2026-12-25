@@ -46,7 +46,7 @@
 
 - **伪彩图输出**：21 个 3D 工具都额外输出 `ColorImage`(Image) —— 固定 640×480 俯视（XY）伪彩图，有点云 `rgb` 用原色（高度/比对），否则按 Z 高度 Jet 色带；深色背景、16px 边距居中。可直接接「格式化」工具作为 `InputImage`，把字符结果叠在伪彩图上（示例 05/07）。
 - **3D 图形类与显示窗口**：`PointCloudView` / `PointCloudCanvas` / `CloudGraphics` 已迁入 `FrameImageView` 公共显示库，宿主显示区与 `FramePointToolsUI` 共用；`CloudGraphics` 为 3D 图形叠加层（`Marker` 点标记、`Segment` 线段，关深度测试始终可见；几何体拟合会在面板视窗叠加中心点与轴线）。
-  `PointCloudToolWidget.ui` 为左右分栏：左侧参数页与输出摘要、右侧 `m_displayStack` 显示窗口（`PointCloudView` ↔ `ImageViewWidget`），执行后自动刷新：优先输出点云 → 输入点云 → 输出图像（优先 `ColorImage`）→ 输入图像；点云转高度图优先显示伪彩图。全部 3D 工具都带这个显示窗口。
+  `PointCloudToolWidget.ui` 为左右分栏：左侧参数页与输出摘要、右侧 `m_displayStack` 显示窗口（`PointCloudView` ↔ `ImageViewWidget`），窗口顶部「记录」下拉列出全部输入/输出的点云与图像终端记录（`输出 · Output` / `输出 · ColorImage` / `输入 · Input`），切换记录直接回看对应载荷而不重新执行；未手动选择时执行后自动刷新默认记录：优先输出点云 → 输入点云 → 输出图像（优先 `ColorImage`）→ 输入图像；点云转高度图优先显示伪彩图。全部 3D 工具都带这个显示窗口。
 - 点云终端载荷为 `FPointCloudPtr`（`std::shared_ptr<const FPointCloud>`），见 `FarmeToolBase/PointCloud.h`：`xyz` 每点 3 float + 可选 `rgb`。`PinType::PointCloud` 追加在枚举末尾，已有类型取值不变（契约 v6）。
 - 读/写/变换/合并/截面/比对/高度保留或生成颜色（`rgb`）；其余滤波与 PCL 转换类工具会清空颜色（内部走 `pcl::PointCloud<pcl::PointXYZ>`）。
 - 所有工具继承 `PointCloudToolBase`，失败原因通过 `LastError()`（基类 `FrameToolBase` 新增虚函数，默认空）暴露：宿主任务失败日志会附带原因，参数面板状态栏也会显示。

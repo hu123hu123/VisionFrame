@@ -9,10 +9,8 @@ App/
 ├─ VisionFrame.exe
 ├─ Qt5*.dll / Frame*.dll / opencv_world*.dll   ← 第三方与自有 DLL
 ├─ Examples/                      ← 示例工程（构建时自动同步）
-│  ├─ 01_零件计数.vfproj
-│  ├─ 02_表面缺陷.vfproj
-│  ├─ 03_容器与脚本.vfproj
-│  ├─ images/  judge.csx  README.md
+│  ├─ 01_零件计数.vfproj … 13_深度图与点云变换.vfproj（共 13 个，覆盖全部工具）
+│  ├─ images/  data3d/  judge.csx  README.md
 │  └─ out/                        ← 运行结果图（可删）
 └─ Bin/
    ├─ plugins/                    ← 工具与界面插件 DLL

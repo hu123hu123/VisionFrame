@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QColor>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -46,6 +47,11 @@ ToolPanel::ToolPanel(FrameToolBase* tool, QWidget* parent)
 
     connect(ui->m_runBtn, &QPushButton::clicked, this, [this]() { run(); });
     connect(ui->m_showResult, &QCheckBox::toggled, this, [this](bool) { refreshDisplay(); });
+    // 记录下拉：切换记录只切显示，不重新执行；用户手动选过后重建时保留
+    connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+        this, [this](int) { refreshDisplay(); });
+    connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::activated),
+        this, [this](int) { m_recordUserChosen = true; });
 
     // 终端页：添加 / 删除 / 重命名
     ui->m_terminalTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -227,6 +233,9 @@ void ToolPanel::refreshTerminalPage()
         valueItem->setForeground(hasValue ? QColor(0x1f, 0x7a, 0x3d) : QColor(0x88, 0x88, 0x88));
         ui->m_terminalTable->setItem(row, 3, valueItem);
     }
+
+    // 终端增删/改名后记录列表同步（输入/输出图像终端就是记录）
+    refreshRecordCombo();
 }
 
 void ToolPanel::setHost(IToolEditorHost* host)
@@ -248,7 +257,8 @@ void ToolPanel::setHost(IToolEditorHost* host)
     else
         ui->m_status->setText(QString::fromUtf8("就绪：已取到上游图像"));
 
-    refreshTerminalPage(); // 即使不执行，也要能看到输入终端上已有的数据
+    refreshTerminalPage(); // 终端页 + 记录下拉（即使不执行，也要能看到输入终端上已有的数据）
+    refreshDisplay();      // 默认显示当前记录（通常是上游输入图）
 
     if (autoRunOnAttach())
         run();
@@ -382,51 +392,134 @@ void ToolPanel::showStatus(const QString& text, bool error)
     ui->m_status->setStyleSheet(error ? QStringLiteral("color:#c0392b;") : QStringLiteral("color:#666;"));
 }
 
-bool ToolPanel::pickDisplayImage(cv::Mat* out) const
+void ToolPanel::refreshRecordCombo()
 {
-    if (!out || !m_tool)
-        return false;
+    if (!ui->m_recordCombo)
+        return;
+    if (!m_tool)
+    {
+        ui->m_recordCombo->clear();
+        return;
+    }
 
+    struct Rec
+    {
+        QString pin;
+        bool    isInput;
+    };
+    std::vector<Rec> recs;
     std::vector<FTerminal> ports;
     m_tool->GetTerminals(ports);
-
-    // 优先显示图像输出（工具的处理结果）；没有输出图（如保存工具）则回退到输入图
-    const auto tryFetch = [&](bool wantInput) -> bool {
+    // 输出在前，输入在后（与 VisionPro「上次运行记录 / 当前记录」对应）
+    for (int pass = 0; pass < 2; ++pass)
+    {
         for (const FTerminal& p : ports)
         {
-            if (p.type != PinType::Image || p.isInput != wantInput)
+            if (p.type != PinType::Image)
                 continue;
-
-            NodeData data;
-            const bool ok = wantInput ? (m_host && m_host->fetchInput(p.name, &data))
-                                      : (m_host && m_host->fetchOutput(p.name, &data));
-            if (!ok)
+            if (p.isInput != (pass == 1))
                 continue;
-
-            const cv::Mat* m = std::any_cast<cv::Mat>(&data);
-            if (m && !m->empty())
-            {
-                *out = *m;
-                return true;
-            }
+            recs.push_back({ QString::fromStdString(p.name), p.isInput });
         }
-        return false;
+    }
+
+    const QString prevPin = ui->m_recordCombo->currentData().toString();
+    const bool prevInput = ui->m_recordCombo->currentData(Qt::UserRole + 1).toBool();
+
+    ui->m_recordCombo->blockSignals(true);
+    ui->m_recordCombo->clear();
+    for (const Rec& r : recs)
+    {
+        ui->m_recordCombo->addItem(
+            QString::fromUtf8("%1 · %2")
+                .arg(r.isInput ? QString::fromUtf8("输入") : QString::fromUtf8("输出"), r.pin));
+        const int idx = ui->m_recordCombo->count() - 1;
+        ui->m_recordCombo->setItemData(idx, r.pin);
+        ui->m_recordCombo->setItemData(idx, r.isInput, Qt::UserRole + 1);
+    }
+
+    const int n = ui->m_recordCombo->count();
+    auto findRec = [&](const QString& pin, bool isInput) -> int {
+        for (int i = 0; i < n; ++i)
+            if (ui->m_recordCombo->itemData(i).toString() == pin &&
+                ui->m_recordCombo->itemData(i, Qt::UserRole + 1).toBool() == isInput)
+                return i;
+        return -1;
+    };
+    auto hasData = [this](const QString& pin, bool isInput) -> bool {
+        if (!m_host)
+            return false;
+        NodeData data;
+        const bool ok = isInput ? m_host->fetchInput(pin.toStdString(), &data)
+                                : m_host->fetchOutput(pin.toStdString(), &data);
+        if (!ok)
+            return false;
+        const auto* m = std::any_cast<cv::Mat>(&data);
+        return m && !m->empty();
+    };
+    auto firstOf = [&](bool isInput, bool requireData) -> int {
+        for (int i = 0; i < n; ++i)
+        {
+            if (ui->m_recordCombo->itemData(i, Qt::UserRole + 1).toBool() != isInput)
+                continue;
+            if (!requireData || hasData(ui->m_recordCombo->itemData(i).toString(), isInput))
+                return i;
+        }
+        return -1;
     };
 
-    // 裁剪类工具要盯着输入图上的 ROI，而不是输出的裁后小图
-    const bool inputFirst = preferInputImage();
-    const bool ok = inputFirst ? (tryFetch(true) || tryFetch(false))
-                               : (tryFetch(false) || tryFetch(true));
-    return ok;
+    int pick = -1;
+    if (m_recordUserChosen)
+        pick = findRec(prevPin, prevInput);
+    if (pick < 0)
+    {
+        // 默认记录：有数据的输出 → 有数据的输入（裁剪类工具输入优先）→ 任意输出 → 任意输入
+        if (preferInputImage())
+            pick = firstOf(true, true);
+        if (pick < 0)
+            pick = firstOf(false, true);
+        if (pick < 0)
+            pick = firstOf(true, true);
+        if (pick < 0)
+            pick = preferInputImage() ? firstOf(true, false) : firstOf(false, false);
+        if (pick < 0)
+            pick = firstOf(true, false);
+        if (pick < 0)
+            pick = 0;
+    }
+    if (pick >= 0)
+        ui->m_recordCombo->setCurrentIndex(pick);
+    ui->m_recordCombo->blockSignals(false);
 }
 
 void ToolPanel::refreshDisplay()
 {
+    if (!m_host || !m_tool || !ui->m_recordCombo)
+        return;
+
+    const int idx = ui->m_recordCombo->currentIndex();
+    if (idx < 0)
+        return;
+    const QString pin = ui->m_recordCombo->itemData(idx).toString();
+    const bool isInput = ui->m_recordCombo->itemData(idx, Qt::UserRole + 1).toBool();
+    if (pin.isEmpty())
+        return;
+
+    NodeData data;
+    const bool ok = isInput ? m_host->fetchInput(pin.toStdString(), &data)
+                            : m_host->fetchOutput(pin.toStdString(), &data);
     cv::Mat img;
-    if (!pickDisplayImage(&img))
+    if (ok)
     {
-        if (!m_baseImage.empty())
-            return; // 拿不到新图就保持上一帧，避免画面闪成空白
+        if (const auto* m = std::any_cast<cv::Mat>(&data))
+            if (m && !m->empty())
+                img = *m;
+    }
+    if (img.empty())
+    {
+        // 所选记录尚无数据（例如还没运行）：清空画面，不残留上一条记录
+        m_baseImage.release();
+        ui->m_view->clearImage();
         return;
     }
 
@@ -464,9 +557,9 @@ void ToolPanel::run()
 
     if (r == ToolResult::ToolOk)
     {
-        refreshDisplay();
         refreshResultPage();
-        refreshTerminalPage();
+        refreshTerminalPage(); // 末尾会重建记录下拉（保留用户选择，否则挑默认记录）
+        refreshDisplay();
         onRunSucceeded();
         showStatus(QString::fromUtf8("执行完成"));
     }

@@ -12,8 +12,8 @@ class TaskItem;
 
 namespace Ui { class ImageDisplayWidget; }
 
-// 图像显示面板：任务 -> 工具 -> 图片输出 三级下拉选择并渲染 cv::Mat。
-// 选择区（三下拉）可经顶部按钮隐藏，隐藏后图像区占满面板。
+// 图像显示面板：一个「块.工具.终端」记录下拉选择并渲染 cv::Mat / 点云。
+// 下拉项形如「Block.图像滤波.OutputImage」（记录路径）；选择区可经顶部按钮隐藏，隐藏后图像区占满面板。
 class ImageDisplayWidget : public QWidget
 {
     Q_OBJECT
@@ -36,14 +36,13 @@ public:
     // 当前是否正编辑该工具。
     bool isRoiEditing(const FrameToolBase* tool) const;
 
-private slots:
-    void onTaskChanged(int idx);
-    void onToolChanged(int idx);
-
 private:
-    void rebuildToolCombo();
-    // 重建输出终端下拉；preferPin 非空时优先选中该终端，否则沿用当前选择。
-    void rebuildOutputCombo(const QString& preferPin = QString());
+    void onRecordChanged();
+    // 重建「块.工具.终端」记录下拉。preferTask 非空时选中该任务第一条记录，
+    // 否则尽量保留当前选择（任务/节点/终端）。
+    void rebuildRecordCombo(TaskItem* preferTask = nullptr);
+    QString currentNodeId() const;
+    QString currentPin() const;
     void reloadPixmap();
     void syncRoiToTool();
     // 把 ROI 拉回图像范围内（越界时整体平移/收缩，保证返回值为图内合法矩形）；

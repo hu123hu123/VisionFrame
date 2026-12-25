@@ -68,7 +68,9 @@ private:
     void applyPath(bool autoRun);
     void run();
     void refreshSummary();
-    // 显示窗口：优先输出点云/输出图像，其次退到输入点云/输入图像（VisionPro 同样显示输入）
+    // 记录下拉 + 显示窗口：列出输入/输出的点云与图像终端（记录），按所选记录显示；
+    // 未手动选择时按「输出点云 → 输入点云 → 输出图像(优先 ColorImage) → 输入图像」挑默认记录
+    void refreshRecordCombo();
     void updateDisplay();
     void autoRunIfReady();
     void showStatus(const QString& text, bool error = false);
@@ -78,4 +80,5 @@ private:
     IToolEditorHost*          m_host{ nullptr };
     Kind                      m_kind{ Kind::Unknown };
     bool                      m_updating{ false };
+    bool                      m_recordUserChosen{ false }; // 手动选过记录后，重建时保留其选择
 };

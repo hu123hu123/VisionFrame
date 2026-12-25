@@ -30,56 +30,17 @@
     <number>6</number>
    </property>
    <item>
-    <layout class="QHBoxLayout" name="headerRow">
-     <item>
-      <widget class="QToolButton" name="m_toggleSelector">
-       <property name="text">
-        <string>选择</string>
-       </property>
-       <property name="toolButtonStyle">
-        <enum>Qt::ToolButtonTextBesideIcon</enum>
-       </property>
-       <property name="arrowType">
-        <enum>Qt::DownArrow</enum>
-       </property>
-       <property name="checkable">
-        <bool>true</bool>
-       </property>
-       <property name="checked">
-        <bool>true</bool>
-       </property>
-       <property name="autoRaise">
-        <bool>true</bool>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLabel" name="m_roiHint">
-       <property name="text">
-        <string>ROI 编辑中</string>
-       </property>
-       <property name="visible">
-        <bool>false</bool>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">color:#1a7f4b; font-weight:600;</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="headerSpacer">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
+    <widget class="QLabel" name="m_roiHint">
+     <property name="text">
+      <string>ROI 编辑中</string>
+     </property>
+     <property name="visible">
+      <bool>false</bool>
+     </property>
+     <property name="styleSheet">
+      <string notr="true">color:#1a7f4b; font-weight:600;</string>
+     </property>
+    </widget>
    </item>
    <item>
     <widget class="QWidget" name="m_selectorBar" native="true">
@@ -100,13 +61,17 @@
        <number>6</number>
       </property>
       <item>
-       <widget class="QComboBox" name="m_taskCombo"/>
-      </item>
-      <item>
-       <widget class="QComboBox" name="m_toolCombo"/>
-      </item>
-      <item>
-       <widget class="QComboBox" name="m_outputCombo"/>
+       <widget class="QComboBox" name="m_recordCombo">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+          <horstretch>1</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>选择显示的记录：块.工具.终端</string>
+        </property>
+       </widget>
       </item>
      </layout>
     </widget>

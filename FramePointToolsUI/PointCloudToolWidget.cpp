@@ -60,6 +60,16 @@ PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
     ui->setupUi(this);
     ui->m_runBtn->setEnabled(false);
 
+    // 记录下拉：切换记录只切显示，不重新执行；用户手动选过后重建时保留
+    connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+        this, [this](int) {
+            if (m_updating)
+                return;
+            updateDisplay();
+        });
+    connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::activated),
+        this, [this](int) { m_recordUserChosen = true; });
+
     // VisionPro 风格外观：经典灰页签/属性页 + 底部说明条（参数页内边距与行距收紧）
     vfskin::install(this, ui->m_help,
         QString::fromUtf8("就绪：将鼠标移到参数上查看说明；按 F5 或点「运行」执行工具"));
@@ -883,88 +893,167 @@ void PointCloudToolWidget::refreshSummary()
                                            : parts.join(QStringLiteral("    ")));
 }
 
+void PointCloudToolWidget::refreshRecordCombo()
+{
+    if (!ui->m_recordCombo)
+        return;
+    if (!m_tool)
+    {
+        ui->m_recordCombo->blockSignals(true);
+        ui->m_recordCombo->clear();
+        ui->m_recordCombo->blockSignals(false);
+        return;
+    }
+
+    struct Rec
+    {
+        QString pin;
+        bool    isInput;
+        bool    isCloud;
+    };
+    std::vector<Rec> recs;
+    std::vector<FTerminal> ports;
+    m_tool->GetTerminals(ports);
+    for (int pass = 0; pass < 2; ++pass) // 输出在前，输入在后
+    {
+        for (const FTerminal& p : ports)
+        {
+            if (p.isInput != (pass == 1))
+                continue;
+            if (p.type != PinType::PointCloud && p.type != PinType::Image)
+                continue;
+            recs.push_back({ QString::fromStdString(p.name), p.isInput, p.type == PinType::PointCloud });
+        }
+    }
+
+    const QString prevPin = ui->m_recordCombo->currentData().toString();
+    const bool prevInput = ui->m_recordCombo->currentData(Qt::UserRole + 1).toBool();
+
+    ui->m_recordCombo->blockSignals(true);
+    ui->m_recordCombo->clear();
+    for (const Rec& r : recs)
+    {
+        ui->m_recordCombo->addItem(
+            QString::fromUtf8("%1 · %2")
+                .arg(r.isInput ? QString::fromUtf8("输入") : QString::fromUtf8("输出"), r.pin));
+        const int idx = ui->m_recordCombo->count() - 1;
+        ui->m_recordCombo->setItemData(idx, r.pin);
+        ui->m_recordCombo->setItemData(idx, r.isInput, Qt::UserRole + 1);
+    }
+
+    const int n = static_cast<int>(recs.size());
+    auto findRec = [&](const QString& pin, bool isInput) -> int {
+        for (int i = 0; i < n; ++i)
+            if (recs[i].pin == pin && recs[i].isInput == isInput)
+                return i;
+        return -1;
+    };
+    auto hasCloud = [this](const Rec& r) -> bool {
+        NodeData d;
+        const bool ok = m_host && (r.isInput ? m_host->fetchInput(r.pin.toStdString(), &d)
+                                              : m_host->fetchOutput(r.pin.toStdString(), &d));
+        if (!ok)
+            return false;
+        const auto* c = std::any_cast<FPointCloudPtr>(&d);
+        return c && *c && !(*c)->empty();
+    };
+    auto hasImage = [this](const Rec& r) -> bool {
+        NodeData d;
+        const bool ok = m_host && (r.isInput ? m_host->fetchInput(r.pin.toStdString(), &d)
+                                              : m_host->fetchOutput(r.pin.toStdString(), &d));
+        if (!ok)
+            return false;
+        const auto* m = std::any_cast<cv::Mat>(&d);
+        return m && !m->empty();
+    };
+    // 图像记录优先取 ColorImage（伪彩图），其余取第一条有数据的图像
+    auto firstImage = [&](bool isInput, bool requireData) -> int {
+        int fallback = -1;
+        for (int i = 0; i < n; ++i)
+        {
+            if (recs[i].isInput != isInput || recs[i].isCloud)
+                continue;
+            if (requireData && !hasImage(recs[i]))
+                continue;
+            if (recs[i].pin == QLatin1String("ColorImage"))
+                return i;
+            if (fallback < 0)
+                fallback = i;
+        }
+        return fallback;
+    };
+    auto firstCloud = [&](bool isInput, bool requireData) -> int {
+        for (int i = 0; i < n; ++i)
+            if (recs[i].isInput == isInput && recs[i].isCloud &&
+                (!requireData || hasCloud(recs[i])))
+                return i;
+        return -1;
+    };
+
+    int pick = -1;
+    if (m_recordUserChosen)
+        pick = findRec(prevPin, prevInput);
+    if (pick < 0)
+    {
+        // 默认记录优先级沿用原显示策略：
+        //   点云转高度图：输出图像（ColorImage）→ 输出点云 → 输入点云 → 输入图像
+        //   其它工具：    输出点云 → 输入点云 → 输出图像 → 输入图像
+        if (m_kind == Kind::Height)
+        {
+            pick = firstImage(false, true);
+            if (pick < 0) pick = firstCloud(false, true);
+            if (pick < 0) pick = firstCloud(true, true);
+            if (pick < 0) pick = firstImage(true, true);
+        }
+        else
+        {
+            pick = firstCloud(false, true);
+            if (pick < 0) pick = firstCloud(true, true);
+            if (pick < 0) pick = firstImage(false, true);
+            if (pick < 0) pick = firstImage(true, true);
+        }
+        // 全部暂无数据：退回第一条输出记录（其次第一条记录）
+        if (pick < 0)
+            for (int i = 0; i < n; ++i)
+                if (!recs[i].isInput) { pick = i; break; }
+        if (pick < 0 && n > 0)
+            pick = 0;
+    }
+    if (pick >= 0)
+        ui->m_recordCombo->setCurrentIndex(pick);
+    ui->m_recordCombo->blockSignals(false);
+}
+
 void PointCloudToolWidget::updateDisplay()
 {
     if (!m_host || !m_tool)
         return;
 
-    std::vector<FTerminal> ports;
-    m_tool->GetTerminals(ports);
+    refreshRecordCombo();
 
-    FPointCloudPtr outCloud, inCloud;
-    cv::Mat outImg, inImg;
-
-    // 扫描两遍：先按名字拿 ColorImage（伪彩图/伪彩高度结果），再拿其它 PointCloud/Image。
-    // 点云与图像分别记录「输出」与「输入」候选；工具没有输出时显示输入（VisionPro 也显示输入图）。
-    for (int inputPass = 0; inputPass < 2; ++inputPass)
-    {
-        const bool wantInput = (inputPass == 1);
-        for (int namePass = 0; namePass < 2; ++namePass)
-        {
-            const bool wantColorName = (namePass == 0);
-            for (const FTerminal& p : ports)
-            {
-                if (p.isInput != wantInput)
-                    continue;
-                const bool isColorName = (p.name == "ColorImage");
-                if (isColorName != wantColorName)
-                    continue;
-                if (p.type != PinType::PointCloud && p.type != PinType::Image)
-                    continue;
-
-                NodeData data;
-                const bool ok = wantInput ? m_host->fetchInput(p.name, &data)
-                                          : m_host->fetchOutput(p.name, &data);
-                if (!ok)
-                    continue;
-
-                if (p.type == PinType::PointCloud)
-                {
-                    const auto* cp = std::any_cast<FPointCloudPtr>(&data);
-                    if (!cp || !*cp || (*cp)->empty())
-                        continue;
-                    if (wantInput)
-                    {
-                        if (!inCloud)
-                            inCloud = *cp;
-                    }
-                    else
-                    {
-                        outCloud = *cp;
-                    }
-                }
-                else
-                {
-                    const cv::Mat* m = std::any_cast<cv::Mat>(&data);
-                    if (!m || m->empty())
-                        continue;
-                    cv::Mat& slot = wantInput ? inImg : outImg;
-                    if (slot.empty() || isColorName)
-                        slot = m->clone();
-                }
-            }
-        }
-    }
-
-    // 结果优先级：
-    //   点云转高度图：输出图像（ColorImage）优先，其次点云；
-    //   其它工具：输出点云 → 输入点云 → 输出图像 → 输入图像。
-    const bool imageFirst = (m_kind == Kind::Height);
     FPointCloudPtr showCloud;
     cv::Mat showImg;
-    if (imageFirst)
+    const int idx = ui->m_recordCombo->currentIndex();
+    if (idx >= 0)
     {
-        if (!outImg.empty())      showImg = outImg;
-        else if (outCloud)        showCloud = outCloud;
-        else if (inCloud)         showCloud = inCloud;
-        else if (!inImg.empty())  showImg = inImg;
-    }
-    else
-    {
-        if (outCloud)             showCloud = outCloud;
-        else if (inCloud)         showCloud = inCloud;
-        else if (!outImg.empty()) showImg = outImg;
-        else if (!inImg.empty())  showImg = inImg;
+        const QString pin = ui->m_recordCombo->itemData(idx).toString();
+        const bool isInput = ui->m_recordCombo->itemData(idx, Qt::UserRole + 1).toBool();
+        NodeData data;
+        const bool ok = isInput ? m_host->fetchInput(pin.toStdString(), &data)
+                                : m_host->fetchOutput(pin.toStdString(), &data);
+        if (ok)
+        {
+            if (const auto* cp = std::any_cast<FPointCloudPtr>(&data))
+            {
+                if (cp && *cp && !(*cp)->empty())
+                    showCloud = *cp;
+            }
+            else if (const auto* m = std::any_cast<cv::Mat>(&data))
+            {
+                if (m && !m->empty())
+                    showImg = *m;
+            }
+        }
     }
 
     if (showCloud)

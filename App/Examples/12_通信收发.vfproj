@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "projectName": "12_通信收发",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "send",
+            "type": "CommSendTool",
+            "title": "通信发送",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "channelId": "ch_b_cli",
+              "payload": "HELLO_VISION",
+              "hex": false,
+              "sync": true,
+              "timeoutMs": 500
+            }
+          },
+          {
+            "id": "recv",
+            "type": "CommReceiveTool",
+            "title": "通信接收",
+            "x": 220,
+            "y": 0,
+            "params": {
+              "channelId": "ch_a_srv",
+              "timeoutMs": 300
+            }
+          }
+        ],
+        "edges": []
+      }
+    }
+  ],
+  "comm": {
+    "version": 1,
+    "channels": [
+      {
+        "id": "ch_a_srv",
+        "name": "示例服务端",
+        "type": "tcp-server",
+        "params": "kind=tcp-server;bind=127.0.0.1:19131",
+        "autoOpen": true
+      },
+      {
+        "id": "ch_b_cli",
+        "name": "示例客户端",
+        "type": "tcp-client",
+        "params": "kind=tcp-client;remote=127.0.0.1:19131;timeout=2000",
+        "autoOpen": true
+      }
+    ]
+  }
+}

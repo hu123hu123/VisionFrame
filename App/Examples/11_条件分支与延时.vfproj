@@ -1,0 +1,233 @@
+{
+  "version": 2,
+  "projectName": "11_条件分支与延时",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ImageSourceTool",
+            "title": "图像源",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+            }
+          },
+          {
+            "id": "gray",
+            "type": "ImageGrayscaleTool",
+            "title": "灰度化",
+            "x": 200,
+            "y": 0,
+            "params": {}
+          },
+          {
+            "id": "stat",
+            "type": "PixelStatTool",
+            "title": "像素统计",
+            "x": 400,
+            "y": 0,
+            "params": {
+              "x": 0.0,
+              "y": 0.0,
+              "width": 0.0,
+              "height": 0.0
+            }
+          },
+          {
+            "id": "cond",
+            "type": "ConditionTool",
+            "title": "条件判断",
+            "x": 620,
+            "y": 0,
+            "params": {
+              "compare": 1,
+              "threshold": 100.0,
+              "lower": 0.0,
+              "upper": 255.0,
+              "fallbackValue": 0.0
+            }
+          },
+          {
+            "id": "blur",
+            "type": "ImageBlurTool",
+            "title": "真分支：高斯滤波",
+            "x": 400,
+            "y": 220,
+            "params": {
+              "filterType": 1,
+              "kernelSize": 5,
+              "sigma": 0.0,
+              "diameter": 9
+            }
+          },
+          {
+            "id": "enh",
+            "type": "ImageEnhanceTool",
+            "title": "假分支：亮度增强",
+            "x": 400,
+            "y": 400,
+            "params": {
+              "brightness": 30.0,
+              "contrast": 1.0,
+              "gamma": 1.0
+            }
+          },
+          {
+            "id": "branch",
+            "type": "BranchTool",
+            "title": "分支选择",
+            "x": 820,
+            "y": 260,
+            "params": {
+              "compare": 1,
+              "threshold": 50.0,
+              "fallbackValue": 0.0
+            }
+          },
+          {
+            "id": "delay",
+            "type": "DelayTool",
+            "title": "延时 20ms",
+            "x": 1040,
+            "y": 260,
+            "params": {
+              "delayMs": 20
+            }
+          },
+          {
+            "id": "fmt",
+            "type": "FormatTool",
+            "title": "格式化",
+            "x": 1260,
+            "y": 260,
+            "params": {
+              "format": "mean={0}  idx={1}  branch={2}",
+              "decimals": 1
+            }
+          },
+          {
+            "id": "sv",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1480,
+            "y": 260,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/11_logic.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "gray",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e2",
+            "fromNode": "gray",
+            "fromPin": "OutputImage",
+            "toNode": "stat",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e3",
+            "fromNode": "stat",
+            "fromPin": "Mean",
+            "toNode": "cond",
+            "toPin": "Value"
+          },
+          {
+            "id": "e4",
+            "fromNode": "gray",
+            "fromPin": "OutputImage",
+            "toNode": "cond",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e5",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "blur",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e6",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "enh",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e7",
+            "fromNode": "cond",
+            "fromPin": "Value",
+            "toNode": "branch",
+            "toPin": "Value"
+          },
+          {
+            "id": "e8",
+            "fromNode": "blur",
+            "fromPin": "OutputImage",
+            "toNode": "branch",
+            "toPin": "TrueImage"
+          },
+          {
+            "id": "e9",
+            "fromNode": "enh",
+            "fromPin": "OutputImage",
+            "toNode": "branch",
+            "toPin": "FalseImage"
+          },
+          {
+            "id": "e10",
+            "fromNode": "branch",
+            "fromPin": "OutputImage",
+            "toNode": "delay",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e11",
+            "fromNode": "cond",
+            "fromPin": "Value",
+            "toNode": "fmt",
+            "toPin": "V0"
+          },
+          {
+            "id": "e12",
+            "fromNode": "branch",
+            "fromPin": "BranchIndex",
+            "toNode": "fmt",
+            "toPin": "V1"
+          },
+          {
+            "id": "e13",
+            "fromNode": "stat",
+            "fromPin": "Mean",
+            "toNode": "fmt",
+            "toPin": "V2"
+          },
+          {
+            "id": "e14",
+            "fromNode": "delay",
+            "fromPin": "OutputImage",
+            "toNode": "fmt",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e15",
+            "fromNode": "fmt",
+            "fromPin": "OutputImage",
+            "toNode": "sv",
+            "toPin": "InputImage"
+          }
+        ]
+      }
+    }
+  ]
+}

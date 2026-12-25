@@ -1,0 +1,249 @@
+{
+  "version": 2,
+  "projectName": "13_深度图与点云变换",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ImageSourceTool",
+            "title": "深度图",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/depth_scene.png"
+            }
+          },
+          {
+            "id": "gray",
+            "type": "ColorConvertTool",
+            "title": "转灰度",
+            "x": 100,
+            "y": 0,
+            "params": {
+              "target": 0,
+              "channel": -1
+            }
+          },
+          {
+            "id": "d2c",
+            "type": "DepthToCloudTool",
+            "title": "深度图转点云",
+            "x": 300,
+            "y": 0,
+            "params": {
+              "fx": 300.0,
+              "fy": 300.0,
+              "cx": 0.0,
+              "cy": 0.0,
+              "depthScale": 4.0,
+              "minDepth": 0.0,
+              "maxDepth": 1100.0,
+              "step": 2
+            }
+          },
+          {
+            "id": "tr",
+            "type": "PointCloudTransformTool",
+            "title": "点云变换",
+            "x": 520,
+            "y": 0,
+            "params": {
+              "tx": 0.02,
+              "ty": -0.01,
+              "tz": 0.03,
+              "rx": 0.0,
+              "ry": 0.0,
+              "rz": 10.0
+            }
+          },
+          {
+            "id": "pass",
+            "type": "PointCloudPassThroughTool",
+            "title": "直通滤波 Z",
+            "x": 740,
+            "y": 0,
+            "params": {
+              "axis": 2,
+              "min": 0.2,
+              "max": 1.0,
+              "negative": false
+            }
+          },
+          {
+            "id": "psave",
+            "type": "PointCloudSaveTool",
+            "title": "保存点云",
+            "x": 980,
+            "y": 0,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/13_pass.pcd"
+            }
+          },
+          {
+            "id": "fmt1",
+            "type": "FormatTool",
+            "title": "格式化深度结果",
+            "x": 980,
+            "y": 140,
+            "params": {
+              "format": "depth={0}  pass={1}",
+              "decimals": 0
+            }
+          },
+          {
+            "id": "sv1",
+            "type": "ImageSaveTool",
+            "title": "保存伪彩图",
+            "x": 1200,
+            "y": 140,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/13_depth_pass.png"
+            }
+          },
+          {
+            "id": "src2",
+            "type": "PointCloudSourceTool",
+            "title": "球点云",
+            "x": 520,
+            "y": 240,
+            "params": {
+              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/sphere.xyz"
+            }
+          },
+          {
+            "id": "merge",
+            "type": "PointCloudMergeTool",
+            "title": "点云合并",
+            "x": 980,
+            "y": 300,
+            "params": {}
+          },
+          {
+            "id": "fmt2",
+            "type": "FormatTool",
+            "title": "格式化合并结果",
+            "x": 1200,
+            "y": 300,
+            "params": {
+              "format": "merged={0}",
+              "decimals": 0
+            }
+          },
+          {
+            "id": "sv2",
+            "type": "ImageSaveTool",
+            "title": "保存合并伪彩图",
+            "x": 1420,
+            "y": 300,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/13_merge.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "gray",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e2",
+            "fromNode": "d2c",
+            "fromPin": "Output",
+            "toNode": "tr",
+            "toPin": "Input"
+          },
+          {
+            "id": "e3",
+            "fromNode": "tr",
+            "fromPin": "Output",
+            "toNode": "pass",
+            "toPin": "Input"
+          },
+          {
+            "id": "e4",
+            "fromNode": "pass",
+            "fromPin": "Output",
+            "toNode": "psave",
+            "toPin": "Input"
+          },
+          {
+            "id": "e5",
+            "fromNode": "d2c",
+            "fromPin": "PointCount",
+            "toNode": "fmt1",
+            "toPin": "V0"
+          },
+          {
+            "id": "e6",
+            "fromNode": "pass",
+            "fromPin": "PointCount",
+            "toNode": "fmt1",
+            "toPin": "V1"
+          },
+          {
+            "id": "e7",
+            "fromNode": "pass",
+            "fromPin": "ColorImage",
+            "toNode": "fmt1",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e8",
+            "fromNode": "fmt1",
+            "fromPin": "OutputImage",
+            "toNode": "sv1",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e9",
+            "fromNode": "pass",
+            "fromPin": "Output",
+            "toNode": "merge",
+            "toPin": "InputA"
+          },
+          {
+            "id": "e10",
+            "fromNode": "src2",
+            "fromPin": "Output",
+            "toNode": "merge",
+            "toPin": "InputB"
+          },
+          {
+            "id": "e11",
+            "fromNode": "merge",
+            "fromPin": "PointCount",
+            "toNode": "fmt2",
+            "toPin": "V0"
+          },
+          {
+            "id": "e12",
+            "fromNode": "merge",
+            "fromPin": "ColorImage",
+            "toNode": "fmt2",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e13",
+            "fromNode": "fmt2",
+            "fromPin": "OutputImage",
+            "toNode": "sv2",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e1b",
+            "fromNode": "gray",
+            "fromPin": "OutputImage",
+            "toNode": "d2c",
+            "toPin": "DepthImage"
+          }
+        ]
+      }
+    }
+  ]
+}

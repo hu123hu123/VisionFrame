@@ -1,0 +1,176 @@
+{
+  "version": 2,
+  "projectName": "08_图像滤波与增强",
+  "blocks": [
+    {
+      "blockName": "Block",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ImageSourceTool",
+            "title": "图像源",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+            }
+          },
+          {
+            "id": "blur",
+            "type": "ImageBlurTool",
+            "title": "高斯滤波",
+            "x": 200,
+            "y": 0,
+            "params": {
+              "filterType": 1,
+              "kernelSize": 5,
+              "sigma": 0.0,
+              "diameter": 9
+            }
+          },
+          {
+            "id": "morph",
+            "type": "MorphologyTool",
+            "title": "形态学开运算",
+            "x": 400,
+            "y": 0,
+            "params": {
+              "opType": 2,
+              "kernelShape": 0,
+              "kernelSize": 5,
+              "iterations": 1
+            }
+          },
+          {
+            "id": "enh",
+            "type": "ImageEnhanceTool",
+            "title": "亮度对比度伽马",
+            "x": 600,
+            "y": 0,
+            "params": {
+              "brightness": 12.0,
+              "contrast": 1.25,
+              "gamma": 1.15
+            }
+          },
+          {
+            "id": "hist",
+            "type": "HistogramTool",
+            "title": "CLAHE 直方图均衡",
+            "x": 800,
+            "y": 0,
+            "params": {
+              "mode": 1,
+              "clipLimit": 2.0,
+              "tileSize": 8
+            }
+          },
+          {
+            "id": "color",
+            "type": "ColorConvertTool",
+            "title": "转灰度",
+            "x": 1000,
+            "y": 0,
+            "params": {
+              "target": 0,
+              "channel": -1
+            }
+          },
+          {
+            "id": "mirror",
+            "type": "MirrorTool",
+            "title": "水平镜像",
+            "x": 1200,
+            "y": 0,
+            "params": {
+              "direction": 0
+            }
+          },
+          {
+            "id": "resize",
+            "type": "ResizeTool",
+            "title": "缩放 75%",
+            "x": 1400,
+            "y": 0,
+            "params": {
+              "mode": 0,
+              "scale": 0.75,
+              "width": 900,
+              "height": 600,
+              "interpolation": 1
+            }
+          },
+          {
+            "id": "sv",
+            "type": "ImageSaveTool",
+            "title": "保存结果",
+            "x": 1600,
+            "y": 0,
+            "params": {
+              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/08_filter_enhance.png"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "fromNode": "src",
+            "fromPin": "OutputImage",
+            "toNode": "blur",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e2",
+            "fromNode": "blur",
+            "fromPin": "OutputImage",
+            "toNode": "morph",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e3",
+            "fromNode": "morph",
+            "fromPin": "OutputImage",
+            "toNode": "enh",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e4",
+            "fromNode": "enh",
+            "fromPin": "OutputImage",
+            "toNode": "hist",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e5",
+            "fromNode": "hist",
+            "fromPin": "OutputImage",
+            "toNode": "color",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e6",
+            "fromNode": "color",
+            "fromPin": "OutputImage",
+            "toNode": "mirror",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e7",
+            "fromNode": "mirror",
+            "fromPin": "OutputImage",
+            "toNode": "resize",
+            "toPin": "InputImage"
+          },
+          {
+            "id": "e8",
+            "fromNode": "resize",
+            "fromPin": "OutputImage",
+            "toNode": "sv",
+            "toPin": "InputImage"
+          }
+        ]
+      }
+    }
+  ]
+}

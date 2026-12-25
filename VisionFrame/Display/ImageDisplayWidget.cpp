@@ -12,24 +12,20 @@
 #include <QTimer>
 #include <opencv2/opencv.hpp>
 
+namespace {
+constexpr int RoleTaskIdx = Qt::UserRole;
+constexpr int RoleNodeId  = Qt::UserRole + 1;
+constexpr int RolePin     = Qt::UserRole + 2;
+} // namespace
+
 ImageDisplayWidget::ImageDisplayWidget(QWidget* parent)
     : QWidget(parent)
     , ui(new Ui::ImageDisplayWidget)
 {
     ui->setupUi(this);
 
-    connect(ui->m_taskCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-        this, &ImageDisplayWidget::onTaskChanged);
-    connect(ui->m_toolCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-        this, &ImageDisplayWidget::onToolChanged);
-    connect(ui->m_outputCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-        this, [this](int) { reloadPixmap(); });
-
-    // 选择区可隐藏：勾选 = 显示，取消 = 隐藏（图像区占满）
-    connect(ui->m_toggleSelector, &QToolButton::toggled, this, [this](bool checked) {
-        ui->m_selectorBar->setVisible(checked);
-        ui->m_toggleSelector->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
-    });
+    connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+        this, [this](int) { onRecordChanged(); });
 
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &ImageDisplayWidget::reloadPixmap);
@@ -44,147 +40,151 @@ ImageDisplayWidget::~ImageDisplayWidget()
 void ImageDisplayWidget::setTasks(const QVector<TaskItem*>& tasks)
 {
     m_tasks = tasks;
-    rebuildToolCombo();
+    rebuildRecordCombo();
 }
 
 void ImageDisplayWidget::refreshTasks(const QVector<TaskItem*>& tasks, TaskItem* current)
 {
+    TaskItem* prev = currentTask();
     m_tasks = tasks;
-    ui->m_taskCombo->blockSignals(true);
-    ui->m_taskCombo->clear();
-    for (TaskItem* t : tasks)
-        ui->m_taskCombo->addItem(t->taskName());
-    if (current)
-    {
-        const int idx = tasks.indexOf(current);
-        if (idx >= 0)
-            ui->m_taskCombo->setCurrentIndex(idx);
-    }
-    ui->m_taskCombo->blockSignals(false);
-    rebuildToolCombo();
+    // 切到别的任务时默认看新任务首条；同一任务内的刷新尽量保留当前记录选择
+    rebuildRecordCombo((current && current != prev) ? current : nullptr);
 }
 
 void ImageDisplayWidget::refreshCombos()
 {
-    rebuildToolCombo();
+    rebuildRecordCombo();
+}
+
+QString ImageDisplayWidget::currentNodeId() const
+{
+    const int i = ui->m_recordCombo->currentIndex();
+    return i >= 0 ? ui->m_recordCombo->itemData(i, RoleNodeId).toString() : QString();
+}
+
+QString ImageDisplayWidget::currentPin() const
+{
+    const int i = ui->m_recordCombo->currentIndex();
+    return i >= 0 ? ui->m_recordCombo->itemData(i, RolePin).toString() : QString();
 }
 
 TaskItem* ImageDisplayWidget::currentTask() const
 {
-    const int i = ui->m_taskCombo->currentIndex();
-    return (i >= 0 && i < m_tasks.size()) ? m_tasks[i] : nullptr;
+    const int i = ui->m_recordCombo->currentIndex();
+    if (i < 0)
+        return nullptr;
+    const int ti = ui->m_recordCombo->itemData(i, RoleTaskIdx).toInt();
+    return (ti >= 0 && ti < m_tasks.size()) ? m_tasks[ti] : nullptr;
 }
 
-void ImageDisplayWidget::onTaskChanged(int)
-{
-    rebuildToolCombo();
-}
-
-void ImageDisplayWidget::onToolChanged(int)
+void ImageDisplayWidget::onRecordChanged()
 {
     // 用户手动切换显示节点：若已不再指向 ROI 绑定工具则先解绑，
     // 否则 ROI 会继续画在别的节点的图像上、却写回原工具。
     if (m_roiTool)
     {
         TaskItem* t = currentTask();
-        const QString nodeId = ui->m_toolCombo->currentData().toString();
-        const GraphNodeData* n = t ? t->graph().findNode(nodeId) : nullptr;
+        const GraphNodeData* n = t ? t->graph().findNode(currentNodeId()) : nullptr;
         if (!n || n->tool.get() != m_roiTool)
             exitRoiEdit();
     }
-
-    rebuildOutputCombo();
     reloadPixmap();
 }
 
-void ImageDisplayWidget::rebuildToolCombo()
+void ImageDisplayWidget::rebuildRecordCombo(TaskItem* preferTask)
 {
-    // ROI 绑定的工具若已不属于当前任务（任务切换/删除/工程加载），先解绑
+    // ROI 绑定的工具若已不属于当前选择（任务切换/删除/工程加载），先解绑
     if (m_roiTool)
     {
         bool alive = false;
         if (TaskItem* t = currentTask())
         {
-            for (const auto& n : t->graph().nodes)
-                if (n.tool.get() == m_roiTool) { alive = true; break; }
+            const GraphNodeData* n = t->graph().findNode(currentNodeId());
+            alive = n && n->tool.get() == m_roiTool;
         }
         if (!alive)
             exitRoiEdit();
     }
 
-    // 记录当前选择：重建后尽量恢复，否则会跳回首项
-    // （ROI 编辑中跳项会把 ROI 画到别的节点图像上）
-    const QString prevNodeId = ui->m_toolCombo->currentData().toString();
+    TaskItem* prevTask = currentTask();
+    const QString prevNode = currentNodeId();
+    const QString prevPin = currentPin();
 
-    ui->m_toolCombo->blockSignals(true);
-    ui->m_toolCombo->clear();
-    TaskItem* t = currentTask();
-    if (t)
+    // 记录列表：各任务下所有节点的图像 / 点云输出终端，名称「块.工具.终端」
+    ui->m_recordCombo->blockSignals(true);
+    ui->m_recordCombo->clear();
+    for (int ti = 0; ti < m_tasks.size(); ++ti)
     {
-        const auto& nodes = t->graph().nodes;
-        for (const auto& n : nodes)
+        TaskItem* t = m_tasks[ti];
+        if (!t)
+            continue;
+        const QString block = t->taskName().isEmpty() ? QString::fromUtf8("块") : t->taskName();
+        for (const GraphNodeData& n : t->graph().nodes)
         {
             if (!n.tool)
                 continue;
-            std::vector<FTerminal> ports;
-            ports = nodeTerminals(n);
-            bool hasImageOut = false;
-            for (const auto& p : ports)
-                if (!p.isInput && (p.type == PinType::Image || p.type == PinType::PointCloud))
-                {
-                    hasImageOut = true;
-                    break;
-                }
-            if (hasImageOut)
-                ui->m_toolCombo->addItem(n.title, n.id);
+            const std::vector<FTerminal> ports = nodeTerminals(n);
+            for (const FTerminal& p : ports)
+            {
+                if (p.isInput || (p.type != PinType::Image && p.type != PinType::PointCloud))
+                    continue;
+                const QString pin = QString::fromStdString(p.name);
+                const QString title = n.title.isEmpty() ? n.toolTypeId : n.title;
+                ui->m_recordCombo->addItem(QStringLiteral("%1.%2.%3").arg(block, title, pin));
+                const int idx = ui->m_recordCombo->count() - 1;
+                ui->m_recordCombo->setItemData(idx, ti, RoleTaskIdx);
+                ui->m_recordCombo->setItemData(idx, n.id, RoleNodeId);
+                ui->m_recordCombo->setItemData(idx, pin, RolePin);
+            }
         }
     }
-    if (!prevNodeId.isEmpty())
+
+    int pick = -1;
+    if (preferTask)
     {
-        const int keep = ui->m_toolCombo->findData(prevNodeId);
-        if (keep >= 0)
-            ui->m_toolCombo->setCurrentIndex(keep);
+        const int ti = m_tasks.indexOf(preferTask);
+        for (int i = 0; i < ui->m_recordCombo->count() && ti >= 0; ++i)
+            if (ui->m_recordCombo->itemData(i, RoleTaskIdx).toInt() == ti)
+            {
+                pick = i;
+                break;
+            }
     }
-    ui->m_toolCombo->blockSignals(false);
-    rebuildOutputCombo();
+    if (pick < 0 && prevTask)
+    {
+        const int ti = m_tasks.indexOf(prevTask);
+        for (int i = 0; i < ui->m_recordCombo->count() && ti >= 0; ++i)
+            if (ui->m_recordCombo->itemData(i, RoleTaskIdx).toInt() == ti &&
+                ui->m_recordCombo->itemData(i, RoleNodeId).toString() == prevNode &&
+                ui->m_recordCombo->itemData(i, RolePin).toString() == prevPin)
+            {
+                pick = i;
+                break;
+            }
+    }
+    if (pick < 0 && prevTask)
+    {
+        for (int i = 0; i < ui->m_recordCombo->count(); ++i)
+            if (ui->m_recordCombo->itemData(i, RoleNodeId).toString() == prevNode &&
+                ui->m_recordCombo->itemData(i, RolePin).toString() == prevPin)
+            {
+                pick = i;
+                break;
+            }
+    }
+    if (pick < 0 && ui->m_recordCombo->count() > 0)
+        pick = 0;
+    if (pick >= 0)
+        ui->m_recordCombo->setCurrentIndex(pick);
+    ui->m_recordCombo->blockSignals(false);
     reloadPixmap();
-}
-
-void ImageDisplayWidget::rebuildOutputCombo(const QString& preferPin)
-{
-    // 未指定时沿用当前输出终端名，重建后能对上就恢复（上游多输出终端时避免被重置到首项）
-    const QString prevPin = preferPin.isEmpty() ? ui->m_outputCombo->currentData().toString() : preferPin;
-
-    ui->m_outputCombo->blockSignals(true);
-    ui->m_outputCombo->clear();
-    TaskItem* t = currentTask();
-    const QString nodeId = ui->m_toolCombo->currentData().toString();
-    if (t && !nodeId.isEmpty())
-    {
-        const GraphNodeData* n = t->graph().findNode(nodeId);
-        if (n && n->tool)
-        {
-            std::vector<FTerminal> ports;
-            ports = nodeTerminals(*n);
-            for (const auto& p : ports)
-                if (!p.isInput && (p.type == PinType::Image || p.type == PinType::PointCloud))
-                    ui->m_outputCombo->addItem(QString::fromStdString(p.name), QString::fromStdString(p.name));
-        }
-    }
-    if (!prevPin.isEmpty())
-    {
-        const int keep = ui->m_outputCombo->findData(prevPin);
-        if (keep >= 0)
-            ui->m_outputCombo->setCurrentIndex(keep);
-    }
-    ui->m_outputCombo->blockSignals(false);
 }
 
 void ImageDisplayWidget::reloadPixmap()
 {
     TaskItem* t = currentTask();
-    const QString nodeId = ui->m_toolCombo->currentData().toString();
-    const QString outName = ui->m_outputCombo->currentData().toString();
+    const QString nodeId = currentNodeId();
+    const QString outName = currentPin();
 
     // 去重：任务/选择/帧计数均未变化时跳过（空转定时器不做图像转换与重绘）
     const int fc = t ? t->frameCounter() : -1;
@@ -254,29 +254,22 @@ bool ImageDisplayWidget::showNodeInput(const QString& nodeId, const QString& inP
     if (!e)
         return false;
 
-    // 定位工具下拉到上游节点
-    const int toolIdx = ui->m_toolCombo->findData(e->fromNode);
-    if (toolIdx < 0)
-        return false;
-
-    // 全程阻塞下拉信号，切换完成后统一刷新一次。
-    // 若按信号连锁走：切节点会先以"空输出名"刷出空图，且当上游输出终端恰为首项时
-    // setCurrentIndex(0) 因索引未变不发射信号，图像将停在空图 -> enterRoiEdit 误判失败。
-    ui->m_toolCombo->blockSignals(true);
-    ui->m_toolCombo->setCurrentIndex(toolIdx);
-    ui->m_toolCombo->blockSignals(false);
-    rebuildOutputCombo(); // 按新节点重建输出下拉（内部自带信号屏蔽）
-
-    const int outIdx = ui->m_outputCombo->findData(e->fromPin);
-    if (outIdx >= 0)
+    // 在当前任务的记录里定位上游节点的对应输出终端，一次性切换下拉并刷新
+    const int ti = m_tasks.indexOf(t);
+    for (int i = 0; i < ui->m_recordCombo->count(); ++i)
     {
-        ui->m_outputCombo->blockSignals(true);
-        ui->m_outputCombo->setCurrentIndex(outIdx);
-        ui->m_outputCombo->blockSignals(false);
+        if (ui->m_recordCombo->itemData(i, RoleTaskIdx).toInt() == ti &&
+            ui->m_recordCombo->itemData(i, RoleNodeId).toString() == e->fromNode &&
+            ui->m_recordCombo->itemData(i, RolePin).toString() == e->fromPin)
+        {
+            ui->m_recordCombo->blockSignals(true);
+            ui->m_recordCombo->setCurrentIndex(i);
+            ui->m_recordCombo->blockSignals(false);
+            reloadPixmap();
+            return true;
+        }
     }
-
-    reloadPixmap();
-    return true;
+    return false;
 }
 
 QRectF ImageDisplayWidget::clampRoiToImage(const QRectF& roi) const
