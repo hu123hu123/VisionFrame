@@ -4,7 +4,10 @@
 
 #include "FrameImageViewExport.h"
 #include "CloudGraphics.h"
+#include "Frame3DGraphic.h"
 #include "PointCloud.h"
+
+#include <vector>
 
 class PointCloudCanvas;
 
@@ -30,6 +33,12 @@ public:
     // 着色模式：0=高度色带 1=单色 2=原始颜色
     void setColorMode(int mode);
     int  colorMode() const;
+
+    // 3D 图形（v7）：可编辑图形 + 只读结果图形；左下角坐标轴由画布固定绘制
+    void setShapes3D(const std::vector<Frame3DGraphicBase*>& editable,
+                     const std::vector<Frame3DGraphicBase*>& results);
+    void setEdit3DEnabled(bool on);
+    PointCloudCanvas* canvas() const;
 
 private:
     void updateStats();

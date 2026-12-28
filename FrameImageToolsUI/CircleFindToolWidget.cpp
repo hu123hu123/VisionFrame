@@ -1,170 +1,121 @@
 #include "CircleFindToolWidget.h"
-#include "ui_CircleFindToolWidget.h"
 #include "CircleFindTool.h"
+#include "GraphicPropertyPage.h"
+#include "Frame2DGraphic.h"
 #include "FrameToolPlugin.h"
-#include "RoiImageViewWidget.h"
 
-#include <QDoubleSpinBox>
-#include <QFormLayout>
 #include <QLabel>
-#include <QSpinBox>
 #include <QVBoxLayout>
-#include <algorithm>
 
 CircleFindToolWidget::CircleFindToolWidget(CircleFindTool* tool, QWidget* parent)
     : ToolPanel(tool, parent)
-    , ui(new Ui::CircleFindToolWidget)
     , m_tool(tool)
 {
-    ui->setupUi(this);
-    setParamPage(ui->paramPage);
-    setResultPage(ui->resultPage);
+    auto makePage = [this](const QStringList& filter, const QString& hint, const QString& tabTitle)
+    {
+        auto* host = new QWidget(this);
+        auto* lay = new QVBoxLayout(host);
+        lay->setContentsMargins(0, 0, 0, 0);
+        lay->setSpacing(6);
+        auto* page = new GraphicPropertyPage(host);
+        page->setCompactMode(true);
+        page->setTypeEnabled(false);
+        page->setCreateTypeVisible(false);
+        page->setPropertyFilter(filter);
+        lay->addWidget(page);
+        auto* hintLabel = new QLabel(hint, host);
+        hintLabel->setWordWrap(true);
+        lay->addWidget(hintLabel);
+        lay->addStretch(1);
+        if (!tabTitle.isEmpty())
+            setParamTabName(tabTitle);
+        return page;
+    };
 
-    enableRoiEdit(true);
+    // 设置：边缘极性 / 对比度阈值（边缘阈值）/ 边缘选择
+    m_setPage = makePage(QStringList{ "polarity","edgeThreshold","edgeSelect" }, QString::fromUtf8("圆弧卡尺参数在「设置 / 卡尺设置」页调整；图像区始终显示卡尺与拟合圆，可直接拖手柄或空白处拖拽重建。"), QString::fromUtf8("设置"));
+    setParamPage(m_setPage->parentWidget());
 
-    connect(view(), &RoiImageViewWidget::roiChanged, this,
-        [this](const QRectF& r) {
-            if (m_updating)
-                return;
-            applyRoiToTool(r);
-        });
+    // 卡尺设置：卡尺数量与几何（与 VisionPro「卡尺设置」页对应）
+    m_caliperPage = makePage(QStringList{ "teeth","innerRadius","outerRadius","startAngle","sweepAngle","originX","originY" }, QString(), QString());
+    addToolPage(QString::fromUtf8("卡尺设置"), m_caliperPage->parentWidget());
+
+    // 结果页
+    auto* resultPage = new QWidget(this);
+    auto* rl = new QVBoxLayout(resultPage);
+    rl->setContentsMargins(4, 6, 4, 4);
+    m_summary = new QLabel(QString::fromUtf8("尚未执行"), resultPage);
+    m_summary->setWordWrap(true);
+    rl->addWidget(m_summary);
+    rl->addStretch(1);
+    setResultPage(resultPage);
 
     if (m_tool)
     {
-        syncFromTool();
-        const auto changed = [this]() { applyToTool(); };
-        for (QDoubleSpinBox* s : { ui->mDpSpin, ui->mMinDistSpin, ui->mParam1Spin, ui->mParam2Spin })
-            connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [changed](double) { changed(); });
-        for (QSpinBox* s : { ui->mMinRadiusSpin, ui->mMaxRadiusSpin, ui->mMaxCountSpin })
-            connect(s, QOverload<int>::of(&QSpinBox::valueChanged), this, [changed](int) { changed(); });
+        bindGraphics();
+        refreshResultPage();
+
+        // 属性页 ↔ 工具图形 ↔ 图像视图 双向同步
+        const auto onEdited = [this](GraphicPropertyPage* edited)
+        {
+            if (m_setPage) m_setPage->refreshValues();
+            if (m_caliperPage) m_caliperPage->refreshValues();
+            refreshGraphicsView();
+        };
+        connect(m_setPage, &GraphicPropertyPage::graphicEdited, this, [onEdited, this]() { onEdited(m_setPage); });
+        connect(m_caliperPage, &GraphicPropertyPage::graphicEdited, this, [onEdited, this]() { onEdited(m_caliperPage); });
+        for (GraphicPropertyPage* pg : { m_setPage, m_caliperPage })
+        {
+            connect(pg, &GraphicPropertyPage::createModeChanged, this, [this](int mode) {
+                setGraphicCreateMode(mode);
+                if (m_setPage) m_setPage->setCreateMode(mode);
+                if (m_caliperPage) m_caliperPage->setCreateMode(mode);
+            });
+        }
+        // 在图像区拖手柄/拖拽重建 → 回刷属性页
+        connect(this, &ToolPanel::graphicsEdited, this, [this]() {
+            if (m_setPage) m_setPage->refreshValues();
+            if (m_caliperPage) m_caliperPage->refreshValues();
+        });
     }
 }
 
-CircleFindToolWidget::~CircleFindToolWidget()
-{
-    delete ui;
-}
+CircleFindToolWidget::~CircleFindToolWidget() = default;
 
-void CircleFindToolWidget::syncFromTool()
-{
-    m_updating = true;
-    ui->mDpSpin->setValue(m_tool->dp());
-    ui->mMinDistSpin->setValue(m_tool->minDist());
-    ui->mParam1Spin->setValue(m_tool->param1());
-    ui->mParam2Spin->setValue(m_tool->param2());
-    ui->mMinRadiusSpin->setValue(m_tool->minRadius());
-    ui->mMaxRadiusSpin->setValue(m_tool->maxRadius());
-    ui->mMaxCountSpin->setValue(m_tool->maxCircles());
-    m_updating = false;
-}
-
-void CircleFindToolWidget::applyToTool()
-{
-    if (m_updating || !m_tool)
-        return;
-
-    m_tool->setDp(ui->mDpSpin->value());
-    m_tool->setMinDist(ui->mMinDistSpin->value());
-    m_tool->setParam1(ui->mParam1Spin->value());
-    m_tool->setParam2(ui->mParam2Spin->value());
-    m_tool->setMinRadius(ui->mMinRadiusSpin->value());
-    m_tool->setMaxRadius(ui->mMaxRadiusSpin->value());
-    m_tool->setMaxCircles(ui->mMaxCountSpin->value());
-
-    requestRefresh();
-}
-
-void CircleFindToolWidget::applyRoiToTool(const QRectF& r)
+void CircleFindToolWidget::bindGraphics()
 {
     if (!m_tool)
         return;
-
-    FRect roi;
-    roi.x = r.x();
-    roi.y = r.y();
-    roi.w = r.width();
-    roi.h = r.height();
-
+    std::vector<Frame2DGraphicBase*> g2;
+    for (int i = 0; i < m_tool->get2DGraphicCount(); ++i)
+        if (auto* g = m_tool->get2DGraphicBase(i))
+            g2.push_back(g);
     const cv::Mat img = currentImage();
-    if (!img.empty())
-    {
-        roi.x = std::max(0.0, roi.x);
-        roi.y = std::max(0.0, roi.y);
-        roi.w = std::min(roi.w, static_cast<double>(img.cols) - roi.x);
-        roi.h = std::min(roi.h, static_cast<double>(img.rows) - roi.y);
-    }
-
-    m_tool->setRoiRect(roi);
-    requestRefresh();
-}
-
-void CircleFindToolWidget::showRoi()
-{
-    if (!m_tool)
-        return;
-
-    FRect roi;
-    if (!m_tool->getRoiRect(&roi) || !roi.valid())
-        return;
-
-    m_updating = true;
-    view()->setRoi(QRectF(roi.x, roi.y, roi.w, roi.h));
-    m_updating = false;
-}
-
-void CircleFindToolWidget::ensureRoi()
-{
-    if (!m_tool)
-        return;
-
-    FRect roi;
-    if (m_tool->getRoiRect(&roi) && roi.valid())
-        return;
-
-    NodeData data;
-    if (!host() || !host()->fetchInput("InputImage", &data))
-        return;
-    const cv::Mat* img = std::any_cast<cv::Mat>(&data);
-    if (!img || img->empty())
-        return;
-
-    FRect def;
-    def.w = img->cols / 2.0;
-    def.h = img->rows / 2.0;
-    def.x = (img->cols - def.w) / 2.0;
-    def.y = (img->rows - def.h) / 2.0;
-    m_tool->setRoiRect(def);
-
-    m_updating = true;
-    view()->setRoi(QRectF(def.x, def.y, def.w, def.h));
-    m_updating = false;
+    const int w = img.empty() ? 0 : img.cols;
+    const int h = img.empty() ? 0 : img.rows;
+    if (m_setPage)
+        m_setPage->setGraphics2D(g2, 0, w, h);
+    if (m_caliperPage)
+        m_caliperPage->setGraphics2D(g2, 0, w, h);
 }
 
 void CircleFindToolWidget::onImageShown()
 {
-    ensureRoi();
-    showRoi();
-}
-
-void CircleFindToolWidget::beforeRun()
-{
-    ensureRoi();
+    const cv::Mat img = currentImage();
+    if (img.empty())
+        return;
+    if (m_setPage)
+        m_setPage->setImageSize(img.cols, img.rows);
+    if (m_caliperPage)
+        m_caliperPage->setImageSize(img.cols, img.rows);
+    bindGraphics();
 }
 
 void CircleFindToolWidget::refreshResultPage()
 {
-    if (!m_tool)
+    if (!m_tool || !m_summary)
         return;
-
-    if (currentImage().empty())
-    {
-        ui->mSummary->setText(QString::fromUtf8("尚未执行"));
-        return;
-    }
-
-    ui->mSummary->setText(QString::fromUtf8("找到圆：%1 个\n最大半径：%2 px")
-        .arg(m_tool->lastCount())
-        .arg(m_tool->lastRadius(), 0, 'f', 1));
+    m_summary->setText(QString::fromUtf8("圆心: (%1, %2)  半径: %3\n有效边点数: %4").arg(m_tool->lastCenterX(), 0, 'f', 2).arg(m_tool->lastCenterY(), 0, 'f', 2).arg(m_tool->lastRadius(), 0, 'f', 2).arg(m_tool->lastCount()));
 }
 
 VF_REGISTER_TOOL_EDITOR("CircleFindTool", CircleFindTool, CircleFindToolWidget);

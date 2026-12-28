@@ -1,9 +1,8 @@
 #include "ImageArithmeticTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <cmath>
 
 ImageArithmeticTool::ImageArithmeticTool() = default;
@@ -131,16 +130,16 @@ void ImageArithmeticTool::SaveParam(std::string strFilePath)
 
 std::string ImageArithmeticTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["opType"] = m_op;
     o["constant"] = m_constant;
     o["gain"] = m_gain;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ImageArithmeticTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_op = o["opType"].toInt(m_op);
     m_constant = o["constant"].toDouble(m_constant);
     m_gain = o["gain"].toDouble(m_gain);

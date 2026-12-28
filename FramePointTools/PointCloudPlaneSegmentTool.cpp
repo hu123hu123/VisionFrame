@@ -1,9 +1,8 @@
 #include "PointCloudPlaneSegmentTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/filters/extract_indices.h>
 #include <pcl/sample_consensus/method_types.h>
@@ -141,15 +140,15 @@ void PointCloudPlaneSegmentTool::SaveParam(std::string) {}
 
 std::string PointCloudPlaneSegmentTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["distanceThreshold"] = m_threshold;
     o["maxIterations"] = m_maxIter;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudPlaneSegmentTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_threshold = o["distanceThreshold"].toDouble(m_threshold);
     m_maxIter = o["maxIterations"].toInt(m_maxIter);
 }

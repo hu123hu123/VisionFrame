@@ -5,7 +5,8 @@
 #include <string>
 #include <vector>
 
-class QProcess;
+// 脚本宿主子进程（平台原生实现，定义在 ScriptTool.cpp；不依赖 Qt）
+struct ScriptHostProcess;
 
 // C# 脚本工具：脚本在独立 .NET 进程里执行，通过 stdin/stdout 行式 JSON 通信。
 //
@@ -63,5 +64,5 @@ private:
     int         m_timeoutMs{ 5000 };
     std::string m_lastError;
 
-    std::unique_ptr<QProcess> m_host;
+    std::unique_ptr<ScriptHostProcess> m_host;
 };

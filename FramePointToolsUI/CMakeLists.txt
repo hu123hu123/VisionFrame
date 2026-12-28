@@ -21,6 +21,8 @@ target_include_directories(FramePointToolsUI PUBLIC
     ${OpenCV_INCLUDE_DIRS}
 )
 
+target_compile_definitions(FramePointToolsUI PRIVATE VF_UI_EDITOR_PLUGIN)
+
 target_link_libraries(FramePointToolsUI PUBLIC
     FrameToolRegistry
     FarmeToolBase

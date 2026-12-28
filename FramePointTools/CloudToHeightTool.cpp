@@ -1,9 +1,8 @@
 #include "CloudToHeightTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <opencv2/core.hpp>
 
@@ -207,16 +206,16 @@ void CloudToHeightTool::SaveParam(std::string) {}
 
 std::string CloudToHeightTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["resolution"] = m_resolution;
     o["minZ"] = m_minZ;
     o["maxZ"] = m_maxZ;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void CloudToHeightTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_resolution = o["resolution"].toDouble(m_resolution);
     m_minZ = o["minZ"].toDouble(m_minZ);
     m_maxZ = o["maxZ"].toDouble(m_maxZ);

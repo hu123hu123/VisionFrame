@@ -4,6 +4,8 @@
 #include "FrameToolPlugin.h"
 #include "RoiImageViewWidget.h"
 #include "ImageViewWidget.h"
+#include "GraphicPropertyPage.h"
+#include "Frame2DGraphic.h"
 
 #include <QApplication>
 #include <QDoubleSpinBox>
@@ -29,22 +31,53 @@ TemplateMatchToolWidget::TemplateMatchToolWidget(TemplateMatchTool* tool, QWidge
 {
     ui->setupUi(this);
     setParamPage(ui->paramPage);
-    setResultPage(ui->resultPage);
+    setParamTabName(QString::fromUtf8("训练参数"));
 
-    enableRoiEdit(true); // 训练时在图像区框选模板
+    // 训练区域与原点页（对齐 VisionPro：区域形状=旋转矩形、选择模式 原点/中心/3 点、
+    // 原点/边长/旋转/倾斜、适应图像/中心原点）；图像区始终显示并可直接拖手柄调整
+    auto* regionHost = new QWidget(this);
+    auto* regionLay = new QVBoxLayout(regionHost);
+    regionLay->setContentsMargins(0, 0, 0, 0);
+    regionLay->setSpacing(6);
+    m_regionPage = new GraphicPropertyPage(regionHost);
+    m_regionPage->setCompactMode(true);
+    m_regionPage->setTypeEnabled(false);
+    m_regionPage->setCreateTypeVisible(false);
+    m_regionPage->setPropertyFilter(QStringList{ "originX", "originY", "sizeX", "sizeY", "rotation", "skew" });
+    regionLay->addWidget(m_regionPage);
+    auto* regionHint = new QLabel(QString::fromUtf8(
+        "在图像区拖动手柄调整训练区域（空白处按选择模式拖拽/点 3 点可重建区域）；"
+        "「中心原点」把原点置于区域中心。"), regionHost);
+    regionHint->setWordWrap(true);
+    regionLay->addWidget(regionHint);
+    regionLay->addStretch(1);
+    addToolPage(QString::fromUtf8("训练区域与原点"), regionHost);
+    setResultPage(ui->resultPage);
 
     connect(ui->m_browseBtn, &QPushButton::clicked, this, [this]() { browseTrainImage(); });
     connect(ui->m_trainBtn, &QPushButton::clicked, this, [this]() { trainTemplate(); });
     connect(ui->m_trainPathEdit, &QLineEdit::editingFinished, this,
         [this]() { loadTrainImage(ui->m_trainPathEdit->text()); });
 
-    connect(view(), &RoiImageViewWidget::roiChanged, this,
-        [this](const QRectF& r) {
-            if (m_updating || r.isEmpty() || !m_inTrainMode)
-                return;
+    if (m_tool && m_regionPage)
+    {
+        std::vector<Frame2DGraphicBase*> g2 = { m_tool->get2DGraphicBase(0) };
+        m_regionPage->setGraphics2D(g2, 0, 0, 0);
+        connect(m_regionPage, &GraphicPropertyPage::graphicEdited, this, [this]() {
+            refreshGraphicsView();
             invalidateMatcher();
-            ui->m_trainStatus->setText(QString::fromUtf8("已框选模板区域，点「训练模板」生成特征"));
+            ui->m_trainStatus->setText(QString::fromUtf8("已调整训练区域，点「训练模板」生成特征"));
         });
+        connect(m_regionPage, &GraphicPropertyPage::createModeChanged, this, [this](int mode) {
+            setGraphicCreateMode(mode);
+        });
+        connect(this, &ToolPanel::graphicsEdited, this, [this]() {
+            if (m_regionPage)
+                m_regionPage->refreshValues();
+            invalidateMatcher();
+            ui->m_trainStatus->setText(QString::fromUtf8("已调整训练区域，点「训练模板」生成特征"));
+        });
+    }
 
     // 训练参数：改了模板就失效
     const auto trainChanged = [this]() {
@@ -178,14 +211,14 @@ void TemplateMatchToolWidget::loadTrainImage(const QString& path)
     m_inTrainMode = true;
     invalidateMatcher();
 
-    enableRoiEdit(true);
+    if (m_regionPage)
+        m_regionPage->setImageSize(img.cols, img.rows);
     view()->setImage(matToQImage(img));
-    m_updating = true;
-    view()->setRoi(QRectF());
-    m_updating = false;
     view()->fitToWindow();
+    syncGraphics();
+    refreshGraphicsView();
 
-    ui->m_trainStatus->setText(QString::fromUtf8("已加载训练图像 %1×%2，请在图像区框选目标")
+    ui->m_trainStatus->setText(QString::fromUtf8("已加载训练图像 %1×%2，请调整训练区域后点「训练模板」")
         .arg(img.cols).arg(img.rows));
 }
 
@@ -197,22 +230,43 @@ void TemplateMatchToolWidget::trainTemplate()
         return;
     }
 
-    const QRectF roiF = view()->roiRect();
-    if (roiF.isEmpty() || roiF.width() < 8.0 || roiF.height() < 8.0)
+    Frame2DGraphicBase* region = m_tool ? m_tool->get2DGraphicBase(0) : nullptr;
+    if (!region)
     {
-        ui->m_trainStatus->setText(QString::fromUtf8("请先在图像区框选目标作为模板（至少 8×8）"));
+        ui->m_trainStatus->setText(QString::fromUtf8("训练区域缺失"));
         return;
     }
-
-    const QRect r = roiF.toRect().intersected(QRect(0, 0, m_trainImage.cols, m_trainImage.rows));
-    if (r.isEmpty())
+    // 训练区域（旋转/倾斜矩形，4 角点：0=TL 1=TR 2=BR 3=BL）
+    const std::vector<double> ol = region->outline();
+    if (ol.size() < 8)
     {
-        ui->m_trainStatus->setText(QString::fromUtf8("模板区域越界"));
+        ui->m_trainStatus->setText(QString::fromUtf8("训练区域无效"));
         return;
     }
-
-    m_template = m_trainImage(cv::Rect(r.x(), r.y(), r.width(), r.height())).clone();
-    m_templateRoi = cv::Rect(r.x(), r.y(), r.width(), r.height());
+    const cv::Point2f p0(static_cast<float>(ol[0]), static_cast<float>(ol[1]));
+    const cv::Point2f p1(static_cast<float>(ol[2]), static_cast<float>(ol[3]));
+    const cv::Point2f p3(static_cast<float>(ol[6]), static_cast<float>(ol[7]));
+    const double pw = std::hypot(p1.x - p0.x, p1.y - p0.y);
+    const double ph = std::hypot(p3.x - p0.x, p3.y - p0.y);
+    if (pw < 8.0 || ph < 8.0)
+    {
+        ui->m_trainStatus->setText(QString::fromUtf8("训练区域太小（至少 8×8 像素）"));
+        return;
+    }
+    const int tw = std::max(1, static_cast<int>(std::lround(pw)));
+    const int th = std::max(1, static_cast<int>(std::lround(ph)));
+    // 训练图 → 模板（拉正 patch）：3 点仿射，支持旋转与倾斜
+    const cv::Point2f srcTri[3] = { p0, p1, p3 };
+    const cv::Point2f dstTri[3] = { cv::Point2f(0.0f, 0.0f), cv::Point2f(tw - 1.0f, 0.0f), cv::Point2f(0.0f, th - 1.0f) };
+    const cv::Mat M = cv::getAffineTransform(srcTri, dstTri);
+    cv::Mat patch;
+    cv::warpAffine(m_trainImage, patch, M, cv::Size(tw, th), cv::INTER_LINEAR, cv::BORDER_REPLICATE);
+    if (patch.empty())
+    {
+        ui->m_trainStatus->setText(QString::fromUtf8("训练区域裁剪失败"));
+        return;
+    }
+    m_template = patch;
     const vfsm::TrainParams params = trainParams();
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -236,12 +290,14 @@ void TemplateMatchToolWidget::trainTemplate()
     cv::Mat preview = m_trainImage.clone();
     if (preview.channels() == 1)
         cv::cvtColor(preview, preview, cv::COLOR_GRAY2BGR);
+    // 特征点从模板坐标映射回训练图（旋转/倾斜区域按 3 点基向量变换）
+    const cv::Point2f eu(static_cast<float>((p1.x - p0.x) / pw), static_cast<float>((p1.y - p0.y) / pw));
+    const cv::Point2f ev(static_cast<float>((p3.x - p0.x) / ph), static_cast<float>((p3.y - p0.y) / ph));
     for (const cv::Point2f& p : m_matcher->previewFeatures())
     {
-        const cv::Point pt(cvRound(p.x) + m_templateRoi.x, cvRound(p.y) + m_templateRoi.y);
-        cv::circle(preview, pt, 1, cv::Scalar(0, 0, 255), -1, cv::LINE_AA);
+        const cv::Point2f tp = p0 + eu * p.x + ev * p.y;
+        cv::circle(preview, cv::Point(cvRound(tp.x), cvRound(tp.y)), 1, cv::Scalar(0, 0, 255), -1, cv::LINE_AA);
     }
-    cv::rectangle(preview, m_templateRoi, cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
     m_trainPreview = preview;
     showTrainPreview();
 
@@ -264,13 +320,9 @@ void TemplateMatchToolWidget::showTrainPreview()
         return;
 
     m_inTrainMode = true;
-    enableRoiEdit(true);
     view()->setImage(matToQImage(m_trainPreview));
-
-    m_updating = true;
-    view()->setRoi(QRectF(m_templateRoi.x, m_templateRoi.y,
-                          m_templateRoi.width, m_templateRoi.height));
-    m_updating = false;
+    syncGraphics();
+    refreshGraphicsView();
 }
 
 void TemplateMatchToolWidget::beforeRun()
@@ -279,11 +331,16 @@ void TemplateMatchToolWidget::beforeRun()
     if (m_inTrainMode)
     {
         m_inTrainMode = false;
-        enableRoiEdit(false);
-        m_updating = true;
-        view()->setRoi(QRectF());
-        m_updating = false;
     }
+}
+
+void TemplateMatchToolWidget::onImageShown()
+{
+    if (!m_regionPage)
+        return;
+    const cv::Mat img = !m_trainImage.empty() ? m_trainImage : currentImage();
+    if (!img.empty())
+        m_regionPage->setImageSize(img.cols, img.rows);
 }
 
 void TemplateMatchToolWidget::drawOverlay(cv::Mat& canvas)

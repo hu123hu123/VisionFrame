@@ -1,9 +1,8 @@
 #include "PixelStatTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 PixelStatTool::PixelStatTool() = default;
@@ -146,17 +145,17 @@ void PixelStatTool::SaveParam(std::string strFilePath)
 
 std::string PixelStatTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["x"] = m_roi.x;
     o["y"] = m_roi.y;
     o["width"] = m_roi.w;
     o["height"] = m_roi.h;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PixelStatTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_roi.x = o["x"].toDouble(m_roi.x);
     m_roi.y = o["y"].toDouble(m_roi.y);
     m_roi.w = o["width"].toDouble(m_roi.w);

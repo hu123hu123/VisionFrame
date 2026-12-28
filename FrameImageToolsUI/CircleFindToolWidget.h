@@ -1,16 +1,16 @@
 #pragma once
 #include "ToolPanel.h"
 
-namespace Ui {
-class CircleFindToolWidget;
-}
-
-class QDoubleSpinBox;
 class QLabel;
-class QSpinBox;
+class GraphicPropertyPage;
 class CircleFindTool;
 
-// 圆查找参数面板：图像区框 ROI，参数调霍夫圆。
+// CircleFind 工具面板（对齐 VisionPro 编辑控件页签）：
+//   设置     —— 边缘极性 / 对比度阈值 / 边缘选择（内嵌图形属性，改完即生效）
+//   卡尺设置 —— 卡尺几何与卡尺数量（内嵌图形属性，改完即生效）
+//   结果     —— 最近一次执行摘要
+//   终端     —— 输入/输出终端
+// 图像区始终显示卡尺图形（搜索框/卡齿/边点/拟合结果），可直接拖手柄编辑。
 class CircleFindToolWidget : public ToolPanel
 {
     Q_OBJECT
@@ -21,16 +21,12 @@ public:
 protected:
     void refreshResultPage() override;
     void onImageShown() override;
-    void beforeRun() override;
 
 private:
-    void syncFromTool();
-    void applyToTool();
-    void applyRoiToTool(const QRectF& r);
-    void showRoi();
-    void ensureRoi();
+    void bindGraphics();
 
-    Ui::CircleFindToolWidget* ui{ nullptr };
     CircleFindTool* m_tool{ nullptr };
-    bool            m_updating{ false };
+    GraphicPropertyPage* m_setPage{ nullptr };
+    GraphicPropertyPage* m_caliperPage{ nullptr };
+    QLabel*              m_summary{ nullptr };
 };

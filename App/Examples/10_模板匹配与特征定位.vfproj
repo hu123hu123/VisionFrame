@@ -197,17 +197,7 @@
             "x": 200,
             "y": 600,
             "params": {
-              "dp": 1.2,
-              "minDist": 80.0,
-              "param1": 100.0,
-              "param2": 20.0,
-              "minRadius": 25,
-              "maxRadius": 65,
-              "maxCircles": 5,
-              "x": 0.0,
-              "y": 0.0,
-              "width": 0.0,
-              "height": 0.0
+              "graphic": "{\"type\":\"CircleCaliper\",\"nums\":{\"originX\":320.0,\"originY\":300.0,\"innerRadius\":38.0,\"outerRadius\":48.0,\"startAngle\":0.0,\"sweepAngle\":360.0,\"teeth\":32.0,\"polarity\":1.0,\"edgeThreshold\":20.0,\"edgeSelect\":1.0},\"color\":0,\"lineWidth\":1.0,\"filled\":false,\"visible\":true}"
             }
           },
           {

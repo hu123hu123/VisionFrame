@@ -57,6 +57,22 @@ void PointCloudView::setGraphics(const CloudGraphics& g)
     ui->m_canvas->setGraphics(g);
 }
 
+void PointCloudView::setShapes3D(const std::vector<Frame3DGraphicBase*>& editable,
+                                 const std::vector<Frame3DGraphicBase*>& results)
+{
+    ui->m_canvas->setShapes3D(editable, results);
+}
+
+void PointCloudView::setEdit3DEnabled(bool on)
+{
+    ui->m_canvas->setEdit3DEnabled(on);
+}
+
+PointCloudCanvas* PointCloudView::canvas() const
+{
+    return ui->m_canvas;
+}
+
 void PointCloudView::setColorMode(int mode)
 {
     const int idx = ui->m_colorCombo->findData(mode);

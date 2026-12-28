@@ -1,9 +1,8 @@
 #include "ImageThresholdTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 ImageThresholdTool::ImageThresholdTool() = default;
@@ -102,19 +101,19 @@ void ImageThresholdTool::SaveParam(std::string strFilePath)
 
 std::string ImageThresholdTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["mode"] = m_mode;
     o["threshold"] = m_threshold;
     o["maxValue"] = m_maxValue;
     o["inverse"] = m_inverse;
     o["blockSize"] = m_blockSize;
     o["c"] = m_c;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ImageThresholdTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_mode = o["mode"].toInt(m_mode);
     m_threshold = o["threshold"].toDouble(m_threshold);
     m_maxValue = o["maxValue"].toInt(m_maxValue);

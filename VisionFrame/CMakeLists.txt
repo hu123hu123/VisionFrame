@@ -56,6 +56,7 @@ add_executable(VisionFrame WIN32
 
 if(WIN32)
     target_compile_definitions(VisionFrame PRIVATE
+    VF_UI_EDITOR_PLUGIN
         _WINDOWS
         WIN32_LEAN_AND_MEAN
     )

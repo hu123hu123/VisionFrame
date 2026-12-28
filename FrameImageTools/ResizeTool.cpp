@@ -1,9 +1,8 @@
 #include "ResizeTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 ResizeTool::ResizeTool() = default;
@@ -78,18 +77,18 @@ void ResizeTool::SaveParam(std::string strFilePath)
 
 std::string ResizeTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["mode"] = m_mode;
     o["scale"] = m_scale;
     o["width"] = m_width;
     o["height"] = m_height;
     o["interpolation"] = m_interp;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ResizeTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_mode = o["mode"].toInt(m_mode);
     m_scale = o["scale"].toDouble(m_scale);
     m_width = o["width"].toInt(m_width);

@@ -1,9 +1,8 @@
 #include "PointCloudVoxelTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/filters/voxel_grid.h>
 
@@ -97,14 +96,14 @@ void PointCloudVoxelTool::SaveParam(std::string) {}
 
 std::string PointCloudVoxelTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["leafSize"] = m_leafSize;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudVoxelTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_leafSize = o["leafSize"].toDouble(m_leafSize);
 }
 

@@ -1,9 +1,8 @@
 #include "DistanceMeasureTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 #include <cmath>
 
@@ -133,17 +132,17 @@ void DistanceMeasureTool::SaveParam(std::string strFilePath)
 
 std::string DistanceMeasureTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["p1x"] = m_p1x;
     o["p1y"] = m_p1y;
     o["p2x"] = m_p2x;
     o["p2y"] = m_p2y;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void DistanceMeasureTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_p1x = o["p1x"].toDouble(m_p1x);
     m_p1y = o["p1y"].toDouble(m_p1y);
     m_p2x = o["p2x"].toDouble(m_p2x);

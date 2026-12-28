@@ -1,9 +1,8 @@
 #include "BranchTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <cmath>
 
 BranchTool::BranchTool() = default;
@@ -144,16 +143,16 @@ void BranchTool::SaveParam(std::string strFilePath)
 
 std::string BranchTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["compare"] = m_compare;
     o["threshold"] = m_threshold;
     o["fallbackValue"] = m_fallback;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void BranchTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_compare = o["compare"].toInt(m_compare);
     m_threshold = o["threshold"].toDouble(m_threshold);
     m_fallback = o["fallbackValue"].toDouble(m_fallback);

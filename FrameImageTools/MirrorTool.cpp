@@ -1,9 +1,8 @@
 #include "MirrorTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/core.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 MirrorTool::MirrorTool() = default;
 MirrorTool::~MirrorTool() = default;
@@ -73,14 +72,14 @@ void MirrorTool::SaveParam(std::string strFilePath)
 
 std::string MirrorTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["direction"] = m_direction;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void MirrorTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_direction = o["direction"].toInt(m_direction);
 }
 

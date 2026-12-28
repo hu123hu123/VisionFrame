@@ -1,13 +1,15 @@
 #pragma once
 #include "FrameToolBase.h"
+#include "Frame2DGraphic.h"
 
-#include <opencv2/core.hpp>
+#include <memory>
+#include <string>
 #include <vector>
 
-// 边缘查找（对齐 VisionMaster「边缘查找」模块的卡尺投影思想）：
-// 在 ROI 内沿指定方向逐行/逐列扫描灰度梯度，取第一个超过阈值的点作为边点，
-// 再用这些边点拟合直线。ROI 经 FrameToolBase 的 ROI 契约与面板同步。
-// 输出：OutputImage（边点 + 拟合线）、PointCount(Int)、Angle(Double，拟合线角度)。
+// 边缘查找（独立工具，不并入直线查找）：卡尺投影思想找边 + 拟合直线。
+// 自身复用 CaliperCore + 直线卡尺图形（旧 ScanDirection 语义由默认卡尺方向体现：
+// 水平扫描=找竖边=卡尺方向 90°，垂直扫描=找横边=卡尺方向 0°）。
+// 输出：OutputImage（边点 + 拟合线）、PointCount(Int)、Angle(Double)。
 class EdgeFindTool : public FrameToolBase
 {
 public:
@@ -37,31 +39,23 @@ public:
     std::string SaveParamsToJson() const override;
     void LoadParamsFromJson(const std::string& json) override;
 
-    bool getRoiRect(FRect* out) const override;
-    void setRoiRect(const FRect& r) override;
+    // 图形契约：唯一可编辑图形 = 直线卡尺
+    int get2DGraphicCount() const override { return 1; }
+    Frame2DGraphicBase* get2DGraphicBase(int index) const override;
+    void set2DGraphicBase(int index, Frame2DGraphicBase* g) override;
+    int get2DResultGraphicCount() const override;
+    Frame2DGraphicBase* get2DResultGraphicBase(int index) const override;
 
-    int  scanDirection() const { return m_direction; }
-    void setScanDirection(int v) { m_direction = v; }
+    Frame2DGraphicLineCaliper* caliper() const;
 
-    int  polarity() const { return m_polarity; }
-    void setPolarity(int v) { m_polarity = v; }
-
-    double threshold() const { return m_threshold; }
-    void   setThreshold(double v) { m_threshold = v; }
-
-    int  blurSize() const { return m_blurSize; }
-    void setBlurSize(int v) { m_blurSize = v; }
-
-    const std::vector<cv::Point2f>& lastEdgePoints() const { return m_edgePoints; }
     double lastAngle() const { return m_angle; }
+    int    lastPointCount() const { return m_count; }
+    std::string LastError() const override { return m_lastError; }
 
 private:
-    int    m_direction{ Horizontal };
-    int    m_polarity{ Any };
-    double m_threshold{ 20.0 };  // 相邻像素灰度差（0..255）
-    int    m_blurSize{ 1 };      // 扫描前平滑核，抑制噪声
-
-    FRect m_roi;                 // 搜索区域；invalid 表示全图
-    std::vector<cv::Point2f> m_edgePoints;
-    double m_angle{ 0.0 };
+    std::unique_ptr<Frame2DGraphicBase> m_graphic;
+    std::unique_ptr<Frame2DGraphicBase> m_resultLabel;
+    int         m_count{ 0 };
+    double      m_angle{ 0.0 };
+    std::string m_lastError;
 };

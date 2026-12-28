@@ -2,9 +2,7 @@
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QString>
+#include "FJson.h"
 #include <string>
 
 FormatTool::FormatTool() = default;
@@ -76,14 +74,23 @@ ToolResult FormatTool::execute(const std::map<std::string, NodeData>& in, std::m
 {
     out.clear();
 
-    QString text = QString::fromStdString(m_format);
+    // 占位符 {0} {1} ... 逐个替换为对应输入值（固定小数位，纯 std::string 实现）
+    std::string text = m_format;
     for (int i = 0; i < requiredInputCount(); ++i)
     {
         const double v = takeNumber(in, "V" + std::to_string(i));
-        text.replace(QStringLiteral("{%1}").arg(i), QString::number(v, 'f', m_decimals));
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%.*f", m_decimals < 0 ? 0 : m_decimals, v);
+        const std::string ph = "{" + std::to_string(i) + "}";
+        size_t pos = 0;
+        while ((pos = text.find(ph, pos)) != std::string::npos)
+        {
+            text.replace(pos, ph.size(), buf);
+            pos += std::char_traits<char>::length(buf);
+        }
     }
 
-    m_lastText = text.toStdString();
+    m_lastText = text;
 
     cv::Mat canvas;
     auto it = in.find("InputImage");
@@ -121,16 +128,16 @@ void FormatTool::SaveParam(std::string strFilePath)
 
 std::string FormatTool::SaveParamsToJson() const
 {
-    QJsonObject o;
-    o["format"] = QString::fromStdString(m_format);
+    FJsonObject o;
+    o["format"] = FString(m_format);
     o["decimals"] = m_decimals;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void FormatTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
-    m_format = o["format"].toString(QString::fromStdString(m_format)).toStdString();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
+    m_format = o["format"].toString(FString(m_format)).toStdString();
     m_decimals = o["decimals"].toInt(m_decimals);
     // 终端数量不再存参数，由 format 自动推导（旧工程里的 inputCount 字段直接忽略）
 }

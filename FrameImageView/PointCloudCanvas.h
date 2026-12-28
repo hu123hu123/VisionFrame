@@ -11,7 +11,10 @@
 
 #include "FrameImageViewExport.h"
 #include "CloudGraphics.h"
+#include "Frame3DGraphic.h"
 #include "PointCloud.h"
+
+#include <vector>
 
 // 点云画布（Z 轴朝上的轨道相机）：左键拖动旋转、右键拖动平移、滚轮缩放、双击复位。
 // 纯自绘画布（无 .ui）：显示控制条与说明在容器 PointCloudView 里。
@@ -44,7 +47,26 @@ public:
 
     void resetView();
 
+    // ---- 3D 图形（v7）：工具图形 + 只读结果图形，屏幕叠加渲染、屏幕空间拾取 ----
+    void setShapes3D(const std::vector<Frame3DGraphicBase*>& editable,
+                     const std::vector<Frame3DGraphicBase*>& results);
+    void setEdit3DEnabled(bool on) { m_edit3D = on; }
+    bool edit3DEnabled() const { return m_edit3D; }
+    int  selected3DShape() const { return m_sel3D; }
+    void select3DShape(int index);
+    void refreshShapes3D();
+
+    // 相机辅助（供面板做「盒内点」预览等）
+    QMatrix4x4 viewProjection() const;
+    bool projectPoint(const QVector3D& p, QPointF& screen) const;
+    bool unprojectToPlane(const QPointF& screen, const QVector3D& planePoint,
+                          const QVector3D& planeNormal, QVector3D& out) const;
+
     QSize sizeHint() const override { return QSize(320, 240); }
+
+signals:
+    void shape3DSelected(int index); // -1 = 无
+    void shape3DEdited(int index);   // 可编辑图形被拖动（几何已改写）
 
 protected:
     void initializeGL() override;
@@ -61,6 +83,13 @@ private:
     void rebuildVertices();
     void uploadIfNeeded();
     void fitCameraForBounds();
+    void computeCamera(QMatrix4x4& view, QMatrix4x4& proj) const;
+    bool projectWith(const QMatrix4x4& mvp, const QVector3D& p, QPointF& screen, float* depth = nullptr) const;
+    void paint3DOverlay(QPainter& p, const QMatrix4x4& proj, const QMatrix4x4& view);
+    void paintAxisGizmo(QPainter& p, const QMatrix4x4& view);
+    void collectSegments(const Frame3DGraphicBase* g, std::vector<std::pair<QVector3D, QVector3D>>& segs) const;
+    int  hitHandle3D(const QPointF& pos, int& shapeIndex) const;
+    int  hitBody3D(const QPointF& pos) const;
 
     FPointCloudPtr m_cloud;
     QVector<float> m_vertices; // x y z r g b 每点 6 个 float
@@ -89,4 +118,14 @@ private:
     QPoint  m_lastMousePos;
     bool    m_orbiting{ false };
     bool    m_panning{ false };
+
+    // 3D 图形与交互状态
+    std::vector<Frame3DGraphicBase*> m_shapes3D;   // 可编辑（非拥有）
+    std::vector<Frame3DGraphicBase*> m_results3D;  // 只读（非拥有）
+    bool m_edit3D{ true };
+    int  m_sel3D{ -1 };
+    int  m_dragHandle3D{ -1 };
+    int  m_dragShape3D{ -1 };
+    QVector3D m_dragPlanePoint;
+    QVector3D m_dragLastHit;
 };

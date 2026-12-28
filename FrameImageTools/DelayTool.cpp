@@ -1,9 +1,8 @@
 #include "DelayTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <chrono>
 #include <thread>
 
@@ -85,14 +84,14 @@ void DelayTool::SaveParam(std::string strFilePath)
 
 std::string DelayTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["delayMs"] = m_delayMs;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void DelayTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_delayMs = o["delayMs"].toInt(m_delayMs);
 }
 

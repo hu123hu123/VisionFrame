@@ -307,15 +307,15 @@ VisionFrame::VisionFrame(QWidget* parent)
                 return;
             QMenu menu(this);
             QMenu* toolMenu = menu.addMenu(QString::fromUtf8("添加工具"));
-            for (const QString& cat : ToolFactory::instance().categories())
+            for (const std::string& catStd : ToolFactory::instance().categories())
             {
-                QMenu* sub = toolMenu->addMenu(cat);
+                QMenu* sub = toolMenu->addMenu(QString::fromStdString(catStd));
                 for (const ToolEntry& e : ToolFactory::instance().tools())
                 {
-                    if (e.category != cat)
+                    if (e.category != catStd)
                         continue;
-                    QAction* act = sub->addAction(e.displayName);
-                    const QString typeId = e.typeId;
+                    QAction* act = sub->addAction(QString::fromStdString(e.displayName));
+                    const QString typeId = QString::fromStdString(e.typeId);
                     connect(act, &QAction::triggered, this,
                         [this, typeId, scenePos]() { m_editorScene->addNode(typeId, scenePos); });
                 }
@@ -707,7 +707,7 @@ void VisionFrame::onNodeEditRequested(const QString& nodeId)
     // ---- 界面与执行分离 ----
     // 面板操作的是一份「参数副本」，不是执行线程手上的实例。
     // 关闭对话框后再整体替换 node->tool；执行线程持着旧的 shared_ptr 跑完本轮，无竞争。
-    FrameToolBase* editCopy = ToolFactory::instance().create(node->toolTypeId);
+    FrameToolBase* editCopy = ToolFactory::instance().create(node->toolTypeId.toStdString());
     if (!editCopy)
         return;
     editCopy->LoadParamsFromJson(node->tool->SaveParamsToJson());
@@ -730,8 +730,8 @@ void VisionFrame::onNodeEditRequested(const QString& nodeId)
 
             QDialog dlg(this);
             dlg.setWindowTitle(node->title);
-            if (const ToolEntry* entry = ToolFactory::instance().find(node->toolTypeId))
-                dlg.setWindowIcon(ToolIcons::icon(entry->icon, 24));
+            if (const ToolEntry* entry = ToolFactory::instance().find(node->toolTypeId.toStdString()))
+                dlg.setWindowIcon(ToolIcons::icon(QString::fromStdString(entry->icon), 24));
             dlg.resize(980, 720);
             auto* lay = new QVBoxLayout(&dlg);
             lay->addWidget(w); // 容器接管控件（编辑器即控件，随对话框销毁）

@@ -1,9 +1,8 @@
 #include "PointCloudCompareTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/kdtree/kdtree_flann.h>
 
@@ -138,14 +137,14 @@ void PointCloudCompareTool::SaveParam(std::string) {}
 
 std::string PointCloudCompareTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["threshold"] = m_threshold;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudCompareTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_threshold = o["threshold"].toDouble(m_threshold);
 }
 

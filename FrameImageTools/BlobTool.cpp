@@ -1,9 +1,8 @@
 #include "BlobTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 BlobTool::BlobTool() = default;
@@ -142,19 +141,19 @@ void BlobTool::SaveParam(std::string strFilePath)
 
 std::string BlobTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["otsu"] = m_otsu;
     o["threshold"] = m_threshold;
     o["inverse"] = m_inverse;
     o["minArea"] = m_minArea;
     o["maxArea"] = m_maxArea;
     o["maxCount"] = m_maxCount;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void BlobTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_otsu = o["otsu"].toBool(m_otsu);
     m_threshold = o["threshold"].toDouble(m_threshold);
     m_inverse = o["inverse"].toBool(m_inverse);

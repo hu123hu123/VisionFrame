@@ -11,6 +11,7 @@
 #include "FrameToolBase.h"
 
 class RoiImageViewWidget;
+class ShapeViewWidget;
 
 namespace Ui {
 class ToolPanel;
@@ -53,10 +54,18 @@ protected:
     FrameToolBase*      tool() const { return m_tool; }
     IToolEditorHost*    host() const { return m_host; }
     RoiImageViewWidget* view() const;
+    ShapeViewWidget*    shapeView() const;
+    // 把工具的图形（可编辑 + 只读结果）同步到图形视图（区域/卡尺/标签始终显示并可拖动）
+    void syncGraphics();
+    void refreshGraphicsView();             // 图形数据变化后重绘（属性页编辑后调用）
+    void setGraphicCreateMode(int mode);    // 视图新建方式：0=原点 1=中心 2=3 点
 
     // 装配参数/结果页（基类负责加 Tab；重复调用会替换）
     void setParamPage(QWidget* page);
     void setResultPage(QWidget* page);
+    // VisionPro 式页签：重命名「参数」页（如 设置 / 训练参数），在「结果」之前追加工具自定义页（如 卡尺设置 / 训练区域与原点）
+    void setParamTabName(const QString& title);
+    void addToolPage(const QString& title, QWidget* page);
 
     void setRunEnabled(bool on);
     void setRunText(const QString& text);
@@ -95,6 +104,10 @@ protected:
 
     // 子类在改变终端数量后调用：告诉宿主「终端变了」
     void notifyPortsChanged() { m_portsChanged = true; refreshTerminalPage(); }
+
+signals:
+    // 视图里拖动/新建图形导致工具图形变化（子类可刷新自己的控件）
+    void graphicsEdited();
 
 private:
     // 重建「记录」下拉（输入/输出图像终端；保留/挑选默认记录）

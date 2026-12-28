@@ -13,7 +13,7 @@ add_library(FrameToolRegistry SHARED
 target_compile_definitions(FrameToolRegistry PRIVATE FRAMETOOLREGISTRY_EXPORTS)
 
 # 仅依赖 Qt Core（QString/QVector/QMap）；FrameToolBase/QWidget 仅前向声明，不参与链接
-target_link_libraries(FrameToolRegistry PUBLIC Qt5::Core)
+target_link_libraries(FrameToolRegistry PRIVATE Qt5::Core)
 
 # 仅依赖 Qt Core（QString/QVector/QMap）；FrameToolBase/QWidget 仅前向声明，不参与链接
 # ToolEditorHost.h 需要 NodeData（std::any）/ ToolResult 的完整定义，故把头文件目录加进来（不链接）

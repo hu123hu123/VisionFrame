@@ -7,6 +7,7 @@
 #include "ToolEditorHost.h"
 
 class FrameToolBase;
+class GraphicPropertyPage;
 
 namespace Ui {
 class PointCloudToolWidget;
@@ -49,6 +50,7 @@ private:
         LineFit,
         Section,
         Registration,
+        Caliper3D,
         Compare,
         HeightCalc,
         Volume,
@@ -74,6 +76,7 @@ private:
     void updateDisplay();
     void autoRunIfReady();
     void showStatus(const QString& text, bool error = false);
+    void sync3DGraphics();       // 把工具的 3D 图形同步到点云画布与参数栏内嵌图形页
 
     Ui::PointCloudToolWidget* ui{ nullptr };
     FrameToolBase*            m_tool{ nullptr };
@@ -81,4 +84,6 @@ private:
     Kind                      m_kind{ Kind::Unknown };
     bool                      m_updating{ false };
     bool                      m_recordUserChosen{ false }; // 手动选过记录后，重建时保留其选择
+    GraphicPropertyPage*      m_graphicPage{ nullptr };
+    QWidget*                  m_graphicBox{ nullptr };
 };

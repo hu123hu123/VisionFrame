@@ -12,13 +12,11 @@ add_library(FrameImageToolsUI SHARED
     AngleMeasureToolWidget.ui
     BlobToolWidget.ui
     BranchToolWidget.ui
-    CircleFindToolWidget.ui
     ColorConvertToolWidget.ui
     ConditionToolWidget.ui
     DelayToolWidget.ui
     DistanceMeasureToolWidget.ui
     EdgeDetectToolWidget.ui
-    EdgeFindToolWidget.ui
     FeatureMatchToolWidget.ui
     FormatToolWidget.ui
     HistogramToolWidget.ui
@@ -29,7 +27,6 @@ add_library(FrameImageToolsUI SHARED
     ImageShotToolWidget.ui
     ImageSourceToolWidget.ui
     ImageThresholdToolWidget.ui
-    LineFindToolWidget.ui
     MirrorToolWidget.ui
     MorphologyToolWidget.ui
     PixelStatToolWidget.ui
@@ -84,6 +81,8 @@ target_include_directories(FrameImageToolsUI PUBLIC
     ${VF_INCLUDE_DIR}
     ${OpenCV_INCLUDE_DIRS}
 )
+
+target_compile_definitions(FrameImageToolsUI PRIVATE VF_UI_EDITOR_PLUGIN)
 
 target_link_libraries(FrameImageToolsUI PUBLIC
     FarmeToolBase

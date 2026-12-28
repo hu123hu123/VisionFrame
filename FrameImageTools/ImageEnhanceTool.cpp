@@ -1,9 +1,8 @@
 #include "ImageEnhanceTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <cmath>
 
 ImageEnhanceTool::ImageEnhanceTool() = default;
@@ -89,16 +88,16 @@ void ImageEnhanceTool::SaveParam(std::string strFilePath)
 
 std::string ImageEnhanceTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["brightness"] = m_brightness;
     o["contrast"] = m_contrast;
     o["gamma"] = m_gamma;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ImageEnhanceTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_brightness = o["brightness"].toDouble(m_brightness);
     m_contrast = o["contrast"].toDouble(m_contrast);
     m_gamma = o["gamma"].toDouble(m_gamma);

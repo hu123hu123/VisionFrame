@@ -1,9 +1,8 @@
 #include "PointCloudVolumeTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <algorithm>
 #include <cmath>
@@ -185,15 +184,15 @@ void PointCloudVolumeTool::SaveParam(std::string) {}
 
 std::string PointCloudVolumeTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["gridResolution"] = m_resolution;
     o["distanceThreshold"] = m_threshold;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudVolumeTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_resolution = o["gridResolution"].toDouble(m_resolution);
     m_threshold = o["distanceThreshold"].toDouble(m_threshold);
 }

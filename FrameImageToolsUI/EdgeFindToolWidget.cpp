@@ -1,174 +1,121 @@
 #include "EdgeFindToolWidget.h"
-#include "ui_EdgeFindToolWidget.h"
 #include "EdgeFindTool.h"
+#include "GraphicPropertyPage.h"
+#include "Frame2DGraphic.h"
 #include "FrameToolPlugin.h"
-#include "RoiImageViewWidget.h"
 
-#include <QComboBox>
-#include <QDoubleSpinBox>
-#include <QFormLayout>
 #include <QLabel>
-#include <QSpinBox>
 #include <QVBoxLayout>
-#include <algorithm>
 
 EdgeFindToolWidget::EdgeFindToolWidget(EdgeFindTool* tool, QWidget* parent)
     : ToolPanel(tool, parent)
-    , ui(new Ui::EdgeFindToolWidget)
     , m_tool(tool)
 {
-    ui->setupUi(this);
-    setParamPage(ui->paramPage);
-    setResultPage(ui->resultPage);
+    auto makePage = [this](const QStringList& filter, const QString& hint, const QString& tabTitle)
+    {
+        auto* host = new QWidget(this);
+        auto* lay = new QVBoxLayout(host);
+        lay->setContentsMargins(0, 0, 0, 0);
+        lay->setSpacing(6);
+        auto* page = new GraphicPropertyPage(host);
+        page->setCompactMode(true);
+        page->setTypeEnabled(false);
+        page->setCreateTypeVisible(false);
+        page->setPropertyFilter(filter);
+        lay->addWidget(page);
+        auto* hintLabel = new QLabel(hint, host);
+        hintLabel->setWordWrap(true);
+        lay->addWidget(hintLabel);
+        lay->addStretch(1);
+        if (!tabTitle.isEmpty())
+            setParamTabName(tabTitle);
+        return page;
+    };
 
-    enableRoiEdit(true); // 在图像区框选搜索区域
+    // 设置：边缘极性 / 对比度阈值（边缘阈值）/ 边缘选择
+    m_setPage = makePage(QStringList{ "polarity","edgeThreshold","edgeSelect" }, QString::fromUtf8("边缘查找参数在「设置 / 卡尺设置」页调整；图像区始终显示卡尺与拟合线，可直接拖手柄或空白处拖拽重建。"), QString::fromUtf8("设置"));
+    setParamPage(m_setPage->parentWidget());
 
-    ui->m_directionCombo->addItem(QString::fromUtf8("水平扫描（找竖直边）"), EdgeFindTool::Horizontal);
-    ui->m_directionCombo->addItem(QString::fromUtf8("垂直扫描（找水平边）"), EdgeFindTool::Vertical);
+    // 卡尺设置：卡尺数量与几何（与 VisionPro「卡尺设置」页对应）
+    m_caliperPage = makePage(QStringList{ "teeth","sizeX","sizeY","rotation","originX","originY" }, QString(), QString());
+    addToolPage(QString::fromUtf8("卡尺设置"), m_caliperPage->parentWidget());
 
-    ui->m_polarityCombo->addItem(QString::fromUtf8("任意"), EdgeFindTool::Any);
-    ui->m_polarityCombo->addItem(QString::fromUtf8("由暗到亮"), EdgeFindTool::DarkToBright);
-    ui->m_polarityCombo->addItem(QString::fromUtf8("由亮到暗"), EdgeFindTool::BrightToDark);
-
-    connect(view(), &RoiImageViewWidget::roiChanged, this,
-        [this](const QRectF& r) {
-            if (m_updating)
-                return;
-            applyRoiToTool(r);
-        });
+    // 结果页
+    auto* resultPage = new QWidget(this);
+    auto* rl = new QVBoxLayout(resultPage);
+    rl->setContentsMargins(4, 6, 4, 4);
+    m_summary = new QLabel(QString::fromUtf8("尚未执行"), resultPage);
+    m_summary->setWordWrap(true);
+    rl->addWidget(m_summary);
+    rl->addStretch(1);
+    setResultPage(resultPage);
 
     if (m_tool)
     {
-        syncFromTool();
-        const auto changed = [this]() { applyToTool(); };
-        connect(ui->m_directionCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [changed](int) { changed(); });
-        connect(ui->m_polarityCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [changed](int) { changed(); });
-        connect(ui->m_thresholdSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [changed](double) { changed(); });
-        connect(ui->m_blurSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [changed](int) { changed(); });
+        bindGraphics();
+        refreshResultPage();
+
+        // 属性页 ↔ 工具图形 ↔ 图像视图 双向同步
+        const auto onEdited = [this](GraphicPropertyPage* edited)
+        {
+            if (m_setPage) m_setPage->refreshValues();
+            if (m_caliperPage) m_caliperPage->refreshValues();
+            refreshGraphicsView();
+        };
+        connect(m_setPage, &GraphicPropertyPage::graphicEdited, this, [onEdited, this]() { onEdited(m_setPage); });
+        connect(m_caliperPage, &GraphicPropertyPage::graphicEdited, this, [onEdited, this]() { onEdited(m_caliperPage); });
+        for (GraphicPropertyPage* pg : { m_setPage, m_caliperPage })
+        {
+            connect(pg, &GraphicPropertyPage::createModeChanged, this, [this](int mode) {
+                setGraphicCreateMode(mode);
+                if (m_setPage) m_setPage->setCreateMode(mode);
+                if (m_caliperPage) m_caliperPage->setCreateMode(mode);
+            });
+        }
+        // 在图像区拖手柄/拖拽重建 → 回刷属性页
+        connect(this, &ToolPanel::graphicsEdited, this, [this]() {
+            if (m_setPage) m_setPage->refreshValues();
+            if (m_caliperPage) m_caliperPage->refreshValues();
+        });
     }
 }
 
-EdgeFindToolWidget::~EdgeFindToolWidget()
-{
-    delete ui;
-}
+EdgeFindToolWidget::~EdgeFindToolWidget() = default;
 
-void EdgeFindToolWidget::syncFromTool()
-{
-    m_updating = true;
-    const int dirIdx = ui->m_directionCombo->findData(m_tool->scanDirection());
-    ui->m_directionCombo->setCurrentIndex(dirIdx < 0 ? 0 : dirIdx);
-    const int polIdx = ui->m_polarityCombo->findData(m_tool->polarity());
-    ui->m_polarityCombo->setCurrentIndex(polIdx < 0 ? 0 : polIdx);
-    ui->m_thresholdSpin->setValue(m_tool->threshold());
-    ui->m_blurSpin->setValue(m_tool->blurSize());
-    m_updating = false;
-}
-
-void EdgeFindToolWidget::applyToTool()
-{
-    if (m_updating || !m_tool)
-        return;
-
-    m_tool->setScanDirection(ui->m_directionCombo->currentData().toInt());
-    m_tool->setPolarity(ui->m_polarityCombo->currentData().toInt());
-    m_tool->setThreshold(ui->m_thresholdSpin->value());
-    m_tool->setBlurSize(ui->m_blurSpin->value());
-
-    requestRefresh();
-}
-
-void EdgeFindToolWidget::applyRoiToTool(const QRectF& r)
+void EdgeFindToolWidget::bindGraphics()
 {
     if (!m_tool)
         return;
-
-    FRect roi;
-    roi.x = r.x();
-    roi.y = r.y();
-    roi.w = r.width();
-    roi.h = r.height();
-
+    std::vector<Frame2DGraphicBase*> g2;
+    for (int i = 0; i < m_tool->get2DGraphicCount(); ++i)
+        if (auto* g = m_tool->get2DGraphicBase(i))
+            g2.push_back(g);
     const cv::Mat img = currentImage();
-    if (!img.empty())
-    {
-        roi.x = std::max(0.0, roi.x);
-        roi.y = std::max(0.0, roi.y);
-        roi.w = std::min(roi.w, static_cast<double>(img.cols) - roi.x);
-        roi.h = std::min(roi.h, static_cast<double>(img.rows) - roi.y);
-    }
-
-    m_tool->setRoiRect(roi);
-    requestRefresh();
-}
-
-void EdgeFindToolWidget::showRoi()
-{
-    if (!m_tool)
-        return;
-
-    FRect roi;
-    if (!m_tool->getRoiRect(&roi) || !roi.valid())
-        return;
-
-    m_updating = true;
-    view()->setRoi(QRectF(roi.x, roi.y, roi.w, roi.h));
-    m_updating = false;
+    const int w = img.empty() ? 0 : img.cols;
+    const int h = img.empty() ? 0 : img.rows;
+    if (m_setPage)
+        m_setPage->setGraphics2D(g2, 0, w, h);
+    if (m_caliperPage)
+        m_caliperPage->setGraphics2D(g2, 0, w, h);
 }
 
 void EdgeFindToolWidget::onImageShown()
 {
-    ensureRoi();
-    showRoi();
-}
-
-void EdgeFindToolWidget::ensureRoi()
-{
-    if (!m_tool)
+    const cv::Mat img = currentImage();
+    if (img.empty())
         return;
-
-    FRect roi;
-    if (m_tool->getRoiRect(&roi) && roi.valid())
-        return;
-
-    // 没有 ROI 时给一个居中的默认搜索区（画面中央 1/3），否则全图逐行扫出来全是噪声边
-    NodeData data;
-    if (!host() || !host()->fetchInput("InputImage", &data))
-        return;
-    const cv::Mat* img = std::any_cast<cv::Mat>(&data);
-    if (!img || img->empty())
-        return;
-
-    FRect def;
-    def.w = img->cols / 3.0;
-    def.h = img->rows / 3.0;
-    def.x = (img->cols - def.w) / 2.0;
-    def.y = (img->rows - def.h) / 2.0;
-    m_tool->setRoiRect(def);
-
-    m_updating = true;
-    view()->setRoi(QRectF(def.x, def.y, def.w, def.h));
-    m_updating = false;
-}
-
-void EdgeFindToolWidget::beforeRun()
-{
-    ensureRoi(); // 第一次执行前把默认搜索区补上
+    if (m_setPage)
+        m_setPage->setImageSize(img.cols, img.rows);
+    if (m_caliperPage)
+        m_caliperPage->setImageSize(img.cols, img.rows);
+    bindGraphics();
 }
 
 void EdgeFindToolWidget::refreshResultPage()
 {
-    const cv::Mat img = currentImage();
-    if (img.empty())
-    {
-        ui->m_summary->setText(QString::fromUtf8("尚未执行"));
+    if (!m_tool || !m_summary)
         return;
-    }
-
-    ui->m_summary->setText(QString::fromUtf8("边点数：%1\n拟合直线角度：%2°\n扫描方向：%3")
-        .arg(m_tool ? static_cast<int>(m_tool->lastEdgePoints().size()) : 0)
-        .arg(m_tool ? m_tool->lastAngle() : 0.0, 0, 'f', 2)
-        .arg(ui->m_directionCombo->currentText()));
+    m_summary->setText(QString::fromUtf8("拟合角度: %1°\n有效边点数: %2").arg(m_tool->lastAngle(), 0, 'f', 2).arg(m_tool->lastPointCount()));
 }
 
 VF_REGISTER_TOOL_EDITOR("EdgeFindTool", EdgeFindTool, EdgeFindToolWidget);

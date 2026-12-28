@@ -1,7 +1,6 @@
 #include "AffineTransformTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
-#include <QJsonDocument>
-#include <QJsonObject>
 
 AffineTransformTool::AffineTransformTool() = default;
 AffineTransformTool::~AffineTransformTool() = default;
@@ -95,18 +94,18 @@ void AffineTransformTool::SaveParam(std::string strFilePath)
 
 std::string AffineTransformTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["angle"] = m_angle;
     o["scale"] = m_scale;
     o["transX"] = m_transX;
     o["transY"] = m_transY;
     o["interpolation"] = m_interpolation;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void AffineTransformTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_angle = o["angle"].toDouble(m_angle);
     m_scale = o["scale"].toDouble(m_scale);
     m_transX = o["transX"].toDouble(m_transX);

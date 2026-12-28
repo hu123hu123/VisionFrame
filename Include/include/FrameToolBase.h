@@ -45,7 +45,14 @@ struct FTerminal
 // 终端数据：声明为 Image 的终端其 std::any 内为 cv::Mat。
 using NodeData = std::any;
 
+// 图形类前向声明（定义在零 Qt 的 Frame2DGraphic / Frame3DGraphic 程序集）。
+// 工具通过下面 getXxxGraphicBase / setXxxGraphicBase 把图形交给界面渲染与编辑，
+// 工具程序集只链接这两个数据 DLL，不牵连 Qt。
+class Frame2DGraphicBase;
+class Frame3DGraphicBase;
+
 // ROI 矩形（图像像素坐标）。基础库不依赖 Qt，用 POD 结构承载。
+// 旧契约，保留兼容：新工具改用图形契约（get2DGraphicBase / get2DGraphicBase 等）。
 struct FRect
 {
 	double x = 0, y = 0, w = 0, h = 0;
@@ -96,6 +103,23 @@ public:
 	// 宿主（图像显示视图）拖拽 ROI 后经 setRoiRect 写回。默认不支持。
 	virtual bool getRoiRect(FRect* out) const { (void)out; return false; }
 	virtual void setRoiRect(const FRect& r) { (void)r; }
+
+	// ---- 图形契约（v7）：工具内图形（ROI / 卡尺 / 标签 / 3D 框等），归工具所有 ----
+	// get 返回非拥有指针（工具持有对象，界面直接改写其属性）；index 越界返回 nullptr。
+	// get2DGraphicCount()==0 表示工具不支持图形编辑。
+	virtual int get2DGraphicCount() const { return 0; }
+	virtual Frame2DGraphicBase* get2DGraphicBase(int index) const { (void)index; return nullptr; }
+	// 接管所有权：index>=0 替换该位置（旧对象由工具释放），index<0 追加，g==nullptr 删除。
+	virtual void set2DGraphicBase(int index, Frame2DGraphicBase* g) { (void)index; (void)g; }
+	// 只读结果图形（边点 / 拟合线 / 标签等），执行后由工具生成，界面叠加显示、不参与编辑。
+	virtual int get2DResultGraphicCount() const { return 0; }
+	virtual Frame2DGraphicBase* get2DResultGraphicBase(int index) const { (void)index; return nullptr; }
+
+	virtual int get3DGraphicCount() const { return 0; }
+	virtual Frame3DGraphicBase* get3DGraphicBase(int index) const { (void)index; return nullptr; }
+	virtual void set3DGraphicBase(int index, Frame3DGraphicBase* g) { (void)index; (void)g; }
+	virtual int get3DResultGraphicCount() const { return 0; }
+	virtual Frame3DGraphicBase* get3DResultGraphicBase(int index) const { (void)index; return nullptr; }
 
 private:
 	static std::atomic<int> s_liveCount; // 存活实例计数（定义于 FrameToolBase.cpp）

@@ -1,9 +1,8 @@
 #include "HistogramTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 HistogramTool::HistogramTool() = default;
 HistogramTool::~HistogramTool() = default;
@@ -106,16 +105,16 @@ void HistogramTool::SaveParam(std::string strFilePath)
 
 std::string HistogramTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["mode"] = m_mode;
     o["clipLimit"] = m_clipLimit;
     o["tileSize"] = m_tileSize;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void HistogramTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_mode = o["mode"].toInt(m_mode);
     m_clipLimit = o["clipLimit"].toDouble(m_clipLimit);
     m_tileSize = o["tileSize"].toInt(m_tileSize);

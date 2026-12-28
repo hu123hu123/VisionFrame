@@ -366,7 +366,7 @@
            </widget>
           </item>
           <item>
-           <widget class="RoiImageViewWidget" name="m_view">
+           <widget class="ShapeViewWidget" name="m_view">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
               <horstretch>0</horstretch>
@@ -400,6 +400,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>ShapeViewWidget</class>
+   <extends>QGraphicsView</extends>
+   <header>ShapeViewWidget.h</header>
+  </customwidget>
   <customwidget>
    <class>RoiImageViewWidget</class>
    <extends>QGraphicsView</extends>

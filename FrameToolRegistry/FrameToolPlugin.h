@@ -1,6 +1,10 @@
 #pragma once
 #include "ToolFactory.h"
+
+// 界面程序集编译时定义 VF_UI_EDITOR_PLUGIN：工具程序集不引入 ToolEditorFactory（避免牵入 Qt）
+#ifdef VF_UI_EDITOR_PLUGIN
 #include "ToolEditorFactory.h"
+#endif
 
 // =============================================================================
 // 插件 C ABI 契约（工具程序集 / 界面程序集两类）
@@ -25,12 +29,16 @@
 //     用当前参数执行一次（VisionMaster 式「运行」按钮）。v3 编辑器仍能加载。
 // v6：PinType 新增 PointCloud（追加在末尾，旧类型取值不变）；工具头新增 PointCloud.h。
 //     旧插件按 v5 编译，终端类型表缺 PointCloud，升级后需重编译。
-#define VF_PLUGIN_API_VERSION 6
+// v7：工具图形契约（get2D/3DGraphicBase）与去 Qt 化：ToolFactory 改用 std::string；
+//     图形数据程序集 Frame2DGraphic / Frame3DGraphic（插件 DLL 需重编译）。
+#define VF_PLUGIN_API_VERSION 7
 
 // 插件侧导出函数指针类型（宿主经 GetProcAddress 获取）
 using VfPluginApiVersionFn = int (*)();
 using VfRegisterToolsFn    = void (*)(ToolFactory*);
+#ifdef VF_UI_EDITOR_PLUGIN
 using VfRegisterEditorsFn  = void (*)(ToolEditorFactory*);
+#endif
 
 // 插件侧导出宏：用于标记契约函数（跨平台）
 #if defined(_WIN32)
@@ -47,9 +55,9 @@ using VfRegisterEditorsFn  = void (*)(ToolEditorFactory*);
 // =============================================================================
 namespace vfplugin
 {
-inline QVector<ToolEntry>& toolEntries()
+inline std::vector<ToolEntry>& toolEntries()
 {
-    static QVector<ToolEntry> entries;
+    static std::vector<ToolEntry> entries;
     return entries;
 }
 
@@ -57,19 +65,20 @@ template <typename T>
 inline bool addTool(const char* typeId, const char* displayName, const char* category,
                     const char* icon = nullptr, bool allowCustomPorts = false)
 {
-    toolEntries().append(makeToolEntry<T>(typeId, displayName, category, icon, allowCustomPorts));
+    toolEntries().push_back(makeToolEntry<T>(typeId, displayName, category, icon, allowCustomPorts));
     return true;
 }
 
+#ifdef VF_UI_EDITOR_PLUGIN
 struct ToolEditorEntry
 {
-    QString typeId;
+    std::string typeId;
     std::function<IFrameToolEditor*(FrameToolBase*)> create;
 };
 
-inline QVector<ToolEditorEntry>& editorEntries()
+inline std::vector<ToolEditorEntry>& editorEntries()
 {
-    static QVector<ToolEditorEntry> entries;
+    static std::vector<ToolEditorEntry> entries;
     return entries;
 }
 
@@ -79,13 +88,14 @@ template <typename ToolT, typename WidgetT>
 inline bool addToolEditor(const char* typeId)
 {
     ToolEditorEntry e;
-    e.typeId = QString::fromUtf8(typeId);
+    e.typeId = typeId ? typeId : "";
     e.create = [](FrameToolBase* t) -> IFrameToolEditor* {
         return new WidgetT(static_cast<ToolT*>(t));
     };
-    editorEntries().append(e);
+    editorEntries().push_back(e);
     return true;
 }
+#endif // VF_UI_EDITOR_PLUGIN
 } // namespace vfplugin
 
 // 注册一个工具类型：工具类名、稳定 typeId（工程文件反序列化依赖，发布后不可改）、
@@ -106,9 +116,11 @@ inline bool addToolEditor(const char* typeId)
 
 // 为一个工具注册参数界面：typeId 必须与 VF_REGISTER_TOOL 中的一致。
 // 只能出现在界面程序集的 .cpp 内。
+#ifdef VF_UI_EDITOR_PLUGIN
 #define VF_REGISTER_TOOL_EDITOR(typeId, ToolClass, WidgetClass) \
     static const bool vf_reg_editor_##ToolClass =               \
         ::vfplugin::addToolEditor<ToolClass, WidgetClass>(typeId)
+#endif
 
 // 生成工具程序集的两个导出函数。每个 DLL 有且仅有一处（PluginExport.cpp）。
 #define VF_PLUGIN_EXPORT_MAIN()                                    \
@@ -125,6 +137,7 @@ inline bool addToolEditor(const char* typeId)
     }
 
 // 生成界面程序集的两个导出函数。每个界面 DLL 有且仅有一处（EditorExport.cpp）。
+#ifdef VF_UI_EDITOR_PLUGIN
 #define VF_UI_PLUGIN_EXPORT_MAIN()                                        \
     VF_PLUGIN_EXPORT int vfPluginApiVersion()                             \
     {                                                                     \
@@ -135,5 +148,6 @@ inline bool addToolEditor(const char* typeId)
         if (!factory)                                                     \
             return;                                                       \
         for (const ::vfplugin::ToolEditorEntry& e : ::vfplugin::editorEntries()) \
-            factory->registerEditor(e.typeId, e.create);                  \
+            factory->registerEditor(QString::fromUtf8(e.typeId.c_str()), e.create); \
     }
+#endif

@@ -1,9 +1,8 @@
 #include "PointCloudHeightTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <algorithm>
 #include <cmath>
@@ -139,14 +138,14 @@ void PointCloudHeightTool::SaveParam(std::string) {}
 
 std::string PointCloudHeightTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["distanceThreshold"] = m_threshold;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudHeightTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_threshold = o["distanceThreshold"].toDouble(m_threshold);
 }
 

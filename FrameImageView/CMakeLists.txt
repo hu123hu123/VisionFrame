@@ -8,6 +8,9 @@ add_library(FrameImageView SHARED
     ImageViewWidget.cpp ImageViewWidget.h
     RectRoiItem.cpp RectRoiItem.h
     RoiImageViewWidget.cpp RoiImageViewWidget.h
+    Frame2DGraphicItem.cpp Frame2DGraphicItem.h
+    ShapeViewWidget.cpp ShapeViewWidget.h
+    GraphicPropertyPage.cpp GraphicPropertyPage.h
     CloudGraphics.h
     PointCloudCanvas.cpp PointCloudCanvas.h
     PointCloudView.cpp     PointCloudView.h     PointCloudView.ui
@@ -27,10 +30,14 @@ endif()
 target_include_directories(FrameImageView PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${VF_INCLUDE_DIR}          # PointCloud.h（3D 点云视图的输入载荷）
+    ${CMAKE_SOURCE_DIR}/Frame2DGraphic
+    ${CMAKE_SOURCE_DIR}/Frame3DGraphic
     ${OpenCV_INCLUDE_DIRS}
 )
 
 target_link_libraries(FrameImageView PUBLIC
+    Frame2DGraphic
+    Frame3DGraphic
     Qt5::Core Qt5::Gui Qt5::Widgets
     ${OpenCV_LIBS}
 )
@@ -46,6 +53,7 @@ if(MSVC)
 endif()
 
 foreach(_h FrameImageViewExport.h ImageViewWidget.h RectRoiItem.h RoiImageViewWidget.h
+           Frame2DGraphicItem.h ShapeViewWidget.h GraphicPropertyPage.h
            CloudGraphics.h PointCloudCanvas.h PointCloudView.h)
     add_custom_command(TARGET FrameImageView POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

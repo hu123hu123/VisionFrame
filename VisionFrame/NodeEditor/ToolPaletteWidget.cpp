@@ -20,22 +20,25 @@ ToolPaletteWidget::ToolPaletteWidget(QWidget* parent)
 void ToolPaletteWidget::reload()
 {
     clear();
-    const QVector<QString> cats = ToolFactory::instance().categories();
-    for (const QString& cat : cats)
+    const std::vector<std::string> cats = ToolFactory::instance().categories();
+    for (const std::string& catStd : cats)
     {
+        const QString cat = QString::fromStdString(catStd);
         auto* top = new QTreeWidgetItem(this, { cat });
         top->setFlags(Qt::ItemIsEnabled);
         for (const auto& e : ToolFactory::instance().tools())
         {
-            if (e.category != cat)
+            if (e.category != catStd)
                 continue;
-            auto* child = new QTreeWidgetItem(top, { e.displayName });
-            child->setData(0, Qt::UserRole, e.typeId);
+            const QString dn = QString::fromStdString(e.displayName);
+            const QString tid = QString::fromStdString(e.typeId);
+            auto* child = new QTreeWidgetItem(top, { dn });
+            child->setData(0, Qt::UserRole, tid);
             child->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
-            const QIcon ic = ToolIcons::icon(e.icon);
+            const QIcon ic = ToolIcons::icon(QString::fromStdString(e.icon));
             if (!ic.isNull())
                 child->setIcon(0, ic);
-            child->setToolTip(0, QStringLiteral("%1  (%2)").arg(e.displayName, e.typeId));
+            child->setToolTip(0, QStringLiteral("%1  (%2)").arg(dn, tid));
         }
         addTopLevelItem(top);
         top->setExpanded(true);

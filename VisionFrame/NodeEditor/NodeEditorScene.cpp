@@ -115,14 +115,14 @@ void NodeEditorScene::addNode(const QString& typeId, const QPointF& scenePos)
 {
     if (!m_graph)
         return;
-    FrameToolBase* tool = ToolFactory::instance().create(typeId);
+    FrameToolBase* tool = ToolFactory::instance().create(typeId.toStdString());
     if (!tool)
         return;
 
     GraphNodeData n;
     n.id = m_graph->newId();
     n.toolTypeId = typeId;
-    n.title = ToolFactory::instance().displayName(typeId);
+    n.title = QString::fromStdString(ToolFactory::instance().displayName(typeId.toStdString()));
     n.pos = scenePos;
     n.tool.reset(tool);
     m_graph->nodes.append(n);

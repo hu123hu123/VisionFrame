@@ -66,7 +66,7 @@ ToolBlockEditorDialog::ToolBlockEditorDialog(TaskGraph* subGraph, const QString&
             return;
 
         // 子图里的工具：用参数副本编辑，关闭后替换实例
-        FrameToolBase* copy = ToolFactory::instance().create(n->toolTypeId);
+        FrameToolBase* copy = ToolFactory::instance().create(n->toolTypeId.toStdString());
         if (!copy)
             return;
         copy->LoadParamsFromJson(n->tool->SaveParamsToJson());
@@ -87,8 +87,8 @@ ToolBlockEditorDialog::ToolBlockEditorDialog(TaskGraph* subGraph, const QString&
         editor->setHost(&host);
 
         QDialog dlg(this);
-        if (const ToolEntry* entry = ToolFactory::instance().find(n->toolTypeId))
-            dlg.setWindowIcon(ToolIcons::icon(entry->icon, 24));
+        if (const ToolEntry* entry = ToolFactory::instance().find(n->toolTypeId.toStdString()))
+            dlg.setWindowIcon(ToolIcons::icon(QString::fromStdString(entry->icon), 24));
         dlg.setWindowTitle(n->title.isEmpty() ? n->toolTypeId : n->title);
         auto* lay = new QVBoxLayout(&dlg);
         lay->setContentsMargins(0, 0, 0, 0);
@@ -160,16 +160,16 @@ void ToolBlockEditorDialog::showAddMenu(const QPoint& globalPos)
     QMenu menu(this);
 
     // 按分类分组的工具列表
-    const QVector<QString> cats = ToolFactory::instance().categories();
-    for (const QString& cat : cats)
+    const std::vector<std::string> cats = ToolFactory::instance().categories();
+    for (const std::string& catStd : cats)
     {
-        QMenu* sub = menu.addMenu(cat);
+        QMenu* sub = menu.addMenu(QString::fromStdString(catStd));
         for (const ToolEntry& e : ToolFactory::instance().tools())
         {
-            if (e.category != cat)
+            if (e.category != catStd)
                 continue;
-            QAction* act = sub->addAction(e.displayName);
-            const QString typeId = e.typeId;
+            QAction* act = sub->addAction(QString::fromStdString(e.displayName));
+            const QString typeId = QString::fromStdString(e.typeId);
             connect(act, &QAction::triggered, this, [this, typeId]() { addNode(typeId); });
         }
     }

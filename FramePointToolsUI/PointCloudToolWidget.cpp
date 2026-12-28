@@ -7,6 +7,9 @@
 #include "PointCloudView.h"
 #include "ImageViewWidget.h"
 #include "CloudGraphics.h"
+#include "PointCloudCanvas.h"
+#include "GraphicPropertyPage.h"
+#include "Frame3DGraphic.h"
 
 #include "PointCloudSourceTool.h"
 #include "PointCloudSaveTool.h"
@@ -24,6 +27,7 @@
 #include "PointCloudLineFitTool.h"
 #include "PointCloudSectionTool.h"
 #include "PointCloudRegistrationTool.h"
+#include "PointCloudLineCaliperTool.h"
 #include "PointCloudCompareTool.h"
 #include "PointCloudHeightTool.h"
 #include "PointCloudVolumeTool.h"
@@ -34,6 +38,8 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QDialog>
+#include <QVBoxLayout>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -58,6 +64,36 @@ PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
     , m_kind(kindOf(tool ? tool->ToolName() : std::string()))
 {
     ui->setupUi(this);
+
+    // 3D 图形（v7）：图形属性直接嵌在左侧参数栏（不再单独弹窗），点云视窗始终显示图形
+    // 并可拖手柄 / 拖角点；属性页与视窗双向同步。
+    m_graphicBox = new QWidget(this);
+    auto* gl = new QVBoxLayout(m_graphicBox);
+    gl->setContentsMargins(4, 4, 4, 4);
+    gl->setSpacing(4);
+    auto* gTitle = new QLabel(QString::fromUtf8("图形"), m_graphicBox);
+    gTitle->setStyleSheet(QStringLiteral("font-weight:600; color:#1a3a6b;"));
+    gl->addWidget(gTitle);
+    m_graphicPage = new GraphicPropertyPage(m_graphicBox);
+    m_graphicPage->setCompactMode(true);
+    m_graphicPage->setTypeEnabled(false);
+    m_graphicPage->setCreateTypeVisible(false);
+    gl->addWidget(m_graphicPage);
+    m_graphicBox->setVisible(false);
+    if (ui->paramLayout)
+    {
+        const int sumIdx = ui->paramLayout->indexOf(ui->m_summary);
+        ui->paramLayout->insertWidget(sumIdx >= 0 ? sumIdx : ui->paramLayout->count(), m_graphicBox, 1);
+    }
+    connect(m_graphicPage, &GraphicPropertyPage::graphicEdited, this, [this]() {
+        if (ui->m_cloudView && ui->m_cloudView->canvas())
+            ui->m_cloudView->canvas()->refreshShapes3D();
+    });
+    connect(ui->m_cloudView->canvas(), &PointCloudCanvas::shape3DEdited, this, [this](int) {
+        showStatus(QString::fromUtf8("3D 图形已更新（执行时按新图形计算）"));
+        if (m_graphicPage)
+            m_graphicPage->refreshValues();
+    });
     ui->m_runBtn->setEnabled(false);
 
     // 记录下拉：切换记录只切显示，不重新执行；用户手动选过后重建时保留
@@ -125,6 +161,7 @@ PointCloudToolWidget::Kind PointCloudToolWidget::kindOf(const std::string& toolN
     if (toolName == "PointCloudLineFitTool") return Kind::LineFit;
     if (toolName == "PointCloudSectionTool") return Kind::Section;
     if (toolName == "PointCloudRegistrationTool") return Kind::Registration;
+    if (toolName == "PointCloudLineCaliperTool") return Kind::Caliper3D;
     if (toolName == "PointCloudCompareTool") return Kind::Compare;
     if (toolName == "PointCloudHeightTool") return Kind::HeightCalc;
     if (toolName == "PointCloudVolumeTool") return Kind::Volume;
@@ -182,6 +219,10 @@ void PointCloudToolWidget::setupPages()
         break;
     case Kind::Registration:
         page = ui->pageRegister;
+        break;
+    case Kind::Caliper3D:
+        info = QString::fromUtf8("3D 直线卡尺：搜索框/方向/卡齿/极性/厚差在「图形...」属性页或点云视窗拖角点调整；"
+                                 "执行后逐齿找最外侧点并拟合 3D 直线（结果显示在视窗里）。");
         break;
     case Kind::Compare:
         page = ui->pageCompare;
@@ -610,7 +651,8 @@ void PointCloudToolWidget::bindSignals()
         });
     }
     if (m_kind == Kind::Merge || m_kind == Kind::PlaneFit || m_kind == Kind::LineFit ||
-        m_kind == Kind::Distance || m_kind == Kind::Angle || m_kind == Kind::Unknown)
+        m_kind == Kind::Distance || m_kind == Kind::Angle || m_kind == Kind::Caliper3D ||
+        m_kind == Kind::Unknown)
         return;
 
     const auto onDouble = [this](double) {
@@ -1062,6 +1104,9 @@ void PointCloudToolWidget::updateDisplay()
         // 带颜色（高度着色/比对红绿）的点云直接按原始颜色显示，否则用高度色带
         ui->m_cloudView->setColorMode(showCloud->hasRgb() ? 2 : 0);
         ui->m_cloudView->setCloud(showCloud);
+        if (m_kind == Kind::Registration)
+            static_cast<PointCloudRegistrationTool*>(m_tool)->alignBoxToCloud(*showCloud);
+        sync3DGraphics();
 
         // 3D 图形叠加：几何体拟合画出中心点（圆柱/圆再画轴线）
         CloudGraphics g;
@@ -1122,6 +1167,36 @@ void PointCloudToolWidget::updateDisplay()
     }
 }
 
+void PointCloudToolWidget::sync3DGraphics()
+{
+    if (!m_tool)
+        return;
+    std::vector<Frame3DGraphicBase*> edit, res;
+    for (int i = 0; i < m_tool->get3DGraphicCount(); ++i)
+        if (auto* g = m_tool->get3DGraphicBase(i))
+            edit.push_back(g);
+    for (int i = 0; i < m_tool->get3DResultGraphicCount(); ++i)
+        if (auto* g = m_tool->get3DResultGraphicBase(i))
+            res.push_back(g);
+    ui->m_cloudView->setShapes3D(edit, res);
+    ui->m_cloudView->setEdit3DEnabled(!edit.empty());
+    if (m_graphicBox)
+        m_graphicBox->setVisible(!edit.empty());
+    if (m_graphicPage)
+    {
+        if (!edit.empty())
+        {
+            m_graphicPage->setSupportedTypes({ edit.front()->typeName() });
+            const int sel = ui->m_cloudView->canvas() ? ui->m_cloudView->canvas()->selected3DShape() : 0;
+            m_graphicPage->setGraphics3D(edit, sel < 0 ? 0 : sel);
+        }
+        else
+        {
+            m_graphicPage->setGraphics3D({}, -1);
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 按 typeId 把统一面板注册给 FramePointTools 的全部工具
 // ---------------------------------------------------------------------------
@@ -1146,6 +1221,7 @@ const bool vf_reg_pointtools_editors = []
     ok &= vfplugin::addToolEditor<PointCloudLineFitTool, PointCloudToolWidget>("PointCloudLineFitTool");
     ok &= vfplugin::addToolEditor<PointCloudSectionTool, PointCloudToolWidget>("PointCloudSectionTool");
     ok &= vfplugin::addToolEditor<PointCloudRegistrationTool, PointCloudToolWidget>("PointCloudRegistrationTool");
+    ok &= vfplugin::addToolEditor<PointCloudLineCaliperTool, PointCloudToolWidget>("PointCloudLineCaliperTool");
     ok &= vfplugin::addToolEditor<PointCloudCompareTool, PointCloudToolWidget>("PointCloudCompareTool");
     ok &= vfplugin::addToolEditor<PointCloudHeightTool, PointCloudToolWidget>("PointCloudHeightTool");
     ok &= vfplugin::addToolEditor<PointCloudVolumeTool, PointCloudToolWidget>("PointCloudVolumeTool");

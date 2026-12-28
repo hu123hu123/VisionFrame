@@ -1,8 +1,7 @@
 #include "ImageBlurTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 #include <opencv2/opencv.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 ImageBlurTool::ImageBlurTool() = default;
 ImageBlurTool::~ImageBlurTool() = default;
@@ -101,17 +100,17 @@ void ImageBlurTool::SaveParam(std::string strFilePath)
 
 std::string ImageBlurTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["filterType"] = m_filterType;
     o["kernelSize"] = m_kernelSize;
     o["sigma"] = m_sigma;
     o["diameter"] = m_diameter;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ImageBlurTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_filterType = o["filterType"].toInt(m_filterType);
     m_kernelSize = o["kernelSize"].toInt(m_kernelSize);
     m_sigma = o["sigma"].toDouble(m_sigma);

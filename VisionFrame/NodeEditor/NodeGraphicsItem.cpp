@@ -36,8 +36,8 @@ NodeGraphicsItem::NodeGraphicsItem(GraphNodeData* node, QGraphicsItem* parent)
         }
         else
         {
-            const ToolEntry* e = ToolFactory::instance().find(node->toolTypeId);
-            m_category = e ? e->category : QString();
+            const ToolEntry* e = ToolFactory::instance().find(node->toolTypeId.toStdString());
+            m_category = e ? QString::fromStdString(e->category) : QString();
         }
 
         title = node->title;

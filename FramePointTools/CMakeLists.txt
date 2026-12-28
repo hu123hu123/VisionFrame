@@ -1,7 +1,7 @@
 # FramePointTools —— 3D 点云工具程序集（PCL 算法 + 参数，无任何 UI）
 # 输出：App/Bin/plugins/FramePointTools.dll
 #
-# 只依赖 FarmeToolBase / FrameToolRegistry / FrameLog / Qt Core / PCL / OpenCV，
+# 零 Qt：依赖 FarmeToolBase / Frame3DGraphic / FrameToolRegistry / FrameLog / PCL / OpenCV，
 # 不链接 Qt Widgets：--headless / 边缘部署下 3D 工具照常运行。
 # 参数界面在 FramePointToolsUI，按 typeId 由界面程序集提供。
 
@@ -22,6 +22,7 @@ set(_fp_point_headers
     PointCloudLineFitTool.h
     PointCloudSectionTool.h
     PointCloudRegistrationTool.h
+    PointCloudLineCaliperTool.h
     PointCloudCompareTool.h
     PointCloudHeightTool.h
     PointCloudVolumeTool.h
@@ -50,6 +51,7 @@ add_library(FramePointTools SHARED
     PointCloudLineFitTool.cpp      PointCloudLineFitTool.h
     PointCloudSectionTool.cpp      PointCloudSectionTool.h
     PointCloudRegistrationTool.cpp PointCloudRegistrationTool.h
+    PointCloudLineCaliperTool.cpp  PointCloudLineCaliperTool.h
     PointCloudCompareTool.cpp      PointCloudCompareTool.h
     PointCloudHeightTool.cpp       PointCloudHeightTool.h
     PointCloudVolumeTool.cpp       PointCloudVolumeTool.h
@@ -67,9 +69,9 @@ target_include_directories(FramePointTools PUBLIC
 
 target_link_libraries(FramePointTools PUBLIC
     FarmeToolBase
+    Frame3DGraphic
     FrameToolRegistry
     FrameLog
-    Qt5::Core
     vf::pcl
     ${OpenCV_LIBS}
 )

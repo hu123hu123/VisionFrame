@@ -1,9 +1,8 @@
 #include "ConditionTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <cmath>
 
 ConditionTool::ConditionTool() = default;
@@ -143,18 +142,18 @@ void ConditionTool::SaveParam(std::string strFilePath)
 
 std::string ConditionTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["compare"] = m_compare;
     o["threshold"] = m_threshold;
     o["lower"] = m_lower;
     o["upper"] = m_upper;
     o["fallbackValue"] = m_fallback;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ConditionTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_compare = o["compare"].toInt(m_compare);
     m_threshold = o["threshold"].toDouble(m_threshold);
     m_lower = o["lower"].toDouble(m_lower);

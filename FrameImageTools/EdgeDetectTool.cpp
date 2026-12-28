@@ -1,9 +1,8 @@
 #include "EdgeDetectTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 EdgeDetectTool::EdgeDetectTool() = default;
@@ -129,17 +128,17 @@ void EdgeDetectTool::SaveParam(std::string strFilePath)
 
 std::string EdgeDetectTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["method"] = m_method;
     o["lowThreshold"] = m_low;
     o["highThreshold"] = m_high;
     o["aperture"] = m_aperture;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void EdgeDetectTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_method = o["method"].toInt(m_method);
     m_low = o["lowThreshold"].toDouble(m_low);
     m_high = o["highThreshold"].toDouble(m_high);

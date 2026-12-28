@@ -9,6 +9,8 @@ add_library(FarmeToolBase SHARED
     framework.h
     FrameToolBase.h
     PointCloud.h
+    FJson.h
+    GraphicProperty.h
 )
 
 # 预编译头
@@ -41,5 +43,11 @@ add_custom_command(TARGET FarmeToolBase POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/PointCloud.h"
         "${VF_INCLUDE_DIR}/PointCloud.h"
-    COMMENT "Copy FrameToolBase.h / PointCloud.h -> Include/include"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/FJson.h"
+        "${VF_INCLUDE_DIR}/FJson.h"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/GraphicProperty.h"
+        "${VF_INCLUDE_DIR}/GraphicProperty.h"
+    COMMENT "Copy FrameToolBase.h / PointCloud.h / FJson.h / GraphicProperty.h -> Include/include"
 )

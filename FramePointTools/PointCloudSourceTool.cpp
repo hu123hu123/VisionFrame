@@ -1,10 +1,9 @@
 #include "PointCloudSourceTool.h"
+#include "FJson.h"
 #include "CloudIO.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 PointCloudSourceTool::PointCloudSourceTool() = default;
 PointCloudSourceTool::~PointCloudSourceTool() = default;
@@ -61,14 +60,14 @@ void PointCloudSourceTool::SaveParam(std::string) {}
 
 std::string PointCloudSourceTool::SaveParamsToJson() const
 {
-    QJsonObject o;
-    o["path"] = QString::fromStdString(m_path);
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    FJsonObject o;
+    o["path"] = FString::fromStdString(m_path);
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudSourceTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_path = o["path"].toString().toStdString();
 }
 

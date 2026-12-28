@@ -1,9 +1,8 @@
 #include "MorphologyTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 MorphologyTool::MorphologyTool() = default;
 MorphologyTool::~MorphologyTool() = default;
@@ -98,17 +97,17 @@ void MorphologyTool::SaveParam(std::string strFilePath)
 
 std::string MorphologyTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["opType"] = m_op;
     o["kernelShape"] = m_shape;
     o["kernelSize"] = m_kernelSize;
     o["iterations"] = m_iterations;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void MorphologyTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_op = o["opType"].toInt(m_op);
     m_shape = o["kernelShape"].toInt(m_shape);
     m_kernelSize = o["kernelSize"].toInt(m_kernelSize);

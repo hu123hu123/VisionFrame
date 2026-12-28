@@ -1,9 +1,8 @@
 #include "PointCloudMergeTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 PointCloudMergeTool::PointCloudMergeTool() = default;
 PointCloudMergeTool::~PointCloudMergeTool() = default;

@@ -1,9 +1,8 @@
 #include "PointCloudTransformTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <cmath>
 
 namespace
@@ -96,15 +95,15 @@ void PointCloudTransformTool::SaveParam(std::string) {}
 
 std::string PointCloudTransformTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["tx"] = m_tx; o["ty"] = m_ty; o["tz"] = m_tz;
     o["rx"] = m_rx; o["ry"] = m_ry; o["rz"] = m_rz;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudTransformTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_tx = o["tx"].toDouble(m_tx); m_ty = o["ty"].toDouble(m_ty); m_tz = o["tz"].toDouble(m_tz);
     m_rx = o["rx"].toDouble(m_rx); m_ry = o["ry"].toDouble(m_ry); m_rz = o["rz"].toDouble(m_rz);
 }

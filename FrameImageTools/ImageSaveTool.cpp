@@ -1,8 +1,7 @@
 ﻿#include "ImageSaveTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 #include <opencv2/opencv.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 ImageSaveTool::ImageSaveTool()
 {
@@ -51,14 +50,14 @@ void ImageSaveTool::SaveParam(std::string strFilePath)
 }
 std::string ImageSaveTool::SaveParamsToJson() const
 {
-    QJsonObject o;
-    o["savePath"] = QString::fromStdString(m_savePath);
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    FJsonObject o;
+    o["savePath"] = FString::fromStdString(m_savePath);
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ImageSaveTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_savePath = o["savePath"].toString().toStdString();
 }
 void ImageSaveTool::GetTerminals(std::vector<FTerminal>& ports) const

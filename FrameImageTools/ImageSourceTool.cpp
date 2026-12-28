@@ -1,8 +1,7 @@
 #include "ImageSourceTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 #include <opencv2/opencv.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 ImageSourceTool::ImageSourceTool() = default;
 ImageSourceTool::~ImageSourceTool() = default;
@@ -53,14 +52,14 @@ void ImageSourceTool::SaveParam(std::string strFilePath)
 
 std::string ImageSourceTool::SaveParamsToJson() const
 {
-    QJsonObject o;
-    o["imagePath"] = QString::fromStdString(m_imagePath);
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    FJsonObject o;
+    o["imagePath"] = FString::fromStdString(m_imagePath);
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ImageSourceTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_imagePath = o["imagePath"].toString().toStdString();
 }
 

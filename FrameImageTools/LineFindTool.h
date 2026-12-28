@@ -1,11 +1,14 @@
 #pragma once
 #include "FrameToolBase.h"
+#include "Frame2DGraphic.h"
 
-#include <opencv2/core.hpp>
+#include <memory>
+#include <string>
 #include <vector>
 
-// 直线查找（对齐 VisionMaster「直线查找」模块）：ROI 内 Canny + 概率霍夫，取最长直线。
-// 输出：OutputImage（画线）、LineCount(Int)、Angle(Double，最长线角度)。
+// 直线查找（对齐 VisionPro 卡尺思想）：在直线卡尺搜索区内沿卡齿方向找边点，
+// 去粗差后拟合直线。搜索区/卡齿/极性等参数就是工具内的直线卡尺图形（图形契约）。
+// 输出：OutputImage（叠加边点与拟合线）、LineCount(Int)、Angle(Double)。
 class LineFindTool : public FrameToolBase
 {
 public:
@@ -22,34 +25,23 @@ public:
     std::string SaveParamsToJson() const override;
     void LoadParamsFromJson(const std::string& json) override;
 
-    bool getRoiRect(FRect* out) const override;
-    void setRoiRect(const FRect& r) override;
+    // 图形契约：唯一可编辑图形 = 直线卡尺
+    int get2DGraphicCount() const override { return 1; }
+    Frame2DGraphicBase* get2DGraphicBase(int index) const override;
+    void set2DGraphicBase(int index, Frame2DGraphicBase* g) override;
+    int get2DResultGraphicCount() const override;
+    Frame2DGraphicBase* get2DResultGraphicBase(int index) const override;
 
-    double cannyLow() const { return m_cannyLow; }
-    void   setCannyLow(double v) { m_cannyLow = v; }
-    double cannyHigh() const { return m_cannyHigh; }
-    void   setCannyHigh(double v) { m_cannyHigh = v; }
-    int    houghThreshold() const { return m_houghThreshold; }
-    void   setHoughThreshold(int v) { m_houghThreshold = v; }
-    double minLineLength() const { return m_minLength; }
-    void   setMinLineLength(double v) { m_minLength = v; }
-    double maxLineGap() const { return m_maxGap; }
-    void   setMaxLineGap(double v) { m_maxGap = v; }
-    int    maxLines() const { return m_maxLines; }
-    void   setMaxLines(int v) { m_maxLines = v; }
+    Frame2DGraphicLineCaliper* caliper() const;
 
-    int    lastLineCount() const { return static_cast<int>(m_lines.size()); }
+    int    lineCount() const { return m_count; }
     double lastAngle() const { return m_angle; }
+    std::string LastError() const override { return m_lastError; }
 
 private:
-    double m_cannyLow{ 50.0 };
-    double m_cannyHigh{ 150.0 };
-    int    m_houghThreshold{ 80 };
-    double m_minLength{ 40.0 };
-    double m_maxGap{ 10.0 };
-    int    m_maxLines{ 20 };
-
-    FRect m_roi;
-    std::vector<cv::Vec4i> m_lines;
-    double m_angle{ 0.0 };
+    std::unique_ptr<Frame2DGraphicBase> m_graphic;      // 直线卡尺（可编辑）
+    std::unique_ptr<Frame2DGraphicBase> m_resultLabel;  // 结果标签（只读）
+    int         m_count{ 0 };
+    double      m_angle{ 0.0 };
+    std::string m_lastError;
 };

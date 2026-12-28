@@ -8,15 +8,15 @@ ToolFactory& ToolFactory::instance()
 
 void ToolFactory::registerTool(const ToolEntry& e)
 {
-    m_tools.append(e);
+    m_tools.push_back(e);
 }
 
-const QVector<ToolEntry>& ToolFactory::tools() const
+const std::vector<ToolEntry>& ToolFactory::tools() const
 {
     return m_tools;
 }
 
-const ToolEntry* ToolFactory::find(const QString& typeId) const
+const ToolEntry* ToolFactory::find(const std::string& typeId) const
 {
     for (const auto& e : m_tools)
         if (e.typeId == typeId)
@@ -24,22 +24,27 @@ const ToolEntry* ToolFactory::find(const QString& typeId) const
     return nullptr;
 }
 
-FrameToolBase* ToolFactory::create(const QString& typeId) const
+FrameToolBase* ToolFactory::create(const std::string& typeId) const
 {
     const ToolEntry* e = find(typeId);
     return (e && e->create) ? e->create() : nullptr;
 }
 
-QVector<QString> ToolFactory::categories() const
+std::vector<std::string> ToolFactory::categories() const
 {
-    QVector<QString> out;
+    std::vector<std::string> out;
     for (const auto& e : m_tools)
-        if (!out.contains(e.category))
-            out.append(e.category);
+    {
+        bool seen = false;
+        for (const auto& c : out)
+            if (c == e.category) { seen = true; break; }
+        if (!seen)
+            out.push_back(e.category);
+    }
     return out;
 }
 
-QString ToolFactory::displayName(const QString& typeId) const
+std::string ToolFactory::displayName(const std::string& typeId) const
 {
     const ToolEntry* e = find(typeId);
     return e ? e->displayName : typeId;

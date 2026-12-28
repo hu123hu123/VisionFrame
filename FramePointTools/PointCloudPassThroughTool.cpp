@@ -1,9 +1,8 @@
 #include "PointCloudPassThroughTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/filters/passthrough.h>
 
@@ -104,17 +103,17 @@ void PointCloudPassThroughTool::SaveParam(std::string) {}
 
 std::string PointCloudPassThroughTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["axis"] = m_axis;
     o["min"] = m_min;
     o["max"] = m_max;
     o["negative"] = m_negative;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudPassThroughTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_axis = o["axis"].toInt(m_axis);
     m_min = o["min"].toDouble(m_min);
     m_max = o["max"].toDouble(m_max);

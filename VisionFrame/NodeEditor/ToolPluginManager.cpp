@@ -104,11 +104,11 @@ int ToolPluginManager::loadAll(bool loadUi)
     }
 
     // 汇总已注册内容（typeId 列表便于排查"加载成功但工具没进工具箱"）
-    const QVector<ToolEntry>& all = ToolFactory::instance().tools();
+    const std::vector<ToolEntry>& all = ToolFactory::instance().tools();
     QStringList ids;
-    ids.reserve(all.size());
+    ids.reserve(static_cast<int>(all.size()));
     for (const ToolEntry& t : all)
-        ids << t.typeId;
+        ids << QString::fromStdString(t.typeId);
 
     VFL_INFO("plugin") << "tool plugins loaded: " << okTools
                        << ", tools: " << all.size()

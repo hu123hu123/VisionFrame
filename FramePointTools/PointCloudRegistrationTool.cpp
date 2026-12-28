@@ -1,10 +1,9 @@
 #include "PointCloudRegistrationTool.h"
+#include "FJson.h"
 #include "CloudIO.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/features/fpfh.h>
 #include <pcl/features/normal_3d.h>
@@ -17,6 +16,7 @@
 #include <Eigen/Core>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace
 {
@@ -61,8 +61,43 @@ bool computeFpfh(const PclXYZ::Ptr& in, const pcl::PointCloud<pcl::Normal>::Ptr&
 }
 } // namespace
 
-PointCloudRegistrationTool::PointCloudRegistrationTool() = default;
+PointCloudRegistrationTool::PointCloudRegistrationTool()
+    : m_box(std::make_unique<Frame3DGraphicBox>())
+    , m_poseLabel(std::make_unique<Frame3DGraphicLabel>())
+{
+    m_poseLabel->readOnly = true;
+    m_poseLabel->setNumber("fontSize", 13.0);
+}
+
 PointCloudRegistrationTool::~PointCloudRegistrationTool() = default;
+
+Frame3DGraphicBase* PointCloudRegistrationTool::get3DGraphicBase(int index) const
+{
+    return index == 0 ? m_box.get() : nullptr;
+}
+
+void PointCloudRegistrationTool::set3DGraphicBase(int index, Frame3DGraphicBase* g)
+{
+    (void)index;
+    if (!g)
+        return;
+    if (g->typeName() != "Box")
+    {
+        delete g;
+        return;
+    }
+    m_box.reset(g);
+}
+
+int PointCloudRegistrationTool::get3DResultGraphicCount() const
+{
+    return m_poseLabel ? 1 : 0;
+}
+
+Frame3DGraphicBase* PointCloudRegistrationTool::get3DResultGraphicBase(int index) const
+{
+    return index == 0 ? m_poseLabel.get() : nullptr;
+}
 
 void PointCloudRegistrationTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
@@ -72,6 +107,15 @@ void PointCloudRegistrationTool::GetTerminals(std::vector<FTerminal>& ports) con
     in.type = PinType::PointCloud;
     in.isInput = true;
     ports.push_back(in);
+
+    // 可选模板来源：默认不显示，使用者在终端树手动加；有输入时优先于界面 templatePath
+    FTerminal tpl;
+    tpl.name = "Template";
+    tpl.type = PinType::PointCloud;
+    tpl.isInput = true;
+    tpl.optional = true;
+    tpl.visibleByDefault = false;
+    ports.push_back(tpl);
 
     FTerminal out;
     out.name = "Output";
@@ -113,9 +157,16 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         m_lastError = "输入终端没有点云数据";
         return ToolResult::ToolError;
     }
-    if (m_templatePath.empty())
+    // 模板来源：Template 终端有输入时优先（终端优先于界面参数）
+    FPointCloudPtr tplSrc;
+    bool templateFromTerminal = false;
+    if (const auto itT = in.find("Template"); itT != in.end() && cloudutil::fetchCloud(itT->second, &tplSrc))
+        templateFromTerminal = true;
+    m_templateFromTerminal = templateFromTerminal;
+
+    if (!templateFromTerminal && m_templatePath.empty())
     {
-        m_lastError = "未设置模板点云文件路径";
+        m_lastError = "未设置模板点云文件路径（或在终端树添加并连接 Template 输入终端）";
         return ToolResult::ToolError;
     }
     if (!(m_leafSize > 0.0) || !(m_normalRadius > 0.0) || !(m_fpfhRadius > 0.0) || !(m_maxCorrDist > 0.0))
@@ -127,11 +178,33 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
     try
     {
         auto tplCloud = std::make_shared<FPointCloud>();
-        std::string err;
-        if (!cloudio::load(m_templatePath, *tplCloud, err))
+        if (templateFromTerminal)
         {
-            m_lastError = "模板加载失败：" + err;
-            return ToolResult::ToolError;
+            // 取 Template 点云落在模板框（Box，OBB）内的点作为模板
+            const auto* box = static_cast<const Frame3DGraphicBox*>(m_box.get());
+            auto sub = std::make_shared<FPointCloud>();
+            const bool hasRgb = tplSrc->hasRgb();
+            for (size_t i = 0; i < tplSrc->size(); ++i)
+            {
+                const float x = tplSrc->x(i), y = tplSrc->y(i), z = tplSrc->z(i);
+                if (box && box->containsPoint(x, y, z))
+                    sub->pushPoint(x, y, z, hasRgb ? &tplSrc->rgb[i * 3] : nullptr);
+            }
+            if (sub->size() < 10)
+            {
+                m_lastError = "Template 输入点云在模板框内的点数太少（至少 10 点），请调整框";
+                return ToolResult::ToolError;
+            }
+            tplCloud = sub;
+        }
+        else
+        {
+            std::string err;
+            if (!cloudio::load(m_templatePath, *tplCloud, err))
+            {
+                m_lastError = "模板加载失败：" + err;
+                return ToolResult::ToolError;
+            }
         }
 
         const PclXYZ::Ptr srcFull = cloudutil::toPcl(src);
@@ -226,16 +299,29 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         const double kRad2Deg = 180.0 / 3.14159265358979323846;
 
         const FPointCloudPtr outCloud = cloudutil::fromPcl(*alignedFull);
+        const double poseX = static_cast<double>(Tinv(0, 3));
+        const double poseY = static_cast<double>(Tinv(1, 3));
+        const double poseZ = static_cast<double>(Tinv(2, 3));
         out["Output"] = outCloud;
         out["ColorImage"] = cloudutil::renderColorImage(*outCloud);
-        out["PoseX"] = static_cast<double>(Tinv(0, 3));
-        out["PoseY"] = static_cast<double>(Tinv(1, 3));
-        out["PoseZ"] = static_cast<double>(Tinv(2, 3));
+        out["PoseX"] = poseX;
+        out["PoseY"] = poseY;
+        out["PoseZ"] = poseZ;
         out["Roll"] = roll * kRad2Deg;
         out["Pitch"] = pitch * kRad2Deg;
         out["Yaw"] = yaw * kRad2Deg;
         out["FitnessScore"] = fitness;
         out["Converged"] = (coarseOk || icpOk);
+        if (m_poseLabel)
+        {
+            m_poseLabel->setNumber("centerX", poseX);
+            m_poseLabel->setNumber("centerY", poseY);
+            m_poseLabel->setNumber("centerZ", poseZ);
+            char buf[200];
+            std::snprintf(buf, sizeof(buf), "位姿 (%.3f, %.3f, %.3f)  RPY (%.1f, %.1f, %.1f)",
+                          poseX, poseY, poseZ, roll * kRad2Deg, pitch * kRad2Deg, yaw * kRad2Deg);
+            m_poseLabel->setString("text", buf);
+        }
         if (!icpOk && !coarseOk)
             m_lastError = "配准未收敛（可调大对应点距离或减小体素边长后重试）";
         return ToolResult::ToolOk;
@@ -252,20 +338,22 @@ void PointCloudRegistrationTool::SaveParam(std::string) {}
 
 std::string PointCloudRegistrationTool::SaveParamsToJson() const
 {
-    QJsonObject o;
-    o["templatePath"] = QString::fromStdString(m_templatePath);
+    FJsonObject o;
+    o["templatePath"] = FString::fromStdString(m_templatePath);
     o["leafSize"] = m_leafSize;
     o["normalRadius"] = m_normalRadius;
     o["fpfhRadius"] = m_fpfhRadius;
     o["maxCorrespondenceDistance"] = m_maxCorrDist;
     o["maxIterations"] = m_maxIter;
     o["icpMaxIterations"] = m_icpMaxIter;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    if (m_box)
+        o["box"] = FString(m_box->toJson());
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudRegistrationTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_templatePath = o["templatePath"].toString().toStdString();
     m_leafSize = o["leafSize"].toDouble(m_leafSize);
     m_normalRadius = o["normalRadius"].toDouble(m_normalRadius);
@@ -273,6 +361,8 @@ void PointCloudRegistrationTool::LoadParamsFromJson(const std::string& json)
     m_maxCorrDist = o["maxCorrespondenceDistance"].toDouble(m_maxCorrDist);
     m_maxIter = o["maxIterations"].toInt(m_maxIter);
     m_icpMaxIter = o["icpMaxIterations"].toInt(m_icpMaxIter);
+    if (o.contains("box") && m_box)
+        m_box->fromJson(o["box"].toString().toStdString());
 }
 
 VF_REGISTER_TOOL_ICON(PointCloudRegistrationTool, "PointCloudRegistrationTool", "3D 模板匹配", "3D", "cloud-register");

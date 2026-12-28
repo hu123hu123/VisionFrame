@@ -1,7 +1,6 @@
 #include "ImageShotTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <opencv2/opencv.hpp>
 
 ImageShotTool::ImageShotTool() = default;
@@ -45,7 +44,7 @@ void ImageShotTool::setRoiRect(const FRect& r)
 }
 void ImageShotTool::LoadParamsFromJson(const std::string& json)
 { // 从 json 加载 ROI 参数
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     if (o.contains("x") || o.contains("y") || o.contains("width") || o.contains("height"))
     {
         m_roiRect.x = o["x"].toDouble();
@@ -58,12 +57,12 @@ std::string ImageShotTool::SaveParamsToJson() const
 { // 将 ROI 参数保存为 json
     if (!m_roiRect.valid())
         return std::string();
-    QJsonObject o;
+    FJsonObject o;
     o["x"] = m_roiRect.x;
     o["y"] = m_roiRect.y;
     o["width"] = m_roiRect.w;
     o["height"] = m_roiRect.h;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 ToolResult ImageShotTool::execute()
 {

@@ -1,10 +1,9 @@
 #include "DepthToCloudTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 #include "PointCloud.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <opencv2/core.hpp>
 
@@ -134,18 +133,18 @@ void DepthToCloudTool::SaveParam(std::string) {}
 
 std::string DepthToCloudTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["fx"] = m_fx; o["fy"] = m_fy; o["cx"] = m_cx; o["cy"] = m_cy;
     o["depthScale"] = m_depthScale;
     o["minDepth"] = m_minDepth;
     o["maxDepth"] = m_maxDepth;
     o["step"] = m_step;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void DepthToCloudTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_fx = o["fx"].toDouble(m_fx);
     m_fy = o["fy"].toDouble(m_fy);
     m_cx = o["cx"].toDouble(m_cx);

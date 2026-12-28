@@ -1,18 +1,59 @@
 #include "LineFindTool.h"
+#include "CaliperCore.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <algorithm>
+
 #include <cmath>
 
-LineFindTool::LineFindTool() = default;
+LineFindTool::LineFindTool()
+    : m_graphic(std::make_unique<Frame2DGraphicLineCaliper>())
+    , m_resultLabel(std::make_unique<Frame2DGraphicLabel>())
+{
+    m_resultLabel->readOnly = true;
+    m_resultLabel->setNumber("fontSize", 14.0);
+}
+
 LineFindTool::~LineFindTool() = default;
 
 std::string LineFindTool::ToolName()
 {
     return "LineFindTool";
+}
+
+Frame2DGraphicLineCaliper* LineFindTool::caliper() const
+{
+    return static_cast<Frame2DGraphicLineCaliper*>(m_graphic.get());
+}
+
+Frame2DGraphicBase* LineFindTool::get2DGraphicBase(int index) const
+{
+    return index == 0 ? m_graphic.get() : nullptr;
+}
+
+void LineFindTool::set2DGraphicBase(int index, Frame2DGraphicBase* g)
+{
+    (void)index;
+    if (!g)
+        return;
+    // 只接受直线卡尺（属性页按工具支持类型限定）
+    if (g->typeName() != "LineCaliper")
+    {
+        delete g;
+        return;
+    }
+    m_graphic.reset(g);
+}
+
+int LineFindTool::get2DResultGraphicCount() const
+{
+    return m_resultLabel ? 1 : 0;
+}
+
+Frame2DGraphicBase* LineFindTool::get2DResultGraphicBase(int index) const
+{
+    return index == 0 ? m_resultLabel.get() : nullptr;
 }
 
 void LineFindTool::GetTerminals(std::vector<FTerminal>& ports) const
@@ -43,18 +84,6 @@ void LineFindTool::GetTerminals(std::vector<FTerminal>& ports) const
     ports.push_back(ang);
 }
 
-bool LineFindTool::getRoiRect(FRect* out) const
-{
-    if (out)
-        *out = m_roi;
-    return true;
-}
-
-void LineFindTool::setRoiRect(const FRect& r)
-{
-    m_roi = r;
-}
-
 ToolResult LineFindTool::execute()
 {
     std::map<std::string, NodeData> in, out;
@@ -64,88 +93,83 @@ ToolResult LineFindTool::execute()
 ToolResult LineFindTool::execute(const std::map<std::string, NodeData>& in, std::map<std::string, NodeData>& out)
 {
     out.clear();
-    m_lines.clear();
+    m_count = 0;
     m_angle = 0.0;
+    m_lastError.clear();
 
     auto it = in.find("InputImage");
     if (it == in.end())
+    {
+        m_lastError = "缺少输入图像";
         return ToolResult::ToolError;
+    }
     const cv::Mat* src = std::any_cast<cv::Mat>(&it->second);
     if (!src || src->empty())
+    {
+        m_lastError = "输入图像为空";
         return ToolResult::ToolError;
+    }
 
-    cv::Mat gray;
-    if (src->channels() == 3)
-        cv::cvtColor(*src, gray, cv::COLOR_BGR2GRAY);
-    else if (src->channels() == 4)
-        cv::cvtColor(*src, gray, cv::COLOR_BGRA2GRAY);
+    const cv::Mat gray = vfcaliper::toGray8(*src);
+    Frame2DGraphicLineCaliper* cal = caliper();
+    const auto res = vfcaliper::findLine(
+        gray, cal->getNumber("originX"), cal->getNumber("originY"),
+        cal->getNumber("sizeX"), cal->getNumber("sizeY"), cal->getNumber("rotation"),
+        static_cast<int>(std::lround(cal->getNumber("teeth"))),
+        static_cast<int>(std::lround(cal->getNumber("polarity"))),
+        cal->getNumber("edgeThreshold"),
+        static_cast<int>(std::lround(cal->getNumber("edgeSelect"))));
+
+    // 结果写回图形（只读属性 + 结果数组，界面据此叠加显示）
+    std::vector<double> ep;
+    int valid = 0;
+    for (const auto& e : res.edges)
+    {
+        ep.push_back(e.x);
+        ep.push_back(e.y);
+        ep.push_back(e.ok ? 1.0 : 0.0);
+        if (e.ok)
+            ++valid;
+    }
+    cal->setDoubles("edgePoints", ep);
+    if (res.ok)
+        cal->setDoubles("fitLine", { res.x1, res.y1, res.x2, res.y2 });
     else
-        gray = *src;
-    if (gray.depth() != CV_8U)
-    {
-        cv::Mat converted;
-        gray.convertTo(converted, CV_8U);
-        gray = converted;
-    }
+        cal->setDoubles("fitLine", {});
+    cal->setNumber("edgeCount", static_cast<double>(valid));
+    cal->setNumber("fitAngle", res.angleDeg);
+    cal->setNumber("fitOffset", res.offset);
 
-    cv::Rect roi(0, 0, gray.cols, gray.rows);
-    if (m_roi.valid())
-    {
-        const cv::Rect want(static_cast<int>(m_roi.x), static_cast<int>(m_roi.y),
-                            static_cast<int>(m_roi.w), static_cast<int>(m_roi.h));
-        roi = want & cv::Rect(0, 0, gray.cols, gray.rows);
-        if (roi.width < 8 || roi.height < 8)
-            return ToolResult::ToolError;
-    }
+    m_count = valid;
+    m_angle = res.ok ? res.angleDeg : 0.0;
 
-    cv::Mat roiGray = gray(roi);
-    cv::Mat edges;
-    const double lo = std::min(m_cannyLow, m_cannyHigh);
-    const double hi = std::max(m_cannyLow, m_cannyHigh);
-    cv::Canny(roiGray, edges, lo, hi);
-
-    cv::HoughLinesP(edges, m_lines, 1.0, CV_PI / 180.0,
-                    std::max(1, m_houghThreshold), m_minLength, m_maxGap);
-
-    // 按长度降序，只留前 N 条，输出图的标注才干净
-    std::sort(m_lines.begin(), m_lines.end(), [](const cv::Vec4i& a, const cv::Vec4i& b) {
-        return cv::norm(cv::Point(a[2] - a[0], a[3] - a[1])) >
-               cv::norm(cv::Point(b[2] - b[0], b[3] - b[1]));
-    });
-    if (m_maxLines > 0 && static_cast<int>(m_lines.size()) > m_maxLines)
-        m_lines.resize(m_maxLines);
-
+    // 输出图：叠加边点与拟合线（给下游工具 / 非图形显示途径）
     cv::Mat vis = src->clone();
     if (vis.channels() == 1)
         cv::cvtColor(vis, vis, cv::COLOR_GRAY2BGR);
-
-    if (m_roi.valid())
-        cv::rectangle(vis, roi, cv::Scalar(0, 255, 255), 2, cv::LINE_AA);
-
-    for (size_t i = 0; i < m_lines.size(); ++i)
+    for (const auto& e : res.edges)
+        if (e.ok)
+            cv::circle(vis, cv::Point(cvRound(e.x), cvRound(e.y)), 2, cv::Scalar(0, 255, 255), -1, cv::LINE_AA);
+    if (res.ok)
     {
-        const cv::Vec4i& l = m_lines[i];
-        // Hough 坐标是 ROI 内的，画的时候要加回 ROI 原点
-        const cv::Point p1(l[0] + roi.x, l[1] + roi.y);
-        const cv::Point p2(l[2] + roi.x, l[3] + roi.y);
-        const bool longest = (i == 0);
-        cv::line(vis, p1, p2, longest ? cv::Scalar(0, 160, 255) : cv::Scalar(0, 220, 120),
-                 longest ? 2 : 1, cv::LINE_AA);
-        cv::circle(vis, p1, 2, cv::Scalar(0, 0, 255), -1, cv::LINE_AA);
-        cv::circle(vis, p2, 2, cv::Scalar(0, 0, 255), -1, cv::LINE_AA);
-
-        if (longest)
-        {
-            m_angle = std::atan2(static_cast<double>(p2.y - p1.y),
-                                 static_cast<double>(p2.x - p1.x)) * 180.0 / CV_PI;
-            cv::putText(vis, cv::format("%.1fdeg", m_angle),
-                        cv::Point(std::min(p1.x, p2.x), std::max(14, std::min(p1.y, p2.y) - 6)),
-                        cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 220, 255), 1, cv::LINE_AA);
-        }
+        cv::line(vis, cv::Point(cvRound(res.x1), cvRound(res.y1)),
+                 cv::Point(cvRound(res.x2), cvRound(res.y2)), cv::Scalar(0, 255, 120), 2, cv::LINE_AA);
+        cv::putText(vis, cv::format("%.2fdeg", res.angleDeg),
+                    cv::Point(cvRound(std::min(res.x1, res.x2)), std::max(14, cvRound(std::min(res.y1, res.y2)) - 8)),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.45, cv::Scalar(0, 220, 255), 1, cv::LINE_AA);
     }
 
+    // 结果标签（只读图形）
+    Frame2DGraphicLabel* label = static_cast<Frame2DGraphicLabel*>(m_resultLabel.get());
+    if (res.ok)
+        label->setString("text", cv::format("角度 %.2f°  边点 %d", res.angleDeg, valid));
+    else
+        label->setString("text", "未找到边缘");
+    label->setNumber("originX", cal->getNumber("originX") - cal->getNumber("sizeX") * 0.5);
+    label->setNumber("originY", cal->getNumber("originY") - cal->getNumber("sizeY") * 0.5 - 6.0);
+
     out["OutputImage"] = vis;
-    out["LineCount"] = static_cast<int>(m_lines.size());
+    out["LineCount"] = m_count;
     out["Angle"] = m_angle;
     return ToolResult::ToolOk;
 }
@@ -162,33 +186,35 @@ void LineFindTool::SaveParam(std::string strFilePath)
 
 std::string LineFindTool::SaveParamsToJson() const
 {
-    QJsonObject o;
-    o["cannyLow"] = m_cannyLow;
-    o["cannyHigh"] = m_cannyHigh;
-    o["houghThreshold"] = m_houghThreshold;
-    o["minLineLength"] = m_minLength;
-    o["maxLineGap"] = m_maxGap;
-    o["maxLines"] = m_maxLines;
-    o["x"] = m_roi.x;
-    o["y"] = m_roi.y;
-    o["width"] = m_roi.w;
-    o["height"] = m_roi.h;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    FJsonObject o;
+    o["graphic"] = FString(m_graphic->toJson());
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void LineFindTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
-    m_cannyLow = o["cannyLow"].toDouble(m_cannyLow);
-    m_cannyHigh = o["cannyHigh"].toDouble(m_cannyHigh);
-    m_houghThreshold = o["houghThreshold"].toInt(m_houghThreshold);
-    m_minLength = o["minLineLength"].toDouble(m_minLength);
-    m_maxGap = o["maxLineGap"].toDouble(m_maxGap);
-    m_maxLines = o["maxLines"].toInt(m_maxLines);
-    m_roi.x = o["x"].toDouble(m_roi.x);
-    m_roi.y = o["y"].toDouble(m_roi.y);
-    m_roi.w = o["width"].toDouble(m_roi.w);
-    m_roi.h = o["height"].toDouble(m_roi.h);
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
+    if (o.contains("graphic"))
+    {
+        auto g = std::make_unique<Frame2DGraphicLineCaliper>();
+        if (g->fromJson(o["graphic"].toString().toStdString()))
+            m_graphic = std::move(g);
+        return;
+    }
+    // 旧工程兼容：旧 ROI（x/y/width/height）转成居中的默认卡尺
+    if (o.contains("x") || o.contains("y") || o.contains("width") || o.contains("height"))
+    {
+        const double x = o["x"].toDouble(0), y = o["y"].toDouble(0);
+        const double w = o["width"].toDouble(0), h = o["height"].toDouble(0);
+        if (w > 0 && h > 0)
+        {
+            caliper()->setNumber("originX", x + w * 0.5);
+            caliper()->setNumber("originY", y + h * 0.5);
+            caliper()->setNumber("sizeX", w);
+            caliper()->setNumber("sizeY", h);
+            caliper()->setNumber("rotation", 0.0);
+        }
+    }
 }
 
 VF_REGISTER_TOOL_ICON(LineFindTool, "LineFindTool", "直线查找", "定位", "line-find");

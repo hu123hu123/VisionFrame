@@ -1,7 +1,9 @@
 #pragma once
 #include "FrameToolBase.h"
 #include "ShapeMatcher.h"
+#include "Frame2DGraphic.h"
 
+#include <memory>
 #include <opencv2/core.hpp>
 
 // 模板匹配工具（形状匹配 / shape-based matching）。
@@ -54,6 +56,11 @@ public:
     int  lastMatchCount() const { return m_lastCount; }
     const std::vector<vfsm::Detection>& lastDetections() const { return m_lastDetections; }
 
+    // 图形契约：唯一可编辑图形 = 训练区域（旋转矩形；图像区始终显示，可直接拖手柄/改属性）
+    int get2DGraphicCount() const override { return 1; }
+    Frame2DGraphicBase* get2DGraphicBase(int index) const override;
+    void set2DGraphicBase(int index, Frame2DGraphicBase* g) override;
+
 private:
     void ensureTrained();
 
@@ -63,6 +70,7 @@ private:
     int               m_maxMatches{ 5 };
     int               m_lastCount{ 0 };
     std::vector<vfsm::Detection> m_lastDetections;
+    std::unique_ptr<Frame2DGraphicBase> m_region; // 训练区域（旋转矩形）
 
     vfsm::ShapeMatcher m_matcher;
     bool               m_trained{ false };

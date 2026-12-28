@@ -218,6 +218,8 @@ file(MAKE_DIRECTORY "${VF_LIB_DIR}")
 file(MAKE_DIRECTORY "${VF_BIN_DIR}")
 
 add_subdirectory(FarmeToolBase)
+add_subdirectory(Frame2DGraphic)
+add_subdirectory(Frame3DGraphic)
 add_subdirectory(FrameLog)
 add_subdirectory(FrameCameraBase)
 add_subdirectory(FrameImageView)

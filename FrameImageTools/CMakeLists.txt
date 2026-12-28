@@ -21,6 +21,7 @@ add_library(FrameImageTools SHARED
     ShapeMatcher.cpp  ShapeMatcher.h
     TemplateMatchTool.cpp  TemplateMatchTool.h
     BlobTool.cpp  BlobTool.h
+    CaliperCore.cpp   CaliperCore.h
     EdgeFindTool.cpp  EdgeFindTool.h
     LineFindTool.cpp  LineFindTool.h
     CircleFindTool.cpp  CircleFindTool.h
@@ -45,12 +46,12 @@ target_include_directories(FrameImageTools PUBLIC
     ${OpenCV_INCLUDE_DIRS}
 )
 
-# 只依赖 Qt Core（QJsonDocument 参数序列化）+ OpenCV，不链接 Qt Widgets
+# 零 Qt 依赖：参数序列化用 FrameToolBase 自带的 FJson，算法只用 OpenCV
 target_link_libraries(FrameImageTools PUBLIC
     FarmeToolBase
+    Frame2DGraphic
     FrameToolRegistry
     FrameLog
-    Qt5::Core
     ${OpenCV_LIBS}
 )
 
@@ -90,6 +91,7 @@ set(FIT_PUBLIC_HEADERS
     EdgeFindTool.h
     LineFindTool.h
     CircleFindTool.h
+    CaliperCore.h
     FeatureMatchTool.h
     PixelStatTool.h
     DistanceMeasureTool.h

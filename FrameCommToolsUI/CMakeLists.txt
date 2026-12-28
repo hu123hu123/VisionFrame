@@ -21,6 +21,8 @@ target_include_directories(FrameCommToolsUI PUBLIC
     ${VF_INCLUDE_DIR}
 )
 
+target_compile_definitions(FrameCommToolsUI PRIVATE VF_UI_EDITOR_PLUGIN)
+
 target_link_libraries(FrameCommToolsUI PUBLIC
     FrameToolRegistry
     FarmeToolBase

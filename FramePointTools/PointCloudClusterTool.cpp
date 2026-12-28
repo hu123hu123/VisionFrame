@@ -1,9 +1,8 @@
 #include "PointCloudClusterTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/segmentation/extract_clusters.h>
 
@@ -134,16 +133,16 @@ void PointCloudClusterTool::SaveParam(std::string) {}
 
 std::string PointCloudClusterTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["clusterTolerance"] = m_tolerance;
     o["minClusterSize"] = m_minSize;
     o["maxClusterSize"] = m_maxSize;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudClusterTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_tolerance = o["clusterTolerance"].toDouble(m_tolerance);
     m_minSize = o["minClusterSize"].toInt(m_minSize);
     m_maxSize = o["maxClusterSize"].toInt(m_maxSize);

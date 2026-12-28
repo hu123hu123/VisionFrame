@@ -162,7 +162,7 @@ bool ProjectConfig::loadProject(const QString& filePath)
         auto* t = new TaskItem();
         t->setTaskName(bo["blockName"].toString(QStringLiteral("Block")));
         t->graph().fromJson(bo["graph"].toObject(),
-            [&](const QString& tid) { return ToolFactory::instance().create(tid); });
+            [&](const QString& tid) { return ToolFactory::instance().create(tid.toStdString()); });
         taskItems.append(t);
     }
 
@@ -212,7 +212,7 @@ TaskItem* ProjectConfig::loadBlock(const QString& filePath)
     auto* t = new TaskItem();
     t->setTaskName(root["blockName"].toString(QFileInfo(filePath).completeBaseName()));
     t->graph().fromJson(graphObj,
-        [](const QString& tid) { return ToolFactory::instance().create(tid); });
+        [](const QString& tid) { return ToolFactory::instance().create(tid.toStdString()); });
     return t;
 }
 
@@ -248,7 +248,7 @@ bool ProjectConfig::loadNodeInto(TaskGraph& graph, const QString& filePath, cons
         return false;
 
     TaskGraph tmp;
-    tmp.fromJson(graphObj, [](const QString& tid) { return ToolFactory::instance().create(tid); });
+    tmp.fromJson(graphObj, [](const QString& tid) { return ToolFactory::instance().create(tid.toStdString()); });
     if (tmp.nodes.isEmpty())
         return false;
 

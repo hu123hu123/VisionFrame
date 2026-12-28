@@ -3,6 +3,8 @@
 #include "TerminalPicker.h"
 
 #include "RoiImageViewWidget.h"
+#include "ShapeViewWidget.h"
+#include "Frame2DGraphic.h"
 #include "PointCloud.h"
 #include "ImageViewWidget.h"
 #include "VisionProSkin.h"
@@ -52,6 +54,23 @@ ToolPanel::ToolPanel(FrameToolBase* tool, QWidget* parent)
         this, [this](int) { refreshDisplay(); });
     connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::activated),
         this, [this](int) { m_recordUserChosen = true; });
+
+    // 图形视图（v7）：区域/卡尺/标签始终显示在图像区，可直接拖手柄编辑；
+    // 空白处拖拽（或 3 点法逐个点）按当前图形类型重建图形。
+    if (auto* sv = shapeView())
+    {
+        connect(sv, &ShapeViewWidget::graphicEdited, this, [this](int) { emit graphicsEdited(); });
+        connect(sv, &ShapeViewWidget::graphicCreated, this, [this](Frame2DGraphicBase* g) {
+            if (!m_tool || !g || m_tool->get2DGraphicCount() <= 0)
+            {
+                delete g;
+                return;
+            }
+            m_tool->set2DGraphicBase(0, g);
+            syncGraphics();
+            emit graphicsEdited();
+        });
+    }
 
     // 终端页：添加 / 删除 / 重命名
     ui->m_terminalTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -115,6 +134,47 @@ ToolPanel::~ToolPanel()
 RoiImageViewWidget* ToolPanel::view() const
 {
     return ui->m_view;
+}
+
+ShapeViewWidget* ToolPanel::shapeView() const
+{
+    return qobject_cast<ShapeViewWidget*>(ui->m_view);
+}
+
+void ToolPanel::refreshGraphicsView()
+{
+    if (auto* sv = shapeView())
+        sv->refreshGraphics();
+}
+
+void ToolPanel::setGraphicCreateMode(int mode)
+{
+    if (auto* sv = shapeView())
+        sv->setCreateMode(mode);
+}
+
+void ToolPanel::syncGraphics()
+{
+    if (!m_tool)
+        return;
+    ShapeViewWidget* sv = shapeView();
+    if (!sv)
+        return;
+    std::vector<Frame2DGraphicBase*> edit, res;
+    for (int i = 0; i < m_tool->get2DGraphicCount(); ++i)
+        if (auto* g = m_tool->get2DGraphicBase(i))
+            edit.push_back(g);
+    for (int i = 0; i < m_tool->get2DResultGraphicCount(); ++i)
+        if (auto* g = m_tool->get2DResultGraphicBase(i))
+            res.push_back(g);
+
+    const int keep = sv->selectedIndex();
+    sv->setGraphics(edit, res);
+    sv->setGraphicEditEnabled(!edit.empty());
+    // 空白处新建沿用当前第一个可编辑图形的类型（工具只有 1 个图形时=重建该图形）
+    sv->setCreateType(edit.empty() ? std::string() : edit.front()->typeName());
+    if (!edit.empty())
+        sv->select(keep >= 0 && keep < static_cast<int>(edit.size()) ? keep : 0);
 }
 
 namespace {
@@ -259,6 +319,7 @@ void ToolPanel::setHost(IToolEditorHost* host)
 
     refreshTerminalPage(); // 终端页 + 记录下拉（即使不执行，也要能看到输入终端上已有的数据）
     refreshDisplay();      // 默认显示当前记录（通常是上游输入图）
+    syncGraphics();
 
     if (autoRunOnAttach())
         run();
@@ -326,6 +387,43 @@ void ToolPanel::setParamPage(QWidget* page)
     m_paramPage = page;
 }
 
+void ToolPanel::setParamTabName(const QString& title)
+{
+    const int idx = findPanelTab(ui->m_tabBar, QString::fromUtf8("参数"));
+    if (idx >= 0 && !title.isEmpty())
+        ui->m_tabBar->setTabText(idx, title);
+}
+
+void ToolPanel::addToolPage(const QString& title, QWidget* page)
+{
+    if (!page || title.isEmpty())
+        return;
+    QTabBar* bar = ui->m_tabBar;
+    QStackedWidget* pages = ui->m_pages;
+    // 插在「终端」之前（若已存在同名的先移除）
+    const int oldIdx = findPanelTab(bar, title);
+    if (oldIdx >= 0)
+    {
+        bar->blockSignals(true);
+        QWidget* old = pages->widget(oldIdx);
+        bar->removeTab(oldIdx);
+        if (old)
+        {
+            pages->removeWidget(old);
+            old->setParent(nullptr);
+            old->deleteLater();
+        }
+        bar->blockSignals(false);
+    }
+    int insertAt = findPanelTab(bar, QString::fromUtf8("终端"));
+    if (insertAt < 0)
+        insertAt = bar->count();
+    bar->blockSignals(true);
+    bar->insertTab(insertAt, title);
+    pages->insertWidget(insertAt, page);
+    bar->blockSignals(false);
+}
+
 void ToolPanel::setResultPage(QWidget* page)
 {
     if (!page)
@@ -351,9 +449,10 @@ void ToolPanel::setResultPage(QWidget* page)
         bar->blockSignals(false);
     }
 
-    // 结果页紧跟参数页，终端页保持在最后
-    const int paramIdx = findPanelTab(bar, QString::fromUtf8("参数"));
-    const int insertAt = paramIdx >= 0 ? paramIdx + 1 : 0;
+    // 结果页插在「终端」之前（排在所有工具参数页之后）
+    int insertAt = findPanelTab(bar, QString::fromUtf8("终端"));
+    if (insertAt < 0)
+        insertAt = bar->count();
 
     bar->blockSignals(true);
     bar->insertTab(insertAt, QString::fromUtf8("结果"));
@@ -520,6 +619,8 @@ void ToolPanel::refreshDisplay()
         // 所选记录尚无数据（例如还没运行）：清空画面，不残留上一条记录
         m_baseImage.release();
         ui->m_view->clearImage();
+        if (auto* sv = shapeView())
+            sv->refreshGraphics();
         return;
     }
 
@@ -530,7 +631,10 @@ void ToolPanel::refreshDisplay()
         drawOverlay(canvas);
 
     ui->m_view->setImage(matToQImage(canvas));
+    if (auto* sv = shapeView())
+        sv->refreshGraphics();
     onImageShown();
+    syncGraphics();
 }
 
 void ToolPanel::run()

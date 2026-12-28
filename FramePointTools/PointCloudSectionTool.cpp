@@ -1,9 +1,8 @@
 #include "PointCloudSectionTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <algorithm>
 
@@ -115,16 +114,16 @@ void PointCloudSectionTool::SaveParam(std::string) {}
 
 std::string PointCloudSectionTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["axis"] = m_axis;
     o["position"] = m_pos;
     o["thickness"] = m_thick;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudSectionTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_axis = o["axis"].toInt(m_axis);
     m_pos = o["position"].toDouble(m_pos);
     m_thick = o["thickness"].toDouble(m_thick);

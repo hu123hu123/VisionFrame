@@ -14,6 +14,7 @@ class QLabel;
 class QLineEdit;
 class QSpinBox;
 class QTableWidget;
+class GraphicPropertyPage;
 class TemplateMatchTool;
 
 // 模板匹配参数面板（VisionMaster「模板匹配」模块版式）：
@@ -31,6 +32,7 @@ protected:
     void drawOverlay(cv::Mat& canvas) override;
     void refreshResultPage() override;
     void beforeRun() override;
+    void onImageShown() override;
 
 private:
     void browseTrainImage();
@@ -45,6 +47,7 @@ private:
 
     Ui::TemplateMatchToolWidget* ui{ nullptr };
     TemplateMatchTool* m_tool{ nullptr };
+    GraphicPropertyPage* m_regionPage{ nullptr };
 
 
 

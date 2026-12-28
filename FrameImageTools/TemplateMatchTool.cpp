@@ -1,19 +1,40 @@
 #include "TemplateMatchTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 #include "MatchOverlay.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
-#include <QByteArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <algorithm>
 #include <string>
 
-TemplateMatchTool::TemplateMatchTool() = default;
+TemplateMatchTool::TemplateMatchTool()
+    : m_region(std::make_unique<Frame2DGraphicRotatedRect>())
+{
+}
+
 TemplateMatchTool::~TemplateMatchTool() = default;
+
+Frame2DGraphicBase* TemplateMatchTool::get2DGraphicBase(int index) const
+{
+    return index == 0 ? m_region.get() : nullptr;
+}
+
+void TemplateMatchTool::set2DGraphicBase(int index, Frame2DGraphicBase* g)
+{
+    (void)index;
+    if (!g)
+        return;
+    const std::string t = g->typeName();
+    if (t != "RotatedRect" && t != "Rect")
+    {
+        delete g;
+        return;
+    }
+    m_region.reset(g);
+}
 
 std::string TemplateMatchTool::ToolName()
 {
@@ -166,19 +187,19 @@ void TemplateMatchTool::SaveParam(std::string strFilePath)
 
 std::string TemplateMatchTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
 
     if (m_template.empty())
     {
-        o["template"] = QString();
+        o["template"] = FString();
     }
     else
     {
         std::vector<uchar> buf;
         if (cv::imencode(".png", m_template, buf))
         {
-            const QByteArray data(reinterpret_cast<const char*>(buf.data()), static_cast<int>(buf.size()));
-            o["template"] = QString::fromLatin1(data.toBase64());
+            const FByteArray data(reinterpret_cast<const char*>(buf.data()), static_cast<int>(buf.size()));
+            o["template"] = FString::fromLatin1(data.toBase64());
         }
     }
 
@@ -195,12 +216,15 @@ std::string TemplateMatchTool::SaveParamsToJson() const
     o["scaleEnd"] = m_train.scaleEnd;
     o["scaleStep"] = m_train.scaleStep;
 
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    if (m_region)
+        o["region"] = FString(m_region->toJson());
+
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void TemplateMatchTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
 
     // 旧工程的 "method" 字段（cv::matchTemplate 匹配方式）不再使用，忽略即可
     m_threshold = o["threshold"].toDouble(m_threshold);
@@ -216,10 +240,17 @@ void TemplateMatchTool::LoadParamsFromJson(const std::string& json)
     m_train.scaleEnd = static_cast<float>(o["scaleEnd"].toDouble(m_train.scaleEnd));
     m_train.scaleStep = static_cast<float>(o["scaleStep"].toDouble(m_train.scaleStep));
 
-    const QByteArray b64 = o["template"].toString().toLatin1();
+    if (o.contains("region"))
+    {
+        auto g = std::make_unique<Frame2DGraphicRotatedRect>();
+        if (g->fromJson(o["region"].toString().toStdString()))
+            m_region = std::move(g);
+    }
+
+    const FByteArray b64 = o["template"].toString().toLatin1();
     if (!b64.isEmpty())
     {
-        const QByteArray raw = QByteArray::fromBase64(b64);
+        const FByteArray raw = FByteArray::fromBase64(b64);
         std::vector<uchar> buf(raw.begin(), raw.end());
         m_template = cv::imdecode(buf, cv::IMREAD_COLOR);
     }

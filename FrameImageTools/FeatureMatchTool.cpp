@@ -1,12 +1,11 @@
 #include "FeatureMatchTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/features2d.hpp>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <algorithm>
 
 FeatureMatchTool::FeatureMatchTool() = default;
@@ -204,33 +203,33 @@ void FeatureMatchTool::SaveParam(std::string strFilePath)
 
 std::string FeatureMatchTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     if (!m_template.empty())
     {
         std::vector<uchar> buf;
         if (cv::imencode(".png", m_template, buf))
         {
-            const QByteArray data(reinterpret_cast<const char*>(buf.data()), static_cast<int>(buf.size()));
-            o["template"] = QString::fromLatin1(data.toBase64());
+            const FByteArray data(reinterpret_cast<const char*>(buf.data()), static_cast<int>(buf.size()));
+            o["template"] = FString::fromLatin1(data.toBase64());
         }
     }
     o["numFeatures"] = m_numFeatures;
     o["ratio"] = m_ratio;
     o["minInliers"] = m_minInliers;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void FeatureMatchTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_numFeatures = o["numFeatures"].toInt(m_numFeatures);
     m_ratio = o["ratio"].toDouble(m_ratio);
     m_minInliers = o["minInliers"].toInt(m_minInliers);
 
-    const QByteArray b64 = o["template"].toString().toLatin1();
+    const FByteArray b64 = o["template"].toString().toLatin1();
     if (!b64.isEmpty())
     {
-        const QByteArray raw = QByteArray::fromBase64(b64);
+        const FByteArray raw = FByteArray::fromBase64(b64);
         std::vector<uchar> buf(raw.begin(), raw.end());
         m_template = cv::imdecode(buf, cv::IMREAD_COLOR);
         m_templateKp.clear();

@@ -1,9 +1,8 @@
 #include "PointCloudShapeFitTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/features/normal_3d.h>
 #include <pcl/filters/extract_indices.h>
@@ -388,18 +387,18 @@ void PointCloudShapeFitTool::SaveParam(std::string) {}
 
 std::string PointCloudShapeFitTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["mode"] = m_mode;
     o["distanceThreshold"] = m_threshold;
     o["maxIterations"] = m_maxIter;
     o["minRadius"] = m_minRadius;
     o["maxRadius"] = m_maxRadius;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudShapeFitTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_mode = o["mode"].toInt(m_mode);
     m_threshold = o["distanceThreshold"].toDouble(m_threshold);
     m_maxIter = o["maxIterations"].toInt(m_maxIter);

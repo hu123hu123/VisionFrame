@@ -1,9 +1,8 @@
 #include "ColorConvertTool.h"
+#include "FJson.h"
 #include "FrameToolPlugin.h"
 
 #include <opencv2/imgproc.hpp>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 ColorConvertTool::ColorConvertTool() = default;
 ColorConvertTool::~ColorConvertTool() = default;
@@ -103,15 +102,15 @@ void ColorConvertTool::SaveParam(std::string strFilePath)
 
 std::string ColorConvertTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["target"] = m_target;
     o["channel"] = m_channel;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void ColorConvertTool::LoadParamsFromJson(const std::string& json)
 {
-    QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_target = o["target"].toInt(m_target);
     m_channel = o["channel"].toInt(m_channel);
 }

@@ -1,9 +1,8 @@
 #include "PointCloudOutlierTool.h"
+#include "FJson.h"
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <pcl/filters/radius_outlier_removal.h>
 #include <pcl/filters/statistical_outlier_removal.h>
@@ -131,18 +130,18 @@ void PointCloudOutlierTool::SaveParam(std::string) {}
 
 std::string PointCloudOutlierTool::SaveParamsToJson() const
 {
-    QJsonObject o;
+    FJsonObject o;
     o["mode"] = m_mode;
     o["meanK"] = m_meanK;
     o["stddev"] = m_stddev;
     o["radius"] = m_radius;
     o["minNeighbors"] = m_minNeighbors;
-    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudOutlierTool::LoadParamsFromJson(const std::string& json)
 {
-    const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+    const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
     m_mode = o["mode"].toInt(m_mode);
     m_meanK = o["meanK"].toInt(m_meanK);
     m_stddev = o["stddev"].toDouble(m_stddev);
