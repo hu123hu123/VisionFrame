@@ -13,7 +13,7 @@
             "x": 0,
             "y": 0,
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/depth_scene.png"
+              "imagePath": "images/depth_scene.png"
             }
           },
           {
@@ -79,7 +79,7 @@
             "x": 980,
             "y": 0,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/13_pass.pcd"
+              "path": "out/13_pass.pcd"
             }
           },
           {
@@ -100,7 +100,7 @@
             "x": 1200,
             "y": 140,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/13_depth_pass.png"
+              "savePath": "out/13_depth_pass.png"
             }
           },
           {
@@ -110,7 +110,7 @@
             "x": 520,
             "y": 240,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/sphere.xyz"
+              "path": "data3d/sphere.xyz"
             }
           },
           {
@@ -139,7 +139,7 @@
             "x": 1420,
             "y": 300,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/13_merge.png"
+              "savePath": "out/13_merge.png"
             }
           }
         ],

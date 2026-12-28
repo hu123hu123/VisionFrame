@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include "ToolFactory.h"
+#include "FrameToolBase.h"
 
 #ifdef VF_HAS_COMM
 #include "CommManager.h"
@@ -131,6 +132,8 @@ bool ProjectConfig::saveProject(const QString& filePath) const
     QFile f(normPath(filePath));
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
+    // 工程目录变化后，相对路径按新位置解析
+    FrameToolBase::setProjectDir(QFileInfo(normPath(filePath)).absolutePath().toStdString());
     QJsonDocument doc(root);
     f.write(doc.toJson(QJsonDocument::Indented));   // 稳定后改为 doc.toBinaryData()
     return true;
@@ -145,6 +148,8 @@ bool ProjectConfig::loadProject(const QString& filePath)
     if (!doc.isObject())
         return false;
     const QJsonObject root = doc.object();
+    // 工具里的相对路径（输入素材、保存结果）都相对工程文件所在目录解析
+    FrameToolBase::setProjectDir(QFileInfo(normPath(filePath)).absolutePath().toStdString());
 
     for (TaskItem* t : taskItems)
     {

@@ -13,7 +13,7 @@
             "x": 60,
             "y": 60,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/plane_with_box.xyz"
+              "path": "data3d/plane_with_box.xyz"
             }
           },
           {
@@ -23,7 +23,7 @@
             "x": 60,
             "y": 260,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/plane_tilted.xyz"
+              "path": "data3d/plane_tilted.xyz"
             }
           },
           {
@@ -110,7 +110,7 @@
             "x": 1080,
             "y": 280,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/05_plane.png"
+              "savePath": "out/05_plane.png"
             }
           },
           {
@@ -131,7 +131,7 @@
             "x": 1060,
             "y": 20,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/05_height.png"
+              "savePath": "out/05_height.png"
             }
           },
           {
@@ -152,7 +152,7 @@
             "x": 1060,
             "y": 190,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/05_top_height.png"
+              "savePath": "out/05_top_height.png"
             }
           },
           {
@@ -173,7 +173,7 @@
             "x": 1060,
             "y": 410,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/05_volume.png"
+              "savePath": "out/05_volume.png"
             }
           },
           {
@@ -194,7 +194,7 @@
             "x": 1060,
             "y": 540,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/05_angle.png"
+              "savePath": "out/05_angle.png"
             }
           },
           {
@@ -215,7 +215,7 @@
             "x": 1060,
             "y": 650,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/05_distance.png"
+              "savePath": "out/05_distance.png"
             }
           }
         ],

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPoint>
 #include <QWidget>
 
 #include "FrameImageViewExport.h"
@@ -10,13 +11,14 @@
 #include <vector>
 
 class PointCloudCanvas;
+class PointCloudDisplayDialog;
 
 namespace Ui {
 class PointCloudView;
 }
 
-// 3D 点云显示面板：顶部工具条（着色模式 / 点大小 / 重置视角 / 点数摘要）+ 点云画布。
-// 布局在 PointCloudView.ui（Qt Designer），画布 PointCloudCanvas 自绘 OpenGL。
+// 3D 点云显示面板：点云画布（右键单击打开显示设置弹窗）+ 底部点数摘要。
+// 顶部不再放显示设置控件；布局在 PointCloudView.ui（Qt Designer），画布 PointCloudCanvas 自绘 OpenGL。
 class FRAMEIMAGEVIEW_API PointCloudView : public QWidget
 {
     Q_OBJECT
@@ -42,6 +44,8 @@ public:
 
 private:
     void updateStats();
+    void openDisplaySettings(const QPoint& globalPos);
 
-    Ui::PointCloudView* ui{ nullptr };
+    Ui::PointCloudView*      ui{ nullptr };
+    PointCloudDisplayDialog* m_settingsDlg{ nullptr };
 };

@@ -1,12 +1,11 @@
 #include "PointCloudView.h"
 #include "ui_PointCloudView.h"
 #include "PointCloudCanvas.h"
+#include "PointCloudDisplayDialog.h"
 
 #include <algorithm>
 
-#include <QComboBox>
-#include <QPushButton>
-#include <QSpinBox>
+#include <QScreen>
 
 PointCloudView::PointCloudView(QWidget* parent)
     : QWidget(parent)
@@ -14,37 +13,53 @@ PointCloudView::PointCloudView(QWidget* parent)
 {
     ui->setupUi(this);
 
-    ui->m_colorCombo->addItem(QString::fromUtf8("高度色带"), PointCloudCanvas::HeightColor);
-    ui->m_colorCombo->addItem(QString::fromUtf8("单色"), PointCloudCanvas::SingleColor);
-    ui->m_colorCombo->addItem(QString::fromUtf8("原始颜色"), PointCloudCanvas::SourceColor);
-    ui->m_colorCombo->setCurrentIndex(0);
-    connect(ui->m_colorCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
-        ui->m_canvas->setColorMode(ui->m_colorCombo->currentData().toInt());
-    });
-
-    connect(ui->m_pointSizeSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) {
-        ui->m_canvas->setPointSize(v);
-    });
-    connect(ui->m_resetBtn, &QPushButton::clicked, this, [this]() { ui->m_canvas->resetView(); });
+    connect(ui->m_canvas, &PointCloudCanvas::displaySettingsRequested,
+            this, &PointCloudView::openDisplaySettings);
 
     updateStats();
 }
 
 PointCloudView::~PointCloudView()
 {
+    if (m_settingsDlg)
+        delete m_settingsDlg;
     delete ui;
+}
+
+void PointCloudView::openDisplaySettings(const QPoint& globalPos)
+{
+    if (!m_settingsDlg)
+        m_settingsDlg = new PointCloudDisplayDialog(this);
+    m_settingsDlg->attach(ui->m_canvas);
+    m_settingsDlg->adjustSize();
+    // 在鼠标位置附近弹出（保持在屏幕内）
+    QPoint pos = globalPos + QPoint(8, 8);
+    const QRect scr = screen() ? screen()->availableGeometry() : QRect();
+    if (scr.isValid())
+    {
+        pos.setX(std::clamp(pos.x(), scr.left(), std::max(scr.left(), scr.right() - m_settingsDlg->width())));
+        pos.setY(std::clamp(pos.y(), scr.top(), std::max(scr.top(), scr.bottom() - m_settingsDlg->height())));
+    }
+    m_settingsDlg->move(pos);
+    m_settingsDlg->show();
+    m_settingsDlg->raise();
+    m_settingsDlg->activateWindow();
 }
 
 void PointCloudView::setCloud(FPointCloudPtr cloud)
 {
     ui->m_canvas->setCloud(std::move(cloud));
     updateStats();
+    if (m_settingsDlg && m_settingsDlg->isVisible())
+        m_settingsDlg->refreshFromCanvas();
 }
 
 void PointCloudView::clear()
 {
     ui->m_canvas->setCloud(FPointCloudPtr());
     updateStats();
+    if (m_settingsDlg && m_settingsDlg->isVisible())
+        m_settingsDlg->refreshFromCanvas();
 }
 
 FPointCloudPtr PointCloudView::cloud() const
@@ -75,14 +90,14 @@ PointCloudCanvas* PointCloudView::canvas() const
 
 void PointCloudView::setColorMode(int mode)
 {
-    const int idx = ui->m_colorCombo->findData(mode);
-    if (idx >= 0 && idx != ui->m_colorCombo->currentIndex())
-        ui->m_colorCombo->setCurrentIndex(idx);
+    ui->m_canvas->setColorMode(mode);
+    if (m_settingsDlg && m_settingsDlg->isVisible())
+        m_settingsDlg->refreshFromCanvas();
 }
 
 int PointCloudView::colorMode() const
 {
-    return ui->m_colorCombo->currentData().toInt();
+    return ui->m_canvas->colorMode();
 }
 
 void PointCloudView::updateStats()

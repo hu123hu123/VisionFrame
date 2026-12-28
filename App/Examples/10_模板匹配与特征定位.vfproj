@@ -13,7 +13,7 @@
             "x": 0,
             "y": 0,
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/align_target.png"
+              "imagePath": "images/align_target.png"
             }
           },
           {
@@ -55,7 +55,7 @@
             "x": 640,
             "y": 0,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/10_template.png"
+              "savePath": "out/10_template.png"
             }
           },
           {
@@ -65,7 +65,7 @@
             "x": 0,
             "y": 150,
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/blox.jpg"
+              "imagePath": "images/blox.jpg"
             }
           },
           {
@@ -99,7 +99,7 @@
             "x": 640,
             "y": 150,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/10_feature.png"
+              "savePath": "out/10_feature.png"
             }
           },
           {
@@ -137,7 +137,7 @@
             "x": 640,
             "y": 300,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/10_edgefind.png"
+              "savePath": "out/10_edgefind.png"
             }
           },
           {
@@ -177,7 +177,7 @@
             "x": 640,
             "y": 450,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/10_linefind.png"
+              "savePath": "out/10_linefind.png"
             }
           },
           {
@@ -187,7 +187,7 @@
             "x": 0,
             "y": 600,
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+              "imagePath": "images/part_measure.png"
             }
           },
           {
@@ -218,7 +218,7 @@
             "x": 640,
             "y": 600,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/10_circle.png"
+              "savePath": "out/10_circle.png"
             }
           }
         ],

@@ -200,7 +200,7 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         else
         {
             std::string err;
-            if (!cloudio::load(m_templatePath, *tplCloud, err))
+            if (!cloudio::load(FrameToolBase::resolvePath(m_templatePath), *tplCloud, err))
             {
                 m_lastError = "模板加载失败：" + err;
                 return ToolResult::ToolError;

@@ -56,7 +56,7 @@ ToolResult PointCloudSaveTool::execute(const std::map<std::string, NodeData>& in
     }
 
     std::string err;
-    if (!cloudio::save(m_path, *cloud, err))
+    if (!cloudio::save(FrameToolBase::resolveWritePath(m_path), *cloud, err))
     {
         m_lastError = err;
         return ToolResult::ToolError;

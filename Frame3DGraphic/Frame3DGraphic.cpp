@@ -43,6 +43,50 @@ void matTVec(const double R[9], double x, double y, double z, double& ox, double
     oz = R[2] * x + R[5] * y + R[8] * z;
 }
 
+inline void matMul3(const double A[9], const double B[9], double C[9])
+{
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            C[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c];
+}
+
+// 绕单位轴旋转（Rodrigues）
+inline void rotateVecAround(const double v[3], const double axis[3], double angleRad, double out[3])
+{
+    const double c = std::cos(angleRad), s = std::sin(angleRad);
+    const double k[3] = { axis[0], axis[1], axis[2] };
+    const double dot = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    const double cx = k[1] * v[2] - k[2] * v[1];
+    const double cy = k[2] * v[0] - k[0] * v[2];
+    const double cz = k[0] * v[1] - k[1] * v[0];
+    out[0] = v[0] * c + cx * s + k[0] * dot * (1.0 - c);
+    out[1] = v[1] * c + cy * s + k[1] * dot * (1.0 - c);
+    out[2] = v[2] * c + cz * s + k[2] * dot * (1.0 - c);
+}
+
+// 从 R = Rz*Ry*Rx（与 eulerToMat 互逆）反解欧拉角（度）
+void matToEuler(const double R[9], double& rxDeg, double& ryDeg, double& rzDeg)
+{
+    const double sy = clampd(-R[6], -1.0, 1.0);
+    double rx = 0, ry = 0, rz = 0;
+    if (std::fabs(std::fabs(sy) - 1.0) < 1e-7)
+    {
+        // 万向节锁：固定 rz = 0
+        ry = sy > 0 ? 90.0 : -90.0;
+        rx = sy > 0 ? -std::atan2(R[5], R[4]) : std::atan2(-R[5], R[4]);
+        rz = 0.0;
+    }
+    else
+    {
+        ry = std::asin(sy);
+        rx = std::atan2(R[7], R[8]);
+        rz = std::atan2(R[3], R[0]);
+    }
+    rxDeg = rx * 180.0 / kPi;
+    ryDeg = ry * 180.0 / kPi;
+    rzDeg = rz * 180.0 / kPi;
+}
+
 } // namespace
 
 // =============================================================================
@@ -437,6 +481,55 @@ bool Frame3DGraphicBox::containsPoint(double x, double y, double z) const
         && std::fabs(lz) <= getNumber("sizeZ") * 0.5;
 }
 
+bool Frame3DGraphicBox::rotationFrame(double center[3], double axes[9]) const
+{
+    center[0] = getNumber("centerX");
+    center[1] = getNumber("centerY");
+    center[2] = getNumber("centerZ");
+    double R[9];
+    rotationMatrix(R);
+    // 局部轴在世界的方向 = R 的列（R 行主序）
+    for (int k = 0; k < 3; ++k)
+    {
+        axes[k * 3 + 0] = R[0 + k];
+        axes[k * 3 + 1] = R[3 + k];
+        axes[k * 3 + 2] = R[6 + k];
+    }
+    return true;
+}
+
+bool Frame3DGraphicBox::rotateAboutAxis(int axis, double angleDeg)
+{
+    if (axis < 0 || axis > 2)
+        return false;
+    double R[9];
+    rotationMatrix(R);
+    const double a = d2r(angleDeg);
+    const double c = std::cos(a), s = std::sin(a);
+    double D[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    if (axis == 0)
+    {
+        D[4] = c; D[5] = -s; D[7] = s; D[8] = c;
+    }
+    else if (axis == 1)
+    {
+        D[0] = c; D[2] = s; D[6] = -s; D[8] = c;
+    }
+    else
+    {
+        D[0] = c; D[1] = -s; D[3] = s; D[4] = c;
+    }
+    // 绕自身局部轴旋转：R' = R * D
+    double Rp[9];
+    matMul3(R, D, Rp);
+    double rx = 0, ry = 0, rz = 0;
+    matToEuler(Rp, rx, ry, rz);
+    setNumber("rx", rx);
+    setNumber("ry", ry);
+    setNumber("rz", rz);
+    return true;
+}
+
 // =============================================================================
 // Plane / Sphere / Cylinder
 // =============================================================================
@@ -733,6 +826,43 @@ void Frame3DGraphicLineCaliper::translate(double dx, double dy, double dz)
     setNumber("centerX", getNumber("centerX") + dx);
     setNumber("centerY", getNumber("centerY") + dy);
     setNumber("centerZ", getNumber("centerZ") + dz);
+}
+
+bool Frame3DGraphicLineCaliper::rotationFrame(double center[3], double axes[9]) const
+{
+    center[0] = getNumber("centerX");
+    center[1] = getNumber("centerY");
+    center[2] = getNumber("centerZ");
+    double U[3], V[3], N[3];
+    frame(U, V, N);
+    // 三轴：U（搜索方向）、V（深度方向）、N（平面法向）
+    for (int k = 0; k < 3; ++k)
+    {
+        axes[k * 3 + 0] = k == 0 ? U[0] : (k == 1 ? V[0] : N[0]);
+        axes[k * 3 + 1] = k == 0 ? U[1] : (k == 1 ? V[1] : N[1]);
+        axes[k * 3 + 2] = k == 0 ? U[2] : (k == 1 ? V[2] : N[2]);
+    }
+    return true;
+}
+
+bool Frame3DGraphicLineCaliper::rotateAboutAxis(int axis, double angleDeg)
+{
+    if (axis < 0 || axis > 2)
+        return false;
+    double U[3], V[3], N[3];
+    frame(U, V, N);
+    const double* k = axis == 0 ? U : (axis == 1 ? V : N);
+    const double rad = d2r(angleDeg);
+    double U2[3], N2[3];
+    rotateVecAround(U, k, rad, U2);
+    rotateVecAround(N, k, rad, N2);
+    setNumber("dirX", U2[0]);
+    setNumber("dirY", U2[1]);
+    setNumber("dirZ", U2[2]);
+    setNumber("normalX", N2[0]);
+    setNumber("normalY", N2[1]);
+    setNumber("normalZ", N2[2]);
+    return true;
 }
 
 // =============================================================================

@@ -158,6 +158,9 @@ add_custom_command(TARGET VisionFrame POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPENCV_BIN}/${_dll_opencv}"     "$<TARGET_FILE_DIR:VisionFrame>/${_dll_opencv}"
     # FrameImageView.dll（含 Q_OBJECT，无法延迟加载，需随 exe 放置）
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:FrameImageView>"   "$<TARGET_FILE_DIR:VisionFrame>/FrameImageView.dll"
+    # Frame2DGraphic.dll / Frame3DGraphic.dll（FrameImageView 隐式依赖，加载器在 main() 之前解析，需随 exe 放置）
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Frame2DGraphic>"  "$<TARGET_FILE_DIR:VisionFrame>/Frame2DGraphic.dll"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Frame3DGraphic>"  "$<TARGET_FILE_DIR:VisionFrame>/Frame3DGraphic.dll"
     # FrameLog.dll（进程级日志单例，exe 隐式链接，需随 exe 放置以便 main() 之前由加载器解析）
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:FrameLog>"         "$<TARGET_FILE_DIR:VisionFrame>/FrameLog.dll"
     # FrameToolRegistry.dll（工具注册表，exe 隐式链接，需随 exe 放置；工具插件亦依赖它）

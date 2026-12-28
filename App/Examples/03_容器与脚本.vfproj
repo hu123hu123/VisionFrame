@@ -58,7 +58,7 @@
           {
             "id": "src",
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+              "imagePath": "images/part_measure.png"
             },
             "title": "图像源",
             "type": "ImageSourceTool",
@@ -139,7 +139,7 @@
           {
             "id": "sv",
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/03_result.png"
+              "savePath": "out/03_result.png"
             },
             "title": "图像保存",
             "type": "ImageSaveTool",

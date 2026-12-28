@@ -13,7 +13,7 @@
             "x": 0,
             "y": 0,
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+              "imagePath": "images/part_measure.png"
             }
           },
           {
@@ -70,7 +70,7 @@
             "x": 1000,
             "y": 0,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/09_geom.png"
+              "savePath": "out/09_geom.png"
             }
           },
           {
@@ -119,7 +119,7 @@
             "x": 960,
             "y": 260,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/09_measure.png"
+              "savePath": "out/09_measure.png"
             }
           }
         ],

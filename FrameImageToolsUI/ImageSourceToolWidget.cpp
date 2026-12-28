@@ -35,7 +35,10 @@ ImageSourceToolWidget::~ImageSourceToolWidget()
 
 void ImageSourceToolWidget::browse()
 {
-    const QString f = QFileDialog::getOpenFileName(this, QString::fromUtf8("选择图像"), QString(),
+    // 路径可能是相对工程目录的写法，对话框起始位置按解析后的实际路径给
+    const QString initial = QString::fromStdString(FrameToolBase::resolvePath(
+        m_tool ? m_tool->imagePath() : std::string()));
+    const QString f = QFileDialog::getOpenFileName(this, QString::fromUtf8("选择图像"), initial,
         QString::fromUtf8("图片 (*.png *.jpg *.jpeg *.bmp *.tif *.tiff)"));
     if (f.isEmpty())
         return;

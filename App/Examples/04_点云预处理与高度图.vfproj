@@ -13,7 +13,7 @@
             "x": 60,
             "y": 80,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/rabbit.pcd"
+              "path": "data3d/rabbit.pcd"
             }
           },
           {
@@ -59,7 +59,7 @@
             "x": 980,
             "y": 20,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/04_height.png"
+              "savePath": "out/04_height.png"
             }
           },
           {
@@ -69,7 +69,7 @@
             "x": 740,
             "y": 220,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/04_cloud.pcd"
+              "path": "out/04_cloud.pcd"
             }
           }
         ],

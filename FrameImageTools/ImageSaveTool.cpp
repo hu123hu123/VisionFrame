@@ -34,7 +34,7 @@ ToolResult ImageSaveTool::execute(const std::map<std::string, NodeData>& in, std
     const auto& img = std::any_cast<const cv::Mat&>(it->second);
     if (img.empty())
         return ToolResult::ToolError;
-    if (!cv::imwrite(m_savePath, img))
+    if (!cv::imwrite(FrameToolBase::resolveWritePath(m_savePath), img))
         return ToolResult::ToolError;
     return ToolResult::ToolOk;
 }

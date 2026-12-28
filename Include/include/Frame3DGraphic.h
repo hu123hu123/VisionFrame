@@ -49,6 +49,15 @@ public:
     virtual void translate(double dx, double dy, double dz) { (void)dx; (void)dy; (void)dz; }
     virtual bool containsPoint(double x, double y, double z) const { (void)x; (void)y; (void)z; return false; }
 
+    // 旋转轴手柄（选中时在视图中心显示三条轴，可拖拽绕轴旋转）
+    //   center：旋转中心世界坐标；axes：3x3 行主序，每行一条世界空间单位轴（X/Y/Z）
+    virtual bool rotationFrame(double center[3], double axes[9]) const
+    {
+        (void)center; (void)axes; return false;
+    }
+    // 绕 rotationFrame 的第 axis 条轴旋转 angleDeg 度；返回是否生效
+    virtual bool rotateAboutAxis(int axis, double angleDeg) { (void)axis; (void)angleDeg; return false; }
+
     // 样式与界面态
     bool   selected{ false };
     bool   readOnly{ false };
@@ -126,6 +135,8 @@ public:
     void moveHandle(int index, double x, double y, double z) override;
     void translate(double dx, double dy, double dz) override;
     bool containsPoint(double x, double y, double z) const override;
+    bool rotationFrame(double center[3], double axes[9]) const override;
+    bool rotateAboutAxis(int axis, double angleDeg) override;
 
     // 8 个角点世界坐标（每点 x y z；索引位：bit0=X, bit1=Y, bit2=Z），顺序与 handles() 一致
     std::vector<double> corners() const;
@@ -186,6 +197,8 @@ public:
     std::vector<double> handles() const override;
     void moveHandle(int index, double x, double y, double z) override;
     void translate(double dx, double dy, double dz) override;
+    bool rotationFrame(double center[3], double axes[9]) const override;
+    bool rotateAboutAxis(int axis, double angleDeg) override;
 };
 
 class FRAME3DGRAPHIC_API Frame3DGraphicFactory

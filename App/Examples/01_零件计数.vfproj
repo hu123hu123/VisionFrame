@@ -13,7 +13,7 @@
             "x": 0,
             "y": 0,
             "params": {
-              "imagePath": "D:/WorkSpace/VisionFrame/App/Examples/images/part_measure.png"
+              "imagePath": "images/part_measure.png"
             }
           },
           {
@@ -72,7 +72,7 @@
             "x": 900,
             "y": 0,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/01_result.png"
+              "savePath": "out/01_result.png"
             }
           }
         ],

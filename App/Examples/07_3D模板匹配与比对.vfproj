@@ -13,7 +13,7 @@
             "x": 60,
             "y": 40,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/part_moved.xyz"
+              "path": "data3d/part_moved.xyz"
             }
           },
           {
@@ -23,7 +23,7 @@
             "x": 300,
             "y": 40,
             "params": {
-              "templatePath": "D:/WorkSpace/VisionFrame/App/Examples/data3d/part_template.xyz",
+              "templatePath": "data3d/part_template.xyz",
               "leafSize": 0.004,
               "normalRadius": 0.008,
               "fpfhRadius": 0.02,
@@ -39,7 +39,7 @@
             "x": 560,
             "y": 120,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/out/07_aligned.pcd"
+              "path": "out/07_aligned.pcd"
             }
           },
           {
@@ -60,7 +60,7 @@
             "x": 820,
             "y": 20,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/07_pose.png"
+              "savePath": "out/07_pose.png"
             }
           },
           {
@@ -70,7 +70,7 @@
             "x": 60,
             "y": 300,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/ref_plate.xyz"
+              "path": "data3d/ref_plate.xyz"
             }
           },
           {
@@ -80,7 +80,7 @@
             "x": 60,
             "y": 420,
             "params": {
-              "path": "D:/WorkSpace/VisionFrame/App/Examples/data3d/test_plate_ng.xyz"
+              "path": "data3d/test_plate_ng.xyz"
             }
           },
           {
@@ -111,7 +111,7 @@
             "x": 820,
             "y": 320,
             "params": {
-              "savePath": "D:/WorkSpace/VisionFrame/App/Examples/out/07_compare.png"
+              "savePath": "out/07_compare.png"
             }
           }
         ],

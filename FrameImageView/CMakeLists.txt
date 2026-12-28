@@ -13,7 +13,9 @@ add_library(FrameImageView SHARED
     GraphicPropertyPage.cpp GraphicPropertyPage.h
     CloudGraphics.h
     PointCloudCanvas.cpp PointCloudCanvas.h
+    PointCloudMesher.cpp PointCloudMesher.h
     PointCloudView.cpp     PointCloudView.h     PointCloudView.ui
+    PointCloudDisplayDialog.cpp PointCloudDisplayDialog.h PointCloudDisplayDialog.ui
 )
 
 target_compile_definitions(FrameImageView PRIVATE FRAMEIMAGEVIEW_EXPORTS)
@@ -41,6 +43,19 @@ target_link_libraries(FrameImageView PUBLIC
     Qt5::Core Qt5::Gui Qt5::Widgets
     ${OpenCV_LIBS}
 )
+
+# 点云表面重建（PCL 贪婪投影三角化）：PCL 可用时启用，不可用时退回逐点面片拼接实现。
+# 仅 PointCloudMesher.cpp 单独按 C++14 编译（PCL 头文件模板实例化，需 C++14 标准库），
+# 且用 PCL_NO_PRECOMPILE 头文件实例化，运行期只依赖 pcl_common.dll，不引入 pcl_surface/VTK。
+if(TARGET vf::pcl)
+    target_link_libraries(FrameImageView PRIVATE vf::pcl)
+    target_compile_definitions(FrameImageView PRIVATE VF_VIEW_HAS_PCL)
+    if(MSVC)
+        set_source_files_properties(PointCloudMesher.cpp PROPERTIES COMPILE_OPTIONS "/std:c++14")
+    else()
+        set_source_files_properties(PointCloudMesher.cpp PROPERTIES COMPILE_OPTIONS "-std=c++14")
+    endif()
+endif()
 
 set_target_properties(FrameImageView PROPERTIES
     OUTPUT_NAME           "FrameImageView"

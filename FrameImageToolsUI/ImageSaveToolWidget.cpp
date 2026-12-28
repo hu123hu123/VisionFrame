@@ -62,8 +62,11 @@ ImageSaveToolWidget::~ImageSaveToolWidget()
 void ImageSaveToolWidget::browse()
 {
     const QString filter = QString::fromUtf8("图片 (*.png *.bmp *.jpg *.tif)");
+    // 相对路径按工程目录解析后再作为对话框起始位置
+    const QString initial = QString::fromStdString(FrameToolBase::resolvePath(
+        ui->m_pathEdit->text().trimmed().toStdString()));
     const QString f = QFileDialog::getSaveFileName(this, QString::fromUtf8("保存图像"),
-        ui->m_pathEdit->text(), filter);
+        initial, filter);
     if (f.isEmpty())
         return;
 
@@ -80,8 +83,13 @@ void ImageSaveToolWidget::applySuffix()
 
     const QString suffix = ui->m_formatCombo->currentData().toString();
     const QFileInfo info(path);
+    // 用 path()（保留相对目录）而不是 absolutePath()，避免相对路径被扩成绝对路径
+    QString dir = info.path();
+    if (dir == QStringLiteral("."))
+        dir.clear();
+    const QString fileName = info.completeBaseName() + suffix;
     if (!info.suffix().isEmpty())
-        path = info.absolutePath() + QStringLiteral("/") + info.completeBaseName() + suffix;
+        path = dir.isEmpty() ? fileName : dir + QStringLiteral("/") + fileName;
     else
         path += suffix;
 

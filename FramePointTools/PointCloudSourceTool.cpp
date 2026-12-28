@@ -43,7 +43,7 @@ ToolResult PointCloudSourceTool::execute(const std::map<std::string, NodeData>&,
 
     auto cloud = std::make_shared<FPointCloud>();
     std::string err;
-    if (!cloudio::load(m_path, *cloud, err))
+    if (!cloudio::load(FrameToolBase::resolvePath(m_path), *cloud, err))
     {
         m_lastError = err;
         return ToolResult::ToolError;

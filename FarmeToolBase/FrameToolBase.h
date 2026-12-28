@@ -68,6 +68,16 @@ public:
 	// 诊断：当前存活工具实例数（构造 +1 / 析构 -1），用于内存泄漏排查。
 	static int liveToolCount();
 
+	// ---- 工程相对路径 ----
+	// 宿主加载/保存工程时把工程文件所在目录登记进来（进程内全局一份）。
+	// 工具读写文件时用 resolvePath / resolveWritePath 解析路径：
+	// 相对路径按工程目录拼接，绝对路径原样返回，因此工程目录整体复制到其它位置也能运行。
+	static void setProjectDir(const std::string& dir);
+	static std::string projectDir();
+	static std::string resolvePath(const std::string& path);
+	// 写文件专用：在 resolvePath 的基础上自动创建缺失的父目录。
+	static std::string resolveWritePath(const std::string& path);
+
 	virtual std::string ToolName() = 0;
 	virtual ToolResult execute() = 0;
 	virtual void LoadParam(std::string strFilePath) = 0;

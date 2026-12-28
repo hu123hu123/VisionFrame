@@ -8,6 +8,11 @@
 
 class FrameToolBase;
 class GraphicPropertyPage;
+class QCheckBox;
+class QLabel;
+class QStackedWidget;
+class QTabBar;
+class QTableWidget;
 
 namespace Ui {
 class PointCloudToolWidget;
@@ -78,6 +83,11 @@ private:
     void showStatus(const QString& text, bool error = false);
     void sync3DGraphics();       // 把工具的 3D 图形同步到点云画布与参数栏内嵌图形页
 
+    // ---- 3D 模板匹配面板（与 2D 模板匹配一致：页签 + 结果表 + 终端页）----
+    void setupRegistrationLayout();
+    void refreshRegistrationResult();
+    void refreshTerminalPage();
+
     Ui::PointCloudToolWidget* ui{ nullptr };
     FrameToolBase*            m_tool{ nullptr };
     IToolEditorHost*          m_host{ nullptr };
@@ -86,4 +96,12 @@ private:
     bool                      m_recordUserChosen{ false }; // 手动选过记录后，重建时保留其选择
     GraphicPropertyPage*      m_graphicPage{ nullptr };
     QWidget*                  m_graphicBox{ nullptr };
+
+    // 3D 模板匹配专用控件（其它工具为 nullptr）
+    QTabBar*        m_regTabs{ nullptr };
+    QStackedWidget* m_regPages{ nullptr };
+    QTableWidget*   m_regTermTable{ nullptr };
+    QTableWidget*   m_regResultTable{ nullptr };
+    QLabel*         m_regResultStatus{ nullptr };
+    QCheckBox*      m_showResultCheck{ nullptr };
 };
