@@ -3,19 +3,31 @@
     "tasks": [
         {
             "label": "CMake Configure Release",
-            "type": "shell",
-            "command": "cmake --preset Release",
+            "type": "process",
+            "command": "D:/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe",
+            "args": [
+                "--preset",
+                "Release",
+                "-DOPENCV_LIB_DIR=D:/opencv/build/x64/vc16/lib",
+                "-DOPENCV_BIN_DIR=D:/opencv/build/x64/vc16/bin",
+                "-DOPENCV_BIN=D:/opencv/build/x64/vc16/bin",
+                "-DVF_PCL_ROOT=D:/PCL 1.14.1"
+            ],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "group": "build",
             "problemMatcher": [],
-            "detail": "CMake 配置 Release 预设"
+            "detail": "CMake 配置 Release 预设（显式传入 OpenCV / PCL 路径）"
         },
         {
             "label": "CMake Build Release",
-            "type": "shell",
-            "command": "cmake --build --preset Release",
+            "type": "process",
+            "command": "D:/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe",
+            "args": [
+                "--build",
+                "--preset",
+                "Release"
+            ],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
