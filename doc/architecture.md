@@ -270,7 +270,7 @@ VisionFrame --headless /path/to/project.vfproj
 | `ConditionTool` | 条件检测 | 逻辑 | `Value`(Double,opt)、`InputImage`(Image,opt) | `Result`(Bool)、`Value`(Double)、`OutputImage`(Image) | `compare`、`threshold`、`lower`、`upper`、`fallbackValue` |
 | `BranchTool` | 条件分支 | 逻辑 | `Value`(Double,opt)、`TrueImage`/`FalseImage`(Image,opt) | `OutputImage`(Image)、`Result`(Bool)、`BranchIndex`(Int) | `compare`、`threshold`、`fallbackValue` |
 | `DelayTool` | 延时 | 逻辑 | `InputImage`(Image,opt) | `OutputImage`(Image)、`DelayMs`(Int) | `delayMs` |
-| `FormatTool` | 格式化 | 逻辑 | `V0..V(n-1)`(Double,opt，n 由 `format` 里的占位符推导)、`InputImage`(Image,opt) | `Text`(String)、`OutputImage`(Image) | `format`、`decimals` |
+| `FormatTool` | 格式化 | 逻辑 | `V0..V(n-1)`(Double,opt，n 由 `format` 里的占位符推导)、`InputImage`(Image,opt)、`InputCloud`(PointCloud,opt) | `Text`(String)、`OutputImage`(Image) | `format`、`decimals`、`cloudAzimuthDeg`、`cloudElevationDeg`、`cloudPointSize` |
 | `FrameEnQueueTool` | 入队工具 | 队列 | — | — | `targetQueueName` |
 | `FrameDeQueueTool` | 出队工具 | 队列 | — | — | `sourceQueueName` |
 

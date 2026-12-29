@@ -423,7 +423,7 @@ public:
 | `AngleMeasureTool` | `InputImage`(Image,opt)、`P1X`~`P3Y`(Double,opt) | `OutputImage`(Image)、`Angle`/`AngleRad`(Double) | `p1x`~`p3y` | 各参数 getter/setter、`lastAngle()` |
 | `BranchTool` | `Value`(Double,opt)、`TrueImage`/`FalseImage`(Image,opt) | `OutputImage`(Image)、`Result`(Bool)、`BranchIndex`(Int) | `compare`、`threshold`、`fallbackValue` | `lastResult()`、`lastValue()` |
 | `DelayTool` | `InputImage`(Image,opt) | `OutputImage`(Image)、`DelayMs`(Int) | `delayMs` | `delayMs()`/`setDelayMs()` |
-| `FormatTool` | `V0`/`V1`/`V2`(Double,opt)、`InputImage`(Image,opt) | `Text`(String)、`OutputImage`(Image) | `format`、`decimals` | `lastText()` |
+| `FormatTool` | `V0..V(n-1)`(Double,opt)、`InputImage`(Image,opt)、`InputCloud`(PointCloud,opt) | `Text`(String)、`OutputImage`(Image) | `format`、`decimals`、`cloudAzimuthDeg`、`cloudElevationDeg`、`cloudPointSize` | `lastText()`、`cloudAzimuthDeg()`/`setCloudAzimuthDeg()` 等 |
 | `PixelStatTool` | `InputImage`(Image) | `OutputImage`(Image)、`Mean`/`StdDev`/`Min`/`Max`(Double)、`PixelCount`(Int) | ROI | `getRoiRect()`/`setRoiRect()`、`lastMean()` 等 |
 | `ConditionTool` | `Value`(Double,opt)、`InputImage`(Image,opt) | `Result`(Bool)、`Value`(Double)、`OutputImage`(Image) | `compare`、`threshold`、`lower`、`upper`、`fallbackValue` | `lastResult()`、`lastValue()` |
 | `DistanceMeasureTool` | `InputImage`(Image,opt)、`P1X`/`P1Y`/`P2X`/`P2Y`(Double,opt) | `OutputImage`(Image)、`Distance`(Double)、`Angle`(Double) | `p1x`、`p1y`、`p2x`、`p2y` | 各参数 getter/setter |

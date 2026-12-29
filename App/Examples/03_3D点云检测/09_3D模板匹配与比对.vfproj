@@ -223,6 +223,13 @@
       "fromPin": "OutputImage",
       "toNode": "j2",
       "toPin": "InputImage"
+     },
+     {
+      "id": "h_cloud",
+      "fromNode": "reg",
+      "fromPin": "Output",
+      "toNode": "g1",
+      "toPin": "InputCloud"
      }
     ]
    }

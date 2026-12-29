@@ -44,7 +44,7 @@
 
 ### 通用约定
 
-- **伪彩图输出（已移除，2026-12-29）**：原先 21 个 3D 工具都额外输出 `ColorImage`(Image) 伪彩图并接「格式化」叠字；现全部去掉（3D 结果直接看 3D 视窗），`FormatTool` 无输入图像时输出纯文字结果图。
+- **伪彩图输出（已移除，2026-12-29）**：原先 21 个 3D 工具都额外输出 `ColorImage`(Image) 伪彩图并接「格式化」叠字；现全部去掉（3D 结果直接看 3D 视窗）。`FormatTool` 支持 3D 图像汇入：`InputCloud`(PointCloud,opt) 接点云时把点云正交渲染为 640×480 图（Jet 高度着色/原始颜色，深度缓冲遮挡）再叠文字条，优先于 `InputImage`；未接点云时输出纯文字或输入图叠字结果。渲染视角由 `cloudAzimuthDeg`(默认 45°)/`cloudElevationDeg`(默认 30°)/`cloudPointSize`(默认 2 px) 控制，与点云视窗默认相机约定一致。
 - **3D 图形类与显示窗口**：`PointCloudView` / `PointCloudCanvas` / `CloudGraphics` 已迁入 `FrameImageView` 公共显示库，宿主显示区与 `FramePointToolsUI` 共用；`CloudGraphics` 为 3D 图形叠加层（`Marker` 点标记、`Segment` 线段，关深度测试始终可见；几何体拟合会在面板视窗叠加中心点与轴线）。
   `PointCloudToolWidget.ui` 为左右分栏：左侧参数页与输出摘要、右侧 `m_displayStack` 显示窗口（`PointCloudView` ↔ `ImageViewWidget`），窗口顶部「记录」下拉列出全部输入/输出的点云与图像终端记录（`输出 · Output` / `输入 · Input`），切换记录直接回看对应载荷而不重新执行；未手动选择时执行后自动刷新默认记录：优先输出点云 → 输入点云 → 输出图像 → 输入图像。全部 3D 工具都带这个显示窗口。
 - 点云终端载荷为 `FPointCloudPtr`（`std::shared_ptr<const FPointCloud>`），见 `FarmeToolBase/PointCloud.h`：`xyz` 每点 3 float + 可选 `rgb`；平面终端载荷为 `FPlane3DPtr`（`std::shared_ptr<const FPlane3D>`），见 `FarmeToolBase/Plane3D.h`（`n·p + offset = 0`，法向侧为正）。`PinType::PointCloud` 追加在枚举末尾（契约 v6）、`PinType::Plane` 追加在末尾（契约 v8），已有类型取值不变。

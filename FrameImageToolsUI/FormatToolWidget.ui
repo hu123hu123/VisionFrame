@@ -2,9 +2,9 @@
 <ui version="4.0">
  <class>FormatToolWidget</class>
  <widget class="QWidget" name="FormatToolWidget">
-  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>320</height></rect></property>
+  <property name="geometry"><rect><x>0</x><y>0</y><width>640</width><height>420</height></rect></property>
   <widget class="QWidget" name="paramPage">
-   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>320</height></rect></property>
+   <property name="geometry"><rect><x>0</x><y>0</y><width>310</width><height>420</height></rect></property>
    <layout class="QFormLayout" name="paramLayout">
     <property name="horizontalSpacing"><number>6</number></property>
     <property name="verticalSpacing"><number>6</number></property>
@@ -25,16 +25,44 @@
       <property name="maximum"><number>8</number></property>
      </widget>
     </item>
+    <item row="2" column="0"><widget class="QLabel" name="labelCloudAz"><property name="text"><string>3D 方位角</string></property></widget></item>
     <item row="2" column="1">
+     <widget class="QDoubleSpinBox" name="mCloudAzSpin">
+      <property name="minimum"><double>-360.000000000000000</double></property>
+      <property name="maximum"><double>360.000000000000000</double></property>
+      <property name="decimals"><number>1</number></property>
+      <property name="suffix"><string>°</string></property>
+      <property name="toolTip"><string>InputCloud 点云渲染视角的方位角（0° 从 +X 看向原点，与点云视窗一致）</string></property>
+     </widget>
+    </item>
+    <item row="3" column="0"><widget class="QLabel" name="labelCloudEl"><property name="text"><string>3D 仰角</string></property></widget></item>
+    <item row="3" column="1">
+     <widget class="QDoubleSpinBox" name="mCloudElSpin">
+      <property name="minimum"><double>-89.000000000000000</double></property>
+      <property name="maximum"><double>89.000000000000000</double></property>
+      <property name="decimals"><number>1</number></property>
+      <property name="suffix"><string>°</string></property>
+      <property name="toolTip"><string>InputCloud 点云渲染视角的仰角（0° 水平，90° 俯视）</string></property>
+     </widget>
+    </item>
+    <item row="4" column="0"><widget class="QLabel" name="labelPointSize"><property name="text"><string>点大小</string></property></widget></item>
+    <item row="4" column="1">
+     <widget class="QSpinBox" name="mPointSizeSpin">
+      <property name="minimum"><number>1</number></property>
+      <property name="maximum"><number>8</number></property>
+      <property name="toolTip"><string>InputCloud 点云渲染时的点大小（像素）</string></property>
+     </widget>
+    </item>
+    <item row="5" column="1">
      <widget class="QLabel" name="m_hint">
-      <property name="text"><string>格式模板里用 {0} {1} {2} … 占位，输入终端数量按出现过的最大编号自动生成（写 {4} 就自动有 V0..V4 五个输入终端）。输出 Text(String) 供后续记录或通信使用</string></property>
+      <property name="text"><string>格式模板里用 {0} {1} {2} … 占位，输入终端数量按出现过的最大编号自动生成（写 {4} 就自动有 V0..V4 五个输入终端）。输出 Text(String) 供后续记录或通信使用。InputCloud 接入 3D 点云时，输出图改为点云渲染图（640×480，顶部叠文字条），优先于 InputImage；未接点云时仍用 InputImage 或纯文字结果图。</string></property>
       <property name="wordWrap"><bool>true</bool></property>
      </widget>
     </item>
    </layout>
   </widget>
   <widget class="QWidget" name="resultPage">
-   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>320</height></rect></property>
+   <property name="geometry"><rect><x>320</x><y>0</y><width>310</width><height>420</height></rect></property>
    <layout class="QVBoxLayout" name="resultLayout">
     <property name="spacing"><number>6</number></property>
     <property name="leftMargin"><number>6</number></property>

@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QVBoxLayout>
 
 FormatToolWidget::FormatToolWidget(FormatTool* tool, QWidget* parent)
@@ -23,10 +24,19 @@ FormatToolWidget::FormatToolWidget(FormatTool* tool, QWidget* parent)
         m_updating = true;
         ui->mFormatEdit->setText(QString::fromStdString(m_tool->formatText()));
         ui->mDecimalsSpin->setValue(m_tool->decimals());
+        ui->mCloudAzSpin->setValue(m_tool->cloudAzimuthDeg());
+        ui->mCloudElSpin->setValue(m_tool->cloudElevationDeg());
+        ui->mPointSizeSpin->setValue(m_tool->cloudPointSize());
         m_updating = false;
 
         connect(ui->mFormatEdit, &QLineEdit::editingFinished, this, [this]() { applyToTool(); });
         connect(ui->mDecimalsSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this](int) { applyToTool(); });
+        connect(ui->mCloudAzSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [this](double) { applyToTool(); });
+        connect(ui->mCloudElSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [this](double) { applyToTool(); });
+        connect(ui->mPointSizeSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
             [this](int) { applyToTool(); });
     }
 }
@@ -47,6 +57,9 @@ void FormatToolWidget::applyToTool()
 
     m_tool->setFormatText(ui->mFormatEdit->text().toStdString());
     m_tool->setDecimals(ui->mDecimalsSpin->value());
+    m_tool->setCloudAzimuthDeg(ui->mCloudAzSpin->value());
+    m_tool->setCloudElevationDeg(ui->mCloudElSpin->value());
+    m_tool->setCloudPointSize(ui->mPointSizeSpin->value());
 
     if (m_tool->requiredInputCount() != before)
         notifyPortsChanged();
