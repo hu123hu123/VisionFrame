@@ -3,12 +3,29 @@
 #include "CloudUtil.h"
 #include "FrameToolPlugin.h"
 
-
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
+#include <vector>
 
-PointCloudHeightTool::PointCloudHeightTool() = default;
+namespace
+{
+inline double orientedHeight(const FPlane3D& plane, double x, double y, double z, int side)
+{
+    const double d = plane.signedDistance(x, y, z);
+    return side == 2 ? -d : d;
+}
+} // namespace
+
+PointCloudHeightTool::PointCloudHeightTool()
+    : m_regionRect(std::make_unique<Frame3DGraphicRect>())
+{
+    m_regionRect->setNumber("sideXLength", 0.1);
+    m_regionRect->setNumber("sideYLength", 0.1);
+    m_regionRect->color = 0xFF3399FF;
+}
+
 PointCloudHeightTool::~PointCloudHeightTool() = default;
 
 void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
@@ -20,20 +37,24 @@ void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
     in.isInput = true;
     ports.push_back(in);
 
-    FTerminal ref;
-    ref.name = "Reference";
-    ref.type = PinType::PointCloud;
-    ref.isInput = true;
-    ref.optional = true;
-    ports.push_back(ref);
+    FTerminal bp;
+    bp.name = "BasePlane";
+    bp.type = PinType::Plane;
+    bp.isInput = true;
+    bp.optional = false;
+    ports.push_back(bp);
 
+    // 按高度着色的已用点预览（点云等效于 VP LastRun 诊断图）
     FTerminal out;
     out.name = "Output";
     out.type = PinType::PointCloud;
     out.isInput = false;
     ports.push_back(out);
 
-    for (const char* name : { "MaxHeight", "MinHeight", "MeanHeight", "Range" })
+    // ---- 对齐 VP Result ----
+    for (const char* name : { "Minimum", "Maximum", "Mean", "Median", "LowTail", "HighTail",
+                              "MeanPlusStdDevMult", "StdDevMult",
+                              "HistogramHeightFromBinOffset", "HistogramHeightFromBinScale" })
     {
         FTerminal t;
         t.name = name;
@@ -41,11 +62,22 @@ void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
         t.isInput = false;
         ports.push_back(t);
     }
-    FTerminal cnt;
-    cnt.name = "PointCount";
-    cnt.type = PinType::Int;
-    cnt.isInput = false;
-    ports.push_back(cnt);
+    {
+        FTerminal h;
+        h.name = "Histogram";
+        h.type = PinType::String;
+        h.isInput = false;
+        ports.push_back(h);
+    }
+    for (const char* name : { "NumRegionBoundingBoxPixels", "NumCarePixels",
+                              "NumVisibleCarePixels", "NumUsedPixels" })
+    {
+        FTerminal t;
+        t.name = name;
+        t.type = PinType::Int;
+        t.isInput = false;
+        ports.push_back(t);
+    }
 }
 
 ToolResult PointCloudHeightTool::execute()
@@ -66,62 +98,190 @@ ToolResult PointCloudHeightTool::execute(const std::map<std::string, NodeData>& 
         m_lastError = "输入终端没有点云数据";
         return ToolResult::ToolError;
     }
-
-    FPointCloudPtr ref;
-    const auto ir = in.find("Reference");
-    if (ir != in.end())
-        cloudutil::fetchCloud(ir->second, &ref); // 可选：失败则退回对 Input 自身拟合
+    FPlane3D basePlane;
+    const auto ip = in.find("BasePlane");
+    if (ip == in.end() || !cloudutil::fetchPlane(ip->second, &basePlane))
+    {
+        m_lastError = "缺少基准平面 BasePlane（请连接平面估计工具的 Plane 输出）";
+        return ToolResult::ToolError;
+    }
+    if (m_planeSide != IncreasingPlaneNormal && m_planeSide != DecreasingPlaneNormal)
+    {
+        m_lastError = "基准面方向无效（应为 1=IncreasingPlaneNormal / 2=DecreasingPlaneNormal）";
+        return ToolResult::ToolError;
+    }
+    if (m_filterMode != IncludeValuesInRange && m_filterMode != ExcludeValuesInRange)
+    {
+        m_lastError = "高度范围过滤模式无效（应为 0=IncludeValuesInRange / 1=ExcludeValuesInRange）";
+        return ToolResult::ToolError;
+    }
+    if (m_filterEnabled && m_filterLow > m_filterHigh)
+    {
+        m_lastError = "HeightRangeFilterLow 不能大于 HeightRangeFilterHigh";
+        return ToolResult::ToolError;
+    }
 
     try
     {
         const auto srcPcl = cloudutil::toPcl(src);
-        // 注意：必须把共享指针存下来，否则临时 shared_ptr 析构会释放点云，引用悬空
-        cloudutil::PclCloud::Ptr refPcl;
-        if (ref && !ref->empty())
-            refPcl = cloudutil::toPcl(ref);
-        const cloudutil::PclCloud& base = refPcl ? *refPcl : *srcPcl;
-        const cloudutil::PlaneModel plane = cloudutil::fitPlaneRansac(base, m_threshold, 1000);
-        if (!plane.valid)
+        const double spacing = cloudutil::estimateSpacing(*srcPcl) > 0.0 ? cloudutil::estimateSpacing(*srcPcl) : 0.001;
+
+        // ---- 1) 区域筛选 + 高度统计 ----
+        struct UsedPoint { double x, y, z, h; };
+        std::vector<UsedPoint> usedPts;
+        std::vector<double> used;
+        usedPts.reserve(src->size());
+        used.reserve(src->size());
+
+        int careCount = 0, visibleCare = 0;
+        double bxmin = 1e300, bxmax = -1e300, bymin = 1e300, bymax = -1e300;
+        const size_t n = src->size();
+        for (size_t i = 0; i < n; ++i)
         {
-            m_lastError = "基准面拟合失败（点云不足或阈值设置不合适）";
+            const double x = src->x(i), y = src->y(i), z = src->z(i);
+            if (m_regionShape == RectangleAffine
+                && !cloudutil::inRectXY(x, y, regionCenterX(), regionCenterY(),
+                                        regionSideX(), regionSideY(), regionRotationDeg()))
+                continue;
+            ++careCount;
+            if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+                continue;
+            ++visibleCare;
+            const double h = orientedHeight(basePlane, x, y, z, m_planeSide);
+            bool pass = true;
+            if (m_filterEnabled)
+            {
+                const bool inRange = (h >= m_filterLow && h <= m_filterHigh);
+                pass = (m_filterMode == ExcludeValuesInRange) ? !inRange : inRange;
+            }
+            if (pass)
+            {
+                used.push_back(h);
+                usedPts.push_back({ x, y, z, h });
+                bxmin = std::min(bxmin, x); bxmax = std::max(bxmax, x);
+                bymin = std::min(bymin, y); bymax = std::max(bymax, y);
+            }
+        }
+        const int numUsed = static_cast<int>(used.size());
+        if (numUsed == 0)
+        {
+            m_lastError = "没有可用的点（区域或高度范围过滤后为空）";
             return ToolResult::ToolError;
         }
 
-        const size_t n = src->size();
-        double hmax = -std::numeric_limits<double>::max();
-        double hmin = std::numeric_limits<double>::max();
-        double hsum = 0.0;
-        for (size_t i = 0; i < n; ++i)
+        std::sort(used.begin(), used.end());
+        const double minH = used.front();
+        const double maxH = used.back();
+        double sum = 0.0;
+        for (double v : used) sum += v;
+        const double meanH = sum / static_cast<double>(used.size());
+        const double medianH = cloudutil::quantileSorted(used, 0.5);
+        const double lf = std::min(1.0, std::max(0.0, m_lowTailFrac));
+        const double hf = std::min(1.0, std::max(0.0, m_highTailFrac));
+        const double lowTail = cloudutil::quantileSorted(used, lf);
+        const double highTail = cloudutil::quantileSorted(used, 1.0 - hf);
+        double var = 0.0;
+        for (double v : used)
         {
-            const double h = plane.a * src->x(i) + plane.b * src->y(i) + plane.c * src->z(i) + plane.d;
-            hmax = std::max(hmax, h);
-            hmin = std::min(hmin, h);
-            hsum += h;
+            const double d = v - meanH;
+            var += d * d;
         }
-        const double span = std::max(1e-12, hmax - hmin);
+        const double stdDev = std::sqrt(var / static_cast<double>(used.size()));
+        const double stdDevMultTerm = m_stdDevMult * stdDev;
+        const double meanPlusStd = meanH + stdDevMultTerm;
 
-        auto dst = std::make_shared<FPointCloud>();
-        dst->xyz.reserve(n * 3);
-        dst->rgb.reserve(n * 3);
-        for (size_t i = 0; i < n; ++i)
+        // ---- 2) 直方图（256 bin；binHeight = index*scale + offset）----
+        std::vector<int> hist;
+        double histOffset = 0.0, histScale = 0.0;
+        if (m_includeHistogram)
         {
-            const double h = plane.a * src->x(i) + plane.b * src->y(i) + plane.c * src->z(i) + plane.d;
+            const int kBins = 256;
+            hist.assign(kBins, 0);
+            histOffset = minH;
+            histScale = (maxH > minH) ? (maxH - minH) / static_cast<double>(kBins) : 0.0;
+            for (double v : used)
+            {
+                int idx = 0;
+                if (histScale > 0.0)
+                    idx = std::max(0, std::min(kBins - 1, static_cast<int>(std::floor((v - minH) / histScale))));
+                ++hist[static_cast<size_t>(idx)];
+            }
+        }
+
+        // ---- 3) 像素计数（PixelCounts；点云按 XY 间距估算像素网格）----
+        double rxmin = bxmin, rxmax = bxmax, rymin = bymin, rymax = bymax;
+        if (m_regionShape == RectangleAffine)
+        {
+            double c[8];
+            cloudutil::rectXYCorners(regionCenterX(), regionCenterY(), regionSideX(), regionSideY(),
+                                     regionRotationDeg(), c);
+            rxmin = rymin = 1e300;
+            rxmax = rymax = -1e300;
+            for (int k = 0; k < 4; ++k)
+            {
+                rxmin = std::min(rxmin, c[k * 2]); rxmax = std::max(rxmax, c[k * 2]);
+                rymin = std::min(rymin, c[k * 2 + 1]); rymax = std::max(rymax, c[k * 2 + 1]);
+            }
+        }
+        else
+        {
+            rxmin = rxmax = src->size() ? src->x(0) : 0.0;
+            rymin = rymax = src->size() ? src->y(0) : 0.0;
+            for (size_t i = 0; i < n; ++i)
+            {
+                const double x = src->x(i), y = src->y(i);
+                if (!std::isfinite(x) || !std::isfinite(y))
+                    continue;
+                rxmin = std::min(rxmin, x); rxmax = std::max(rxmax, x);
+                rymin = std::min(rymin, y); rymax = std::max(rymax, y);
+            }
+        }
+        long long regionBoxPixels = static_cast<long long>(n);
+        if (spacing > 0.0 && rxmax >= rxmin && rymax >= rymin)
+        {
+            const double nx = std::max(1.0, std::floor((rxmax - rxmin) / spacing + 1.0));
+            const double ny = std::max(1.0, std::floor((rymax - rymin) / spacing + 1.0));
+            regionBoxPixels = static_cast<long long>(std::min(nx * ny, 2147483647.0));
+        }
+
+        // ---- 4) 按高度着色的已用点预览 ----
+        const double span = std::max(1e-12, maxH - minH);
+        auto dst = std::make_shared<FPointCloud>();
+        dst->reserve(usedPts.size());
+        for (const UsedPoint& p : usedPts)
+        {
             uint8_t r = 0, g = 0, b = 0;
-            cloudutil::jetColor((h - hmin) / span, r, g, b);
-            dst->xyz.push_back(src->x(i));
-            dst->xyz.push_back(src->y(i));
-            dst->xyz.push_back(src->z(i));
-            dst->rgb.push_back(r);
-            dst->rgb.push_back(g);
-            dst->rgb.push_back(b);
+            cloudutil::jetColor((p.h - minH) / span, r, g, b);
+            const uint8_t col[3] = { r, g, b };
+            dst->pushPoint(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z), col);
         }
 
         out["Output"] = FPointCloudPtr(dst);
-        out["MaxHeight"] = hmax;
-        out["MinHeight"] = hmin;
-        out["MeanHeight"] = n > 0 ? hsum / static_cast<double>(n) : 0.0;
-        out["Range"] = hmax - hmin;
-        out["PointCount"] = static_cast<int>(n);
+        out["Minimum"] = minH;
+        out["Maximum"] = maxH;
+        out["Mean"] = meanH;
+        out["Median"] = medianH;
+        out["LowTail"] = lowTail;
+        out["HighTail"] = highTail;
+        out["MeanPlusStdDevMult"] = meanPlusStd;
+        out["StdDevMult"] = stdDevMultTerm;
+        {
+            std::string hs = "[";
+            for (size_t i = 0; i < hist.size(); ++i)
+            {
+                if (i)
+                    hs.push_back(',');
+                hs += std::to_string(hist[i]);
+            }
+            hs.push_back(']');
+            out["Histogram"] = hist.empty() ? std::string() : hs;
+        }
+        out["HistogramHeightFromBinOffset"] = histOffset;
+        out["HistogramHeightFromBinScale"] = histScale;
+        out["NumRegionBoundingBoxPixels"] = static_cast<int>(std::min<long long>(regionBoxPixels, 2147483647LL));
+        out["NumCarePixels"] = careCount;
+        out["NumVisibleCarePixels"] = visibleCare;
+        out["NumUsedPixels"] = numUsed;
         return ToolResult::ToolOk;
     }
     catch (const std::exception& e)
@@ -137,14 +297,52 @@ void PointCloudHeightTool::SaveParam(std::string) {}
 std::string PointCloudHeightTool::SaveParamsToJson() const
 {
     FJsonObject o;
-    o["distanceThreshold"] = m_threshold;
+    o["planeSide"] = m_planeSide;
+    o["regionMode"] = m_regionMode;
+    o["regionShape"] = m_regionShape;
+    o["regionCenterX"] = regionCenterX();
+    o["regionCenterY"] = regionCenterY();
+    o["regionSideXLength"] = regionSideX();
+    o["regionSideYLength"] = regionSideY();
+    o["regionRotation"] = regionRotation();
+    o["heightRangeFilterEnabled"] = m_filterEnabled;
+    o["heightRangeFilterLow"] = m_filterLow;
+    o["heightRangeFilterHigh"] = m_filterHigh;
+    o["heightRangeFilterMode"] = m_filterMode;
+    o["lowTailFrac"] = m_lowTailFrac;
+    o["highTailFrac"] = m_highTailFrac;
+    o["stdDevMult"] = m_stdDevMult;
+    o["includeHistogramInResult"] = m_includeHistogram;
+    o["computePixelCountsDiagImage"] = m_computeDiag;
+    o["inputImageMask"] = m_imageMask;
+    o["inputImageMaskOffsetX"] = m_imageMaskOffsetX;
+    o["inputImageMaskOffsetY"] = m_imageMaskOffsetY;
     return FJsonDocument(o).toJson(FJsonDocument::Compact).toStdString();
 }
 
 void PointCloudHeightTool::LoadParamsFromJson(const std::string& json)
 {
     const FJsonObject o = FJsonDocument::fromJson(FByteArray::fromStdString(json)).object();
-    m_threshold = o["distanceThreshold"].toDouble(m_threshold);
+    m_planeSide = o["planeSide"].toInt(m_planeSide);
+    m_regionMode = o["regionMode"].toInt(m_regionMode);
+    m_regionShape = o["regionShape"].toInt(m_regionShape);
+    setRegionCenterX(o["regionCenterX"].toDouble(regionCenterX()));
+    setRegionCenterY(o["regionCenterY"].toDouble(regionCenterY()));
+    setRegionSideX(o["regionSideXLength"].toDouble(regionSideX()));
+    setRegionSideY(o["regionSideYLength"].toDouble(regionSideY()));
+    setRegionRotation(o["regionRotation"].toDouble(regionRotation()));
+    m_filterEnabled = o["heightRangeFilterEnabled"].toBool(m_filterEnabled);
+    m_filterLow = o["heightRangeFilterLow"].toDouble(m_filterLow);
+    m_filterHigh = o["heightRangeFilterHigh"].toDouble(m_filterHigh);
+    m_filterMode = o["heightRangeFilterMode"].toInt(m_filterMode);
+    m_lowTailFrac = o["lowTailFrac"].toDouble(m_lowTailFrac);
+    m_highTailFrac = o["highTailFrac"].toDouble(m_highTailFrac);
+    m_stdDevMult = o["stdDevMult"].toDouble(m_stdDevMult);
+    m_includeHistogram = o["includeHistogramInResult"].toBool(m_includeHistogram);
+    m_computeDiag = o["computePixelCountsDiagImage"].toBool(m_computeDiag);
+    m_imageMask = o["inputImageMask"].toString().toStdString();
+    m_imageMaskOffsetX = o["inputImageMaskOffsetX"].toInt(m_imageMaskOffsetX);
+    m_imageMaskOffsetY = o["inputImageMaskOffsetY"].toInt(m_imageMaskOffsetY);
 }
 
 VF_REGISTER_TOOL_ICON(PointCloudHeightTool, "PointCloudHeightTool", "高度计算", "3D", "cloud-height-calc");

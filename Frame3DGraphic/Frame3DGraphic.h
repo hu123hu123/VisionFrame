@@ -144,6 +144,26 @@ public:
     void rotationMatrix(double R[9]) const;
 };
 
+// 2D 矩形区域（对应 VisionPro 的 CogRectangleAffine 映射到 XY 平面）：
+//   中心 (centerX, centerY, centerZ) + 局部 X/Y 边长 (sideXLength, sideYLength)
+//   + 绕 Z 轴旋转角 rotation（度）。四个角点手柄可拖拽缩放，旋转轴绕 Z 旋转。
+class FRAME3DGRAPHIC_API Frame3DGraphicRect : public Frame3DGraphicBase
+{
+public:
+    Frame3DGraphicRect();
+    std::string typeName() const override { return "Rect"; }
+    std::string displayName() const override { return "2D 区域矩形"; }
+    std::vector<double> handles() const override;
+    void moveHandle(int index, double x, double y, double z) override;
+    void translate(double dx, double dy, double dz) override;
+    bool containsPoint(double x, double y, double z) const override;
+    bool rotationFrame(double center[3], double axes[9]) const override;
+    bool rotateAboutAxis(int axis, double angleDeg) override;
+
+    // 4 个角点世界坐标（x y z 各 4 点，顺序：(-,-) (+,-) (+,+) (-,+)）
+    std::vector<double> corners() const;
+};
+
 class FRAME3DGRAPHIC_API Frame3DGraphicPlane : public Frame3DGraphicBase
 {
 public:

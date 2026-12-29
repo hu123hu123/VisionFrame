@@ -238,7 +238,7 @@ Frame2DGraphicItem 基类（QGraphicsItem 派生，场景原点=图像原点，�
 - **契约**：`VF_PLUGIN_API_VERSION` 6 → 7；`FrameToolBase` 新增 `get2D/3DGraphicBase`、`set2D/3DGraphicBase`、`get2D/3DResultGraphicBase`；`plugin-contract.md` 新增 8.4。
 - **工具**：`CaliperCore`（直线/圆弧卡尺：亚像素 1D 剖面找边 + 抛物线精修 + 残差剔除 + TLS/Kasa 拟合）；`LineFindTool / CircleFindTool / EdgeFindTool` 改为卡尺图形 + 新算法，旧 ROI/参数 JSON 自动迁移；`PointCloudRegistrationTool` 增加 `Template`（可选隐藏终端，终端优先于 `templatePath`）、模板框 `Box`（角点手柄可拖，`alignBoxToCloud` 首次贴合包围盒）、位姿标签结果图形。
 - **界面**：`ToolPanel` 图像视图升级为 `ShapeViewWidget`，新增「图形」Tab（图形类型/当前图形/新建删除/所选空间/选择模式 原点·中心/动态属性区/适应图像/中心原点/只读结果）；`PointCloudToolWidget` 工具栏加「图形...」打开 3D 图形属性页（模板框），点云视窗直接拖角点。
-- **验证**：全量构建通过；`10_模板匹配与特征定位`（LineFind/CircleFind/EdgeFind 旧参数迁移）与 `07_3D模板匹配与比对`（templatePath 回退）无头运行产出正常。
+- **验证**：全量构建通过；`05_模板匹配与特征定位`（LineFind/CircleFind/EdgeFind 旧参数迁移）与 `09_3D模板匹配与比对`（templatePath 回退）无头运行产出正常。
 - **补充完成（同日第二轮）**：
   - 选择模式「3 点」已实现（`GraphicPropertyPage` 第三档单选 → `ShapeViewWidget::setCreateMode(2)`，依次点 3 点成形、Esc/右键取消，视图带点击点与连线预览；矩形/旋转矩形/椭圆/弧/卡尺分别按 3 点语义换算）。
   - 示例 `10_模板匹配与特征定位` 的圆查找改为覆盖左圆孔（圆心 320,300、环带 38~48px、32 齿、极性由暗到亮、取最后一个边）的圆弧卡尺；无头运行 `circles=1.0 r=46.4 cx=320.0 cy=300.0`。

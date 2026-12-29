@@ -44,6 +44,7 @@
 #include <QMenu>
 #include <QDesktopServices>
 #include <QDir>
+#include <QPair>
 #include <QMessageBox>
 #include <QTimer>
 #include <QFileDialog>
@@ -101,38 +102,65 @@ VisionFrame::VisionFrame(QWidget* parent)
              << appDir + QStringLiteral("/../../Examples");
 
         QString examplesDir;
-        QStringList projFiles;
+        QStringList rootProjFiles;
+        QList<QPair<QString, QStringList>> categories;
+
         for (const QString& d : dirs)
         {
             QDir dir(d);
             if (!dir.exists())
                 continue;
             const QStringList found = dir.entryList({ QStringLiteral("*.vfproj") }, QDir::Files, QDir::Name);
-            if (!found.isEmpty())
+            QStringList rootFiles;
+            for (const QString& f : found)
+                rootFiles << dir.absoluteFilePath(f);
+
+            // 分类子目录（如 01_2D图像处理/、03_3D点云检测/）：每个子目录一组菜单
+            QList<QPair<QString, QStringList>> cats;
+            const QStringList subDirs = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+            for (const QString& sd : subDirs)
             {
-                examplesDir = dir.absolutePath();
-                for (const QString& f : found)
-                    projFiles << dir.absoluteFilePath(f);
-                break;
+                QDir sdir(dir.absoluteFilePath(sd));
+                const QStringList sf = sdir.entryList({ QStringLiteral("*.vfproj") }, QDir::Files, QDir::Name);
+                if (sf.isEmpty())
+                    continue;
+                QStringList paths;
+                for (const QString& f : sf)
+                    paths << sdir.absoluteFilePath(f);
+                cats.append(QPair<QString, QStringList>(sd, paths));
             }
+
+            if (rootFiles.isEmpty() && cats.isEmpty())
+                continue;
+            examplesDir = dir.absolutePath();
+            rootProjFiles = rootFiles;
+            categories = cats;
+            break;
         }
 
-        if (projFiles.isEmpty())
+        if (rootProjFiles.isEmpty() && categories.isEmpty())
         {
             QAction* none = exMenu->addAction(QString::fromUtf8("（未找到示例）"));
             none->setEnabled(false);
         }
         else
         {
-            for (const QString& f : projFiles)
-            {
-                QAction* act = exMenu->addAction(QFileInfo(f).completeBaseName());
+            auto addProjAction = [this](QMenu* menu, const QString& f) {
+                QAction* act = menu->addAction(QFileInfo(f).completeBaseName());
                 act->setToolTip(f);
                 connect(act, &QAction::triggered, this, [this, f]() {
                     if (!openProjectFile(f))
                         QMessageBox::warning(this, QString::fromUtf8("打开示例"),
                             QString::fromUtf8("无法打开：%1").arg(f));
                 });
+            };
+            for (const QString& f : rootProjFiles)
+                addProjAction(exMenu, f);
+            for (const auto& cat : categories)
+            {
+                QMenu* catMenu = exMenu->addMenu(cat.first);
+                for (const QString& f : cat.second)
+                    addProjAction(catMenu, f);
             }
             exMenu->addSeparator();
             connect(exMenu->addAction(QString::fromUtf8("打开示例目录")), &QAction::triggered, this,
@@ -614,6 +642,7 @@ QString pinTypeLabel(PinType t)
     case PinType::Double: return QStringLiteral("Double");
     case PinType::String: return QStringLiteral("String");
     case PinType::PointCloud: return QStringLiteral("PointCloud");
+    case PinType::Plane:  return QStringLiteral("Plane");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }

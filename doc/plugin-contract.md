@@ -1,8 +1,18 @@
 # VisionFrame 工具插件契约文档
 
-> 版本：`VF_PLUGIN_API_VERSION = 6`
+> 版本：`VF_PLUGIN_API_VERSION = 8`
 > 本文档描述宿主（VisionFrame）与插件程序集之间的全部接口约定。
 > 实现新工具或新插件时，必须遵守本文档中的每一项契约。
+>
+> **v8 变更**：`PinType` 末尾新增 `Plane`（终端载荷 `FPlane3DPtr = std::shared_ptr<const FPlane3D>`，
+> 平面定义见 `FarmeToolBase/Plane3D.h`，随 `Include/include` 发布）；旧类型整数值不变，v7 插件需重编译。
+> 新增终端用于 3D 平面类工具输出（平面拟合 `Plane`、截面 `CuttingPlane`）与基准面输入
+> （高度/体积的 `BasePlane`）。图形契约支持同一工具多个可编辑 3D 图形/多个只读结果图形
+> （如 3D 模板匹配的模板框 + 搜索区域框、位姿标签 + 结果边界框）。
+>
+> **v7 变更**：`FrameToolBase` 增加 2D/3D 图形契约（`getXxxGraphicCount / getXxxGraphicBase /
+> setXxxGraphicBase / getXxxResultGraphicCount / getXxxResultGraphicBase`，见 8.4 节）；
+> 旧 `getRoiRect/setRoiRect` 保留兼容。
 >
 > **v6 变更**：`PinType` 末尾新增 `PointCloud`（终端载荷 `FPointCloudPtr`，定义见
 > `FarmeToolBase/PointCloud.h`，随 `Include/include` 发布）；旧类型整数值不变，v5 插件需重编译。
@@ -255,7 +265,7 @@ ToolResult ImageSaveTool::execute(const std::map<std::string, NodeData>& in,
 ## 5. 终端契约（FTerminal / PinType）
 
 ```cpp
-enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud };
+enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud, Plane };
 
 struct FTerminal {
     std::string name;
@@ -263,6 +273,9 @@ struct FTerminal {
     bool        isInput = true;   // true=输入终端, false=输出终端
     bool        optional = false; // 输入终端是否可缺省
 };
+
+// PinType::PointCloud 终端载荷：FPointCloudPtr = std::shared_ptr<const FPointCloud>
+// PinType::Plane      终端载荷：FPlane3DPtr   = std::shared_ptr<const FPlane3D>（Plane3D.h：n·p + offset = 0）
 ```
 
 连接规则（宿主 `TaskGraph::canConnect` 强制执行）：
@@ -458,7 +471,7 @@ virtual void setRoiRect(const FRect& r) { (void)r; }
 - `setRoi(QRectF)` / `roiRect()` / `clearRoi()`：像素坐标读写；`roiChanged(QRectF)` 在交互结束时发出。
 - `RectRoiItem` 假定置于场景原点，故 `rect()` 即图像像素坐标（宿主通过 `imageRect()` 提供边界约束）。
 
-### 8.4 图形契约（v7，取代单矩形 ROI）
+### 8.4 图形契约（v7 起，v8 支持多图形）
 
 工具内的可编辑图形（ROI / 卡尺 / 3D 模板框等）统一用图形类承载，图形数据类在零 Qt 的
 `Frame2DGraphic.dll` / `Frame3DGraphic.dll`（基类 `Frame2DGraphicBase` / `Frame3DGraphicBase`，
@@ -481,6 +494,7 @@ virtual Frame2DGraphicBase* get2DResultGraphicBase(int index) const; // 只读�
 4. 工具程序集不链接界面 DLL：界面只能调用工具头里的**内联**方法（如 `PointCloudRegistrationTool::alignBoxToCloud` 内联实现）。
 5. 终端优先规则：凡可由上游数据替代界面输入的终端（如 3D 模板匹配的 `Template`）声明为 `isInput=true, optional=true, visibleByDefault=false`（进终端树、默认不显示，使用者手动添加）；终端有输入时优先于界面参数，面板应同步显示来源。
 6. 卡尺类工具（`LineFindTool / CircleFindTool / EdgeFindTool`）共用 `CaliperCore`（纯 OpenCV），搜索区/卡齿/极性/阈值都在直线/圆弧卡尺图形的属性里；旧工程 ROI 字段在 `LoadParamsFromJson` 里迁移为默认卡尺图形。
+7. 多图形：`get3DGraphicCount()` 可返回多个可编辑图形（如 3D 模板匹配 0=模板框、1=搜索区域框，按开关动态出现；截面 0=轮廓区域矩形 `Rect`；平面拟合 Area=区域矩形、Points=采样点 `Marker`），`get3DResultGraphicCount()` 可返回多个只读结果图形（如 3D 模板匹配 0~2=位姿坐标轴、3=位姿标签、4=结果边界框；平面拟合 Plane+Label；截面 Plane+Label）；宿主统一遍历 `0..count-1`，越界返回 `nullptr`。3D 图形类型名见 `Frame3DGraphicFactory::typeNames()`（`Box/Rect/LineCaliper3D/Marker/Segment/Polyline/Label/Plane/Sphere/Cylinder`），`GraphicPropertyPage::setSupportedTypes()` 按当前图形集合去重显示。
 
 ---
 
@@ -551,7 +565,7 @@ virtual Frame2DGraphicBase* get2DResultGraphicBase(int index) const; // 只读�
 反序列化规则（`TaskGraph::fromJson`）：
 
 - `type` 经 `ToolFactory::create` 创建工具实例；`params` 传给 `LoadParamsFromJson`。**未注册的 typeId 将产生空工具节点**，因此插件必须先于工程加载注册。
-- **文件路径参数**（键名 `imagePath` / `savePath` / `path` / `templatePath` / `sourcePath` / `scriptPath`）：工程文件里存**相对软件目录**（`VisionFrame.exe` 所在目录）的写法，如 `Examples/images/a.png`、`Examples/out/b.png`；宿主在 `TaskGraph::fromJson` 里按软件目录拼成绝对路径后交给工具，`TaskGraph::toJson` 保存时再转回相对（不在软件目录下的绝对路径原样保留）。**工具本体只接收绝对路径，不做相对路径解析**；界面层统一用 `FrameToolRegistry/AppPath.h`（`vfpath::toAbsolute / toRelative`）。写文件工具可调 `FrameToolBase::ensureParentDir` 自动创建父目录。
+- **文件路径参数**（键名 `imagePath` / `savePath` / `path` / `templatePath` / `sourcePath` / `scriptPath` / `trainVisionDataPath`）：工程文件里存**相对软件目录**（`VisionFrame.exe` 所在目录）的写法，如 `Examples/images/a.png`、`Examples/out/b.png`；宿主在 `TaskGraph::fromJson` 里按软件目录拼成绝对路径后交给工具，`TaskGraph::toJson` 保存时再转回相对（不在软件目录下的绝对路径原样保留）。**工具本体只接收绝对路径，不做相对路径解析**；界面层统一用 `FrameToolRegistry/AppPath.h`（`vfpath::toAbsolute / toRelative`）。写文件工具可调 `FrameToolBase::ensureParentDir` 自动创建父目录。
 - `edges` 的 `fromPin`/`toPin` 与工具 `GetTerminals` 声明的终端名对应。
 - `version` 当前固定为 `1`。
 

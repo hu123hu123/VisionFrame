@@ -27,7 +27,8 @@ enum ToolResult
 // 终端数据类型。Image 终端内部承载 cv::Mat（由图像工具与显示层解释）。
 // 新类型只能追加在末尾：工程文件按整数值保存终端类型，已有取值不可改。
 // PointCloud 终端内承载 FPointCloudPtr（见 PointCloud.h），算法单位为米。
-enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud };
+// Plane 终端内承载 FPlane3DPtr（见 Plane3D.h），对应 VisionPro 的 Cog3DPlane。
+enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud, Plane };
 
 // 终端描述：工具通过 GetTerminals() 声明它对外暴露哪些终端。
 // 终端就是蓝图节点上的具名出入口，输入终端接收上游数据，输出终端产出结果。

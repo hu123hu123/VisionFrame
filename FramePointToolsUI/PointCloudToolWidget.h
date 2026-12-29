@@ -1,17 +1,29 @@
 #pragma once
 
+#include <QHash>
+#include <QList>
+#include <QPair>
 #include <QWidget>
 #include <string>
 
 #include "ToolEditorFactory.h"
 #include "ToolEditorHost.h"
+#include "PointCloud.h"
 
 class FrameToolBase;
 class GraphicPropertyPage;
+class PointCloudView;
 class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
+class QLineEdit;
+class QPushButton;
+class QSpinBox;
 class QStackedWidget;
 class QTabBar;
+class QTabWidget;
 class QTableWidget;
 
 namespace Ui {
@@ -71,6 +83,106 @@ private:
     void applyFromWidgets();
     void bindSignals();
     void updateOutlierEnable();
+
+    // ---- 动态参数页（按 VP 9.5 对齐后的 3D 工具参数在代码里构建表单）----
+    // type：0=Double 1=Int 2=Bool 3=Combo 4=String
+    struct FieldSpec
+    {
+        QString                 key;
+        QString                 label;
+        int                     type{ 0 };
+        double                  lo{ 0.0 };
+        double                  hi{ 1.0 };
+        double                  def{ 0.0 };
+        int                     decimals{ 4 };
+        double                  step{ 0.001 };
+        QString                 suffix;
+        QList<QPair<QString, int>> items;
+        QString                 tip;
+        QString                 value; // type=4 的默认文本
+    };
+    static FieldSpec fsD(const char* key, const QString& label, double lo, double hi, double def,
+                         int dec = 4, double step = 0.001, const QString& suffix = QString(),
+                         const QString& tip = QString());
+    static FieldSpec fsI(const char* key, const QString& label, int lo, int hi, int def, int step,
+                         const QString& tip = QString());
+    static FieldSpec fsB(const char* key, const QString& label, bool def, const QString& tip = QString());
+    static FieldSpec fsC(const char* key, const QString& label, const QList<QPair<QString, int>>& items,
+                         int def, const QString& tip = QString());
+    static FieldSpec fsS(const char* key, const QString& label, const QString& def = QString(),
+                         const QString& tip = QString());
+    static QFormLayout* newForm();
+    static QWidget* createFieldWidget(const FieldSpec& f, QWidget* parent);
+    void    appendSpecs(QFormLayout* form, QWidget* parent, const QList<FieldSpec>& specs);
+    QWidget* makeScrollPage(QWidget* inner);
+    QWidget* makeFormPage(const QList<FieldSpec>& specs, const QString& hint);
+    QWidget* makeGraphicTab(const QString& hint);
+    QWidget* makeVpResultTab(bool withPoseOptions);
+
+    void    buildDynamicPages();
+    QWidget* buildPlaneFitPage();
+    QWidget* buildHeightCalcPage();
+    QWidget* buildVolumePage();
+    QWidget* buildSectionPage();
+    QWidget* buildRegistrationPage();
+    double  dynD(const QString& key) const;
+    int     dynI(const QString& key) const;
+    bool    dynB(const QString& key) const;
+    int     dynC(const QString& key) const;
+    QString dynS(const QString& key) const;
+    void    dynSetD(const QString& key, double v);
+    void    dynSetI(const QString& key, int v);
+    void    dynSetB(const QString& key, bool v);
+    void    dynSetC(const QString& key, int v);
+    void    dynSetS(const QString& key, const QString& v);
+    void    updateDynEnable();
+    QHash<QString, QWidget*> m_dyn;      // 字段 key -> 控件
+    QHash<int, QWidget*>     m_dynPages; // Kind -> 参数页
+    QLineEdit*               m_dynPathEdit{ nullptr }; // 3D PatMax：训练视觉数据路径输入
+    QPushButton*             m_dynPathBrowse{ nullptr };
+
+    // ---- VP 9.5 页签（平面估计 / 高度 / 体积 / 截面 / 3D PatMax）----
+    QTabWidget*   m_vpTabs{ nullptr };
+    QWidget*      m_vpGraphicTab{ nullptr };
+    QTableWidget* m_vpResultTable{ nullptr };
+    void          refreshVpResultTable();
+
+    // 平面估计：采样点表
+    QTableWidget* m_sampleTable{ nullptr };
+    void          refreshSampleTable();
+    void          addSamplePoint();
+    void          deleteSamplePoint();
+
+    // 截面：运算符表 + 算子参数
+    QTableWidget* m_opTable{ nullptr };
+    QComboBox*    m_opTypeCombo{ nullptr };
+    QWidget*      m_opParamBox{ nullptr };
+    QHash<QString, QWidget*>                 m_opDyn; // 算子字段 key -> 控件（key 以 op. 开头）
+    QHash<QString, QPair<QWidget*, QWidget*>> m_opRows; // key -> (label, widget)
+    int   selectedOperatorRow() const;
+    void  refreshOperatorTable();
+    void  reloadOperatorFields(int row);
+    void  applyOperatorFields();
+    void  onOperatorFieldChanged();
+    void  updateOperatorRows();
+    void  setOpRowVisible(const QString& key, bool on);
+    void  addOperatorFromUi();
+    void  removeOperatorFromUi();
+    void  moveOperatorFromUi(int delta);
+
+    // 3D PatMax：训练 / 原点
+    QLabel* m_trainStatusLabel{ nullptr };
+    void    trainFromUi();
+    void    untrainFromUi();
+    void    updateTrainStatus();
+    void    resetOriginFromUi(bool alignToCloud);
+
+    // 画布拖动 3D 图形后把几何参数回写到参数控件
+    void    syncGeometryFieldsFromTool();
+
+    // 结果页的 3D 预览（输出点云 + 结果图形）
+    void    refreshResultPreview();
+
     void browsePath();
     void applyPath(bool autoRun);
     void run();
@@ -107,6 +219,8 @@ private:
     QTableWidget*   m_resultTable{ nullptr };   // 通用输出结果表（输出 / 类型 / 值）
     QLabel*         m_resultInfo{ nullptr };    // 输出摘要（点云点数、XYZ 范围、颜色）
     QTableWidget*   m_termTable{ nullptr };     // 终端表（终端 / 方向 / 类型 / 值）
+    PointCloudView* m_resultCloud{ nullptr };   // 结果页 3D 预览（输出点云 / 结果图形）
+    FPointCloudPtr  m_resultPreviewCloud;       // 预览当前已上传的点云（避免重复 setCloud）
 
     // 3D 模板匹配专用结果表（其它工具隐藏）
     QTableWidget*   m_regResultTable{ nullptr };

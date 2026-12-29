@@ -1,4 +1,5 @@
 #include "NodeGraphicsItem.h"
+#include "Plane3D.h"
 #include "PointCloud.h"
 #include "Graph/ToolBlock.h"
 #include "PinItem.h"
@@ -88,6 +89,14 @@ QString formatTerminalValue(const NodeData& data)
     if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
         return (!c || !*c || (*c)->empty()) ? QString::fromUtf8("空点云")
                                             : QString::fromUtf8("%1 点").arg(qulonglong((*c)->size()));
+    if (const auto* p = std::any_cast<FPlane3DPtr>(&data))
+    {
+        if (!p || !*p)
+            return QString::fromUtf8("空平面");
+        return QString::fromUtf8("n=(%1, %2, %3) d=%4")
+            .arg((*p)->nx, 0, 'f', 3).arg((*p)->ny, 0, 'f', 3).arg((*p)->nz, 0, 'f', 3)
+            .arg((*p)->offset, 0, 'f', 4);
+    }
     if (const auto* m = std::any_cast<cv::Mat>(&data))
         return m->empty() ? QString::fromUtf8("空")
                           : QStringLiteral("%1x%2").arg(m->cols).arg(m->rows);

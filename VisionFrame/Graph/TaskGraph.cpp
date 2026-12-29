@@ -12,7 +12,8 @@ namespace
 // 加载工程时相对→绝对交给工具；保存工程时绝对→相对写回 .vfproj。
 // 这一步只在 UI/宿主层做，算法工具本体不感知相对路径（只按传入路径读写）。
 const char* const kPathParamKeys[] = {
-    "imagePath", "savePath", "path", "templatePath", "sourcePath", "scriptPath"
+    "imagePath", "savePath", "path", "templatePath", "sourcePath", "scriptPath",
+    "trainVisionDataPath"
 };
 
 void convertPathParams(QJsonObject& params, bool toAbsolute)

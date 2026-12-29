@@ -31,7 +31,8 @@
 //     旧插件按 v5 编译，终端类型表缺 PointCloud，升级后需重编译。
 // v7：工具图形契约（get2D/3DGraphicBase）与去 Qt 化：ToolFactory 改用 std::string；
 //     图形数据程序集 Frame2DGraphic / Frame3DGraphic（插件 DLL 需重编译）。
-#define VF_PLUGIN_API_VERSION 7
+// v8：PinType 新增 Plane（追加在末尾，载荷 FPlane3DPtr，见 Plane3D.h）；旧插件需重编译。
+#define VF_PLUGIN_API_VERSION 8
 
 // 插件侧导出函数指针类型（宿主经 GetProcAddress 获取）
 using VfPluginApiVersionFn = int (*)();

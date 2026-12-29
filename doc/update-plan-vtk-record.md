@@ -2,12 +2,12 @@
 
 > 状态：待评审（2026-12-29）。本文件只定方案与顺序，不含代码改动。
 > 调研依据：
-> - 本地帮助文档（CHM 解包）：`D:/WorkSpace/232cb/vpdoc/html`
+> - 本地用户帮助（CHM）：`C:\Users\30423\Desktop\VisionPro9.5 中文版.Documentation.chm`（仅 Users Guide / 工具说明，无 API 手册；`hh.exe -decompile <目录> <chm>` 解包）
 >   - 关于工具记录 `4dff0594-f1a8-4423-a41a-f7841db4ae4a.htm`、关于记录键 `0215fe18-c0ed-4455-a0c1-116e51af554b.htm`、从工具记录读取工具信息 `3080a335-97fc-4028-b3c7-c5234d05987d.htm`
 >   - 使用 3D 查看器 `5daca71c-9048-4fc0-882f-7b5a1aaa4671.htm`、3D PatMax 编辑控件 `4642A74D-0C78-476c-B21D-AD60A431562B.htm`、3D Vision 数据渲染/拼接编辑控件 `15008FD6-...`/`62DB8B24-...`
-> - 本机 VisionPro 9.0 安装自带的 API 程序集 + XML 文档：`D:/Cognex/VisionPro/ReferencedAssemblies/Cognex.VisionPro3D*.xml`、`Cognex.VisionPro3D.Display.Controls.XML`，以及 `D:/Cognex/VisionPro/samples3d`
-> - 在线资料：docs.cognex.com「Adding a 3D Viewer to Your Application」「Creating a 3D Alignment Application」，VisionPro 3D-Locate Getting Started，VisionPro 3D-Locate 开发人员指南（v9.5 SR2）
-> - 本机依赖：Qt 5.14.2（msvc2017_64）、PCL 1.14.0（`D:/PCL 1.14.0`，自带 VTK 9.3 无 Qt 模块）
+> - VisionPro 9.5 在线 API 手册（本机未安装 VisionPro，无本地程序集/XML）：`https://docs.cognex.com/vpro_950/web/EN/help/html/`，导航页 `N_Cognex_VisionPro3D.htm`，类页 `T_Cognex_VisionPro3D_<类名>.htm`；程序集 `Cognex.VisionPro3D.dll 69.0.0.0`。已提取的 3D 工具数据结构见 `doc/vp-3d-api-reference.md`
+> - 在线帮助/资料：docs.cognex.com「Adding a 3D Viewer to Your Application」「Creating a 3D Alignment Application」，VisionPro 3D-Locate Getting Started，VisionPro 3D-Locate 开发人员指南（v9.5 SR2）
+> - 本机依赖：Qt 5.14.2（msvc2017_64）、PCL 1.14.1（`D:/PCL 1.14.1`，自带 VTK 9.3 无 Qt 模块）
 
 ---
 
@@ -33,7 +33,14 @@
   - **搜索区域**：`Cog3DBox`；
   - **图形**：CurrentRecord / LastRunRecord / LastRunRecordDiag 各键的勾选；
   - **结果**：得分、X/Y/Z、EulerX/Y/Z、Coverage、Clutter；`显示位姿`（坐标轴）、`显示边界框`（半透明深绿框）、`显示训练模型`（亮绿点）；曲面/顶点模式切换。
-- 3D 工具 API 类型（参考）：`Cog3DRangeImagePlaneEstimatorTool`（拟合方法、方向、残差）、`Cog3DRangeImageHeightCalculatorTool`、`Cog3DRangeImageVolumeCalculatorTool`、`Cog3DRangeImageCrossSectionTool`（Profile/提取算子：点、线、角点、距离、角度、面积等）、`Cog3DVisionDataStitchTool`、`Cog3DVisionDataRerenderTool`。
+- 3D 工具 API 类型（已按 9.5 API 手册核对，详见 `doc/vp-3d-api-reference.md`）：
+  - `Cog3DRangeImagePlaneEstimatorTool`：`RunParams`（`FitMethod` Points/Area、`ZLookupMethod` SinglePixel/NeighborhoodMedian/Neighborhood、`PlaneDirection`、`RegionMode`、`InputImageMask`、`RobustFitParameters` AllPoints/AdaptiveRANSAC、`ResidualsRMSThreshold`、`Timeout`）→ `Result`（`Plane`、`ResidualsRMS`、`NumberOfPointsUsedInEstimation`）；
+  - `Cog3DRangeImageHeightCalculatorTool`：`BasePlane: Cog3DPlane`（外部输入）→ `Result`（`Minimum/Maximum/Mean/Median/LowTail/HighTail/MeanPlusStdDevMult/StdDevMult/Histogram/PixelCounts/PixelCountsDiagImage`）；
+  - `Cog3DRangeImageVolumeCalculatorTool`：`BasePlane` + `RunParams`（`PlaneSide`、`MinimumHeightThreshold`）→ `Result`（`Volume`、`PixelCounts`、`PixelCountsDiagImage`）；
+  - `Cog3DRangeImageCrossSectionTool`：无 `Region`/`Result` 属性；`RunParams.ProfileParams.Region` 是 2D `CogRectangleAffine`，`OperatorsParams` 为算子集合（`ExtractPoint/ExtractLineSegment/ExtractCornerV2/Distance*/AngleLineLine/AreaLineSegments/...`，多输入按算子名引用），`OutputProfile` 为输出轮廓；
+  - `Cog3DPatMaxTool`：`Pattern`（`TrainVisionData/TrainRegion/Origin/Granularity/Train`）→ `RunParams`（`NumberToFind/AcceptThreshold/ClutterMultiplier/LocationConstraintMode/ZoneAngle*/XYZOverlap/RunMode/ScoreMode/StartPose`）→ `Results`（每项 `ID/Score/Coverage/Clutter` + `GetPose()/GetBoundingBox()/GetVisionData()`）；
+  - `Cog3DVisionDataStitchTool` / `Cog3DVisionDataRerenderTool`：`RunParams` 含 `OutputEnable/ScaleMode/XYMode/ZMode/OverlapMode` 等，`Result` 含 `RangeImage/GreyImage/VisionData`；
+  - 记录开关统一为 `<Tool>CurrentRecordConstants` / `<Tool>LastRunRecordConstants` / `<Tool>LastRunRecordDiagConstants`；编辑控件缓冲区显示为 `Current.InputImage`、`Current.TrainImage`、`LastRun.InputImage`、`LastRun.CombinedGraphics`、`Current.Profile` 等。
 
 ### 0.3 终端（Terminal）模型
 来自帮助文档「使用 CogToolBlock」「QuickBuild 中的脚本」与 API 文档（`Cognex.VisionPro.xml` / `Cognex.VisionPro.ToolGroup.xml` 的 `CogToolBlockTerminal`、`CogToolBlockTerminalCollection`、`CogDefaultTool*TerminalAttribute`、`CogToolOwnsTerminalsAttribute`）：
@@ -73,7 +80,7 @@
 ### 1.4 3D 视窗与 3D 工具实现
 - `FrameImageView/PointCloudCanvas` 是自写 `QOpenGLWidget` 渲染器（点/面/叠加线、轨道相机），无拾取、无 3D 控件手柄、无真正 3D 图形体系；`PointCloudMesher` 用 PCL 自建网格。
 - 3D 工具（`FramePointTools`，21 个）算法基于 PCL；面板是统一参数堆栈 + 结果表 + 终端表，没有 VisionPro 3D 编辑控件的结构（训练/区域/原点/运行参数/搜索区域/图形/结果），也缺 VP 对应工具的完整参数语义。
-- PCL 1.14 自带的 VTK 9.3 只有 Rendering 相关库，**没有 `vtkGUISupportQt` / Qt 模块**（`D:/PCL 1.14.0/3rdParty/VTK/lib` 已确认），且当前 CMake 明确过滤了 `VTK::*`。
+- PCL 1.14 自带的 VTK 9.3 只有 Rendering 相关库，**没有 `vtkGUISupportQt` / Qt 模块**（`D:/PCL 1.14.1/3rdParty/VTK/lib` 已确认），且当前 CMake 明确过滤了 `VTK::*`。
 
 ---
 
@@ -139,7 +146,7 @@ ui: {
 - 保存工程时 `collectUiState()` 收集上述全部内容；关闭/切换工程时按需自动保存当前已命名工程。
 
 ### 2.5 VTK 3D 视窗
-- 新依赖：独立 **VTK 9.3.x**（MSVC x64 + Qt5 支持），由 `find_package(VTK)` 引入，仅 `FrameImageView` / `VisionFrame` 链接。CMake 选项与打包（`VisionFrame.iss` / 运行目录）补齐 VTK DLL 与插件；PCL 自带的 `D:/PCL 1.14.0/3rdParty/VTK` 不参与链接，避免两套 VTK 冲突。
+- 新依赖：独立 **VTK 9.3.x**（MSVC x64 + Qt5 支持），由 `find_package(VTK)` 引入，仅 `FrameImageView` / `VisionFrame` 链接。CMake 选项与打包（`VisionFrame.iss` / 运行目录）补齐 VTK DLL 与插件；PCL 自带的 `D:/PCL 1.14.1/3rdParty/VTK` 不参与链接，避免两套 VTK 冲突。
 - 新增 `FrameImageView/VtkCloudView`（继承 `QVTKOpenGLNativeWidget`），`PointCloudView` 容器改为承载它，保留现有对外 API（`setCloud/setGraphics/setShowResult3D/DisplayPrefs` 先兼容转发，后续收敛到工程偏好）。
 - 渲染职责：
   - 点云：`vtkPolyData`（点/顶点）+ `vtkScalarBarActor`/LUT（高度色带、单色、原始 RGB）、`vtkPointGaussianMapper` 或顶点 glyph、不透明度、点大小、自动分辨率/抽稀（LOD）、曲面网格 actor（沿用 `PointCloudMesher` 输出转 polydata，后续可换 VTK 重建）；
@@ -157,16 +164,17 @@ ui: {
 
 | 我们现有 | VisionPro 对应 | 改造要点 |
 |---|---|---|
-| `PointCloudRegistrationTool` | 3D PatMax / 3D Align | 训练区域 `Cog3DBox`（可拖拽手柄 + 尺寸/平移/旋转数值）、原点、搜索区域 `Cog3DBox`、运行参数（查找数量、接受阈值、杂波系数、超时、位置约束、角度区域 EulerXYZ、重叠）、训练数据抓取/模板保存加载、结果表（Score/X/Y/Z/Rx/Ry/Rz/Coverage/Clutter）与显示位姿/边界框/训练模型；记录键与图形键对齐 VP；算法在现有 FPFH+ICP 外包一层区域裁剪/多实例/评分 |
-| `PointCloudPlaneFitTool` + `PointCloudPlaneSegmentTool` | 3D Plane Estimator | 合并为一个「平面估计」工具（或保留内部模式）：拟合方法 LS/RANSAC、方向 Z+/Z-、残差阈值；输出 `Plane`(原点+法向)、残差、内点/外点云；平面图形+法向箭头；记录键 `Result.Plane` |
-| `PointCloudHeightTool` | 3D Height Calculator | 参考平面模式（自动拟合/外部输入/固定平面）、方向、区域、噪声死区；输出 Min/Max/Mean/Range/点数；高度着色标尺；结果图形 |
-| `PointCloudVolumeTool` | 3D Volume Calculator | 参考平面模式、区域、死区、网格分辨率；输出体积（上/下）、基准面积、最大高度；基准面/柱体图形 |
-| `PointCloudSectionTool` | 3D Cross Section | 截面平面/盒（3D 图形可拖）、厚度、Profile 参数；提取算子（点/线段/角点/距离/角度/面积，先做常用）；输出截面轮廓图形与量测结果 |
-| `PointCloudMergeTool` / `PointCloudTransformTool` | VisionData Stitch / Rerender | 本轮保留算法，补齐记录/3D 图形/面板骨架；拼接的 overlap/scale/XY/Z 模式列入后续 |
+| `PointCloudRegistrationTool` | 3D PatMax / 3D Align | 训练区域 `Cog3DBox`（可拖拽手柄 + 尺寸/平移/旋转数值）、原点（`Cog3DTransformRigid`）、搜索区域 `Cog3DBox`（`ICog3DShape`）、运行参数（`NumberToFind`、`AcceptThreshold`、`ClutterMultiplier`、`Timeout`、`LocationConstraintMode`、`RunMode`、`ScoreMode`、`StartPose`、角度区域 `ZoneAngleFirst/Second/Third` 的 Low/High/Overlap + `ZoneAngleDecomposition`、`XYZOverlap`）、训练数据抓取（`TrainVisionData`）/模板保存加载、结果表（`ID/Score/Coverage/Clutter`，位姿经 `GetPose()` 分解为 X/Y/Z/Rx/Ry/Rz）与显示位姿/边界框（`GetBoundingBox()`）/训练模型（`GetVisionData()`）；记录键与图形键对齐 VP；算法在现有 FPFH+ICP 外包一层区域裁剪/多实例/评分 |
+| `PointCloudPlaneFitTool` + `PointCloudPlaneSegmentTool` | 3D Plane Estimator | 合并为一个「平面估计」工具（或保留内部模式）：`FitMethod`(Points/Area) × `ZLookupMethod`(SinglePixel/NeighborhoodMedian/Neighborhood) × `RobustFitParameters.RobustFitTechnique`(AllPoints/AdaptiveRANSAC)、`PlaneDirection`(PositivePixelSpaceZ/NegativePixelSpaceZ)、`ResidualsRMSThreshold`、`RegionMode` + `InputImageMask`；输出 `Plane`(法向+偏移，`GetTilt/GetRotation`)、`ResidualsRMS`、`NumberOfPointsUsedInEstimation`，内点/外点云作扩展；平面图形+法向箭头；记录键按 `CurrentRecordConstants`/`LastRunRecordDiagConstants` 对齐 |
+| `PointCloudHeightTool` | 3D Height Calculator | 基准面 `BasePlane` 由上游平面估计输出（或本地固定平面），不在工具内做自动拟合；`RunParams`：`PlaneSide`、`HeightRangeFilterEnabled/Low/High/Mode`、`LowTailFrac/HighTailFrac`、`StdDevMult`、`IncludeHistogramInResult`、`ComputePixelCountsDiagImage`、`RegionMode`、掩膜；输出 `Minimum/Maximum/Mean/Median/LowTail/HighTail/MeanPlusStdDevMult/StdDevMult/Histogram/PixelCounts/PixelCountsDiagImage`（无 `Range` 属性）；高度着色标尺与这些结果图形 |
+| `PointCloudVolumeTool` | 3D Volume Calculator | 基准面 `BasePlane`、区域 `Region`、`RunParams`：`PlaneSide`、`MinimumHeightThreshold`、`ComputePixelCountsDiagImage`、`RegionMode`、掩膜；输出仅 `Volume`、`PixelCounts`、`PixelCountsDiagImage`（无基准面积/最大高度/网格分辨率）；基准面与被用像素（`UsedPixels`）图形 |
+| `PointCloudSectionTool` | 3D Cross Section | 截面区域为 2D 仿射矩形 `CogRectangleAffine`（`ProfileParams.Region`，3D 视图中可拖矩形再投影回 2D），`CuttingPlane` 由区域中心线派生；算子集合（`ExtractPoint`/`ExtractLineSegment`/`ExtractCornerV2`/`DistancePointPoint`/`DistancePointLine`/`AngleLineLine`/`AreaLineSegments` 等，多输入按算子名引用），每算子带 `Tolerance` 与 `Status`；结果从 `OutputProfile` 与算子读取；工具本身无 `Region`/`Result` 属性，结果图形走 `LastRun.CombinedGraphics`（Features/Measurements） |
+| `PointCloudMergeTool` / `PointCloudTransformTool` | VisionData Stitch / Rerender | 本轮保留算法，补齐记录/3D 图形/面板骨架；拼接的 `OutputEnable`/`OverlapMode`(MaxZ/MinZ/NearestImageCenter/Priority)/`ScaleMode`(XYZ/Input/FirstInput)/`XYMode`(Limit/Auto)/`ZMode`(UseZMin/Auto)/`OutputSpaceName3D`/`SharedSpaceName3D` 等列入后续 |
 | 其余 3D 工具（Source/Save/Voxel/PassThrough/Outlier/DepthToCloud/CloudToHeight/Cluster/ShapeFit/LineFit/Compare/Distance/Angle/LineCaliper） | 扩展工具（VP 无直接对应） | 统一面板骨架、记录键、3D 图形交互与 VTK 显示；参数与结果格式向 VP 风格靠拢（结果表、图形键、输出命名） |
 
-- 3D 图形扩展：`Frame3DGraphic` 补齐 VP 的 `Cog3DBox`（8 角点手柄 + 平移/旋转）、`Cog3DPlane`、`Cog3DSphere`、`Cog3DCylinder`、圆/矩形/线段/点/标签与图形样式（颜色、透明度、线宽）；图形契约继续走 `get3DGraphicBase/set3DGraphicBase`，JSON 持久化。
+- 3D 图形扩展：`Frame3DGraphic` 补齐 `Cog3DBox`（8 角点手柄 + 平移/旋转）、`Cog3DSphere`、`Cog3DCircle`、`Cog3DLineSeg`、`Cog3DPoint`、标签等形状的图形封装（对应 VP 9.5 的 `Cog3DBoxGraphic/Cog3DSphereGraphic/Cog3DCircleGraphic/Cog3DLineSegGraphic/Cog3DPointGraphic/Cog3DRectangleGraphic/Cog3DLabelGraphic`）与图形样式（`Color`、`Opacity`、`LineWidth`、`MarkerSize`、`Visible`、`DisplayState`、`Interactive`）；`Cog3DPlane`、`Cog3DCylinder` 在 VP 9.5 没有对应图形类，作为我们的自扩展补齐（平面法向箭头、圆柱线框）；图形契约继续走 `get3DGraphicBase/set3DGraphicBase`，JSON 持久化。
 - 面板实时性：图形编辑后写回工具参数，按「电动模式（自动重算）」开关决定是否自动执行并刷新记录；结果页与 3D 视窗同源（记录）。
+- 数据结构对照与来源见 `doc/vp-3d-api-reference.md`（含各工具类/RunParams/Result 属性类型、枚举值、记录键常量）。
 
 ---
 
@@ -214,10 +222,19 @@ ui: {
 - 统一 3D 面板骨架与页签（设置/图形/结果/终端；3D PatMax 专用页签）。
 - 按 §2.6 表格逐项改造：平面估计、高度、体积、截面、3D 模板匹配；其余工具统一记录/图形/面板。
 - 3D 图形补齐（Box/Plane/Sphere/Cylinder 等手柄与 JSON 持久化）；工具图形与 VTK 视图双向绑定。
-- 验收：各工具页签/参数/结果项/记录键与 VP 文档对应；3D PatMax 示例 07 位姿结果不回归；训练/搜索区域框可在 3D 视窗拖动并重算；截面/平面/高度/体积结果图形正确。
+- 验收：各工具页签/参数/结果项/记录键与 VP 9.5 API 文档（`doc/vp-3d-api-reference.md`）对应；3D PatMax 示例 07 位姿结果不回归；训练/搜索区域框可在 3D 视窗拖动并重算；截面/平面/高度/体积结果图形正确（高度/体积基准面来自外部 `BasePlane`，截面区域为 2D 仿射矩形）。
+- **进度（2026-12-29，契约 v8）**：已按 `doc/vp-3d-api-reference.md` 完成 5 个主工具的界面/参数/流程对齐（按用户确认：**直接切换 VP 口径**，旧 `.vfproj` 参数键与旧输出终端不再兼容，示例 05/06/07 已改为新口径）——
+  - 终端/图形：新增 `PinType::Plane` / `FPlane3D`（`FarmeToolBase/Plane3D.h`，`FPlane3DPtr` 载荷）与 `Frame3DGraphicRect`（`Frame3DGraphic`）；平面拟合输出 `Plane/ResidualsRMS/NumberOfPointsUsedInEstimation`，截面输出 `Output/Profile/CuttingPlane` + 每算子 `<名>/<名>.Y/<名>.Status`，高度/体积新增 `BasePlane` 必填输入，3D PatMax 输出 `Score/Coverage/Clutter/ID/PoseX/Y/Z/Rx/Ry/Rz/Accepted`。
+  - 平面估计器：`fitMethod`(Points/Area)、采样点列表（`numPoints/addPoint/deletePoint/setPoint`，JSON `samplePoints`）、`zLookupMethod`+邻域、`regionShape/regionMode` 仿射矩形、`planeDirection`、`robustFitTechnique`(AllPoints/AdaptiveRANSAC)+`distanceThreshold/assurance/worstCaseProportionOutliers`、`residualsRMSThreshold`、`timeout`；图形契约 2 个可编辑图形（点=Marker、区域=Rect）与 2 个只读结果图形（Plane+Label）。`inputImageMask`/`RegionMode`/`worstCaseProportionOutliersMode` 仅保存。
+  - 高度/体积：`planeSide`、高度范围过滤（Enable/Low/High/Mode）、`lowTailFrac/highTailFrac/stdDevMult`、`includeHistogramInResult`（256 bin 直方图 + Offset/Scale）、`minimumHeightThreshold`、`PixelCounts` 四项；`computePixelCountsDiagImage` 仅保存，区域内点处理为 XY 矩形筛选（`region*`）。
+  - 截面：`profileRegionShape`(RectangleAffine/WholeImage)+`profileCenterX/Y/SideXLength/SideYLength/Rotation`、`profileDefaultSpaceName`、`useInputProfile`；夹具 `profileSpaceSelection/ExistingSpaceName/NewSpaceName/pinRegions/OffsetX/Y/RotationDeg`；`operators` 列表 15 种类型（ExtractPoint/ExtractLineSegment/ExtractCornerV2/ExtractCircleFit/DistancePointPoint/DistancePointLine/AngleLineLine/AreaLineSegments/IntersectLineLine/PointLineSegment/LineSegmentPointPoint/MidpointPointPoint/NearestPoint/PointCircle/PointAreaResult），按算子名引用上游、每算子带区域/公差/显示选项与 Status；`ExtractCornerV2` 为近似实现、`areaMaxFillLength` 仅保存。
+  - 3D PatMax：训练参数（`trainVisionDataPath`、终端 `TrainVisionData` 优先、`trainFromInput`、`granularity/granularityAutoSelect/granularityFineFraction`、`trainTimeoutMs/Enabled`、`trained`、训练/清除训练流程）、训练区域（`trainRegionShape` Box/WholeTrainImage + `trainBox`）、原点（`originX/Y/Z/Rx/Ry/Rz` + 中心/对齐到点云）、运行参数（`numberToFind/acceptThreshold/clutterMultiplier/timeoutMs/Enabled/locationConstraintMode/runMode/scoreMode/saveTrainedVisionDataInResults/zoneAngleDecomposition/xyzOverlap/zoneAngleFirst~Third(Low/High/Overlap)/startPoseX~Rz`）、搜索区域（`searchRegionShape` + `searchBox`）、图形 0=训练框/1=搜索框、结果图形 0~2 坐标轴+3 标签+4 边界框及 `showPose/showBoundingBox/showTrainedModel` 联动。
+  - 面板：`PointCloudToolWidget` 的 `buildDynamicPages` 为 5 个工具各建 VP 页签结构（平面估计器=采样/配件/图形/结果；高度与体积=设置/区域/图形/结果；截面=个人资料/夹具/运算符/图形/结果；3D PatMax=训练参数/训练区域/原点/运行参数/搜索区域/图形/结果），结果页含 VP 结果属性表；`TaskGraph` 路径键新增 `trainVisionDataPath`；修复 `FJson` 数组读取临时对象悬空导致 `operators`/`samplePoints` 未加载的问题。
+  - 验证：全量 Release 构建通过；headless 示例 05/06/07 输出正确（05 平面 rms≈0.00010、高度 Hmin≈-0.0004/Hmax≈0.0304、体积≈0.000196；06 截面 rmse≈0.00007/topU≈0.0580；07 位姿≈(0.0294,-0.0095,0.0047) rz≈17.6° score=1.0、比对 maxdev=0.0042/meandev=0.0007）。
+  - 未完成：3D PatMax 多实例结果（`NumberToFind>1` 仍只输出 1 个结果）、`ExtractCornerV2` 精确算法、range image 区域/掩膜与 `PixelCountsDiagImage` 诊断图、Record 键名体系与 VTK 渲染（阶段 2/3 依赖）。
 
 ### 阶段 6：兼容、测试与文档（2~3 人日）
-- 旧工具 JSON 参数兼容读取、旧 `.vfproj` 的 `ui` 缺省兼容；示例工程更新。
+- 旧工具 JSON 参数兼容读取、旧 `.vfproj` 的 `ui` 缺省兼容；示例工程更新（3D 工具已按用户决定直接切换 VP 参数口径，不保留旧键兼容）。
 - 测试：终端三入口、记录引用语义、布局切换、VTK 交互、headless 冒烟、DLL 依赖检查（无 Qt/VTK 泄漏）。
 - 文档：`doc/plugin-contract.md`（记录契约/终端通知/UI 状态）、`doc/3d-tools-plan.md`、`doc/graphics-plan.md` 同步。
 

@@ -531,6 +531,130 @@ bool Frame3DGraphicBox::rotateAboutAxis(int axis, double angleDeg)
 }
 
 // =============================================================================
+// Rect（XY 平面上的 2D 区域矩形，对应 CogRectangleAffine）
+// =============================================================================
+namespace {
+
+// Rect 局部轴：U = 旋转后的 X 轴，V = 旋转后的 Y 轴
+void rectFrame(double rotDeg, double U[3], double V[3])
+{
+    const double a = d2r(rotDeg);
+    const double c = std::cos(a), s = std::sin(a);
+    U[0] = c; U[1] = s; U[2] = 0.0;
+    V[0] = -s; V[1] = c; V[2] = 0.0;
+}
+
+} // namespace
+
+Frame3DGraphicRect::Frame3DGraphicRect()
+{
+    addProp("centerX", "中心 X", FrameGraphicPropType::Double, -1e6, 1e6, 0.001, "m");
+    addProp("centerY", "中心 Y", FrameGraphicPropType::Double, -1e6, 1e6, 0.001, "m");
+    addProp("centerZ", "中心 Z", FrameGraphicPropType::Double, -1e6, 1e6, 0.001, "m");
+    addProp("sideXLength", "边长 X", FrameGraphicPropType::Double, 0.001, 1e3, 0.001, "m");
+    addProp("sideYLength", "边长 Y", FrameGraphicPropType::Double, 0.001, 1e3, 0.001, "m");
+    addProp("rotation", "旋转", FrameGraphicPropType::Double, -180, 180, 0.1, "deg");
+    m_num["sideXLength"] = 0.05;
+    m_num["sideYLength"] = 0.05;
+    m_num["rotation"] = 0.0;
+}
+
+std::vector<double> Frame3DGraphicRect::corners() const
+{
+    const double cx = getNumber("centerX"), cy = getNumber("centerY"), cz = getNumber("centerZ");
+    const double hx = std::max(0.001, getNumber("sideXLength")) * 0.5;
+    const double hy = std::max(0.001, getNumber("sideYLength")) * 0.5;
+    double U[3], V[3];
+    rectFrame(getNumber("rotation"), U, V);
+    static const double sgn[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+    std::vector<double> out;
+    out.reserve(12);
+    for (int i = 0; i < 4; ++i)
+    {
+        const double a = sgn[i][0] * hx, b = sgn[i][1] * hy;
+        out.push_back(cx + U[0] * a + V[0] * b);
+        out.push_back(cy + U[1] * a + V[1] * b);
+        out.push_back(cz);
+    }
+    return out;
+}
+
+std::vector<double> Frame3DGraphicRect::handles() const { return corners(); }
+
+void Frame3DGraphicRect::moveHandle(int index, double x, double y, double z)
+{
+    (void)z;
+    if (index < 0 || index > 3)
+        return;
+    const double cx = getNumber("centerX"), cy = getNumber("centerY");
+    double U[3], V[3];
+    rectFrame(getNumber("rotation"), U, V);
+    static const double sgn[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+    const double hx = std::max(0.001, getNumber("sideXLength")) * 0.5;
+    const double hy = std::max(0.001, getNumber("sideYLength")) * 0.5;
+    // 对角点保持不动
+    const int opp = (index + 2) % 4;
+    const double ax = cx + U[0] * sgn[opp][0] * hx + V[0] * sgn[opp][1] * hy;
+    const double ay = cy + U[1] * sgn[opp][0] * hx + V[1] * sgn[opp][1] * hy;
+    const double rx = x - ax, ry = y - ay;
+    const double du = rx * U[0] + ry * U[1];
+    const double dv = rx * V[0] + ry * V[1];
+    const double nsx = std::max(0.001, std::fabs(du));
+    const double nsy = std::max(0.001, std::fabs(dv));
+    // 新中心 = 锚点 + U*sx*nsx/2 + V*sy*nsy/2（符号与拖拽角点一致）
+    setNumber("centerX", ax + U[0] * sgn[index][0] * nsx * 0.5 + V[0] * sgn[index][1] * nsy * 0.5);
+    setNumber("centerY", ay + U[1] * sgn[index][0] * nsx * 0.5 + V[1] * sgn[index][1] * nsy * 0.5);
+    setNumber("sideXLength", nsx);
+    setNumber("sideYLength", nsy);
+}
+
+void Frame3DGraphicRect::translate(double dx, double dy, double dz)
+{
+    setNumber("centerX", getNumber("centerX") + dx);
+    setNumber("centerY", getNumber("centerY") + dy);
+    setNumber("centerZ", getNumber("centerZ") + dz);
+}
+
+bool Frame3DGraphicRect::containsPoint(double x, double y, double z) const
+{
+    (void)z;
+    double U[3], V[3];
+    rectFrame(getNumber("rotation"), U, V);
+    const double rx = x - getNumber("centerX"), ry = y - getNumber("centerY");
+    const double du = rx * U[0] + ry * U[1];
+    const double dv = rx * V[0] + ry * V[1];
+    return std::fabs(du) <= getNumber("sideXLength") * 0.5
+        && std::fabs(dv) <= getNumber("sideYLength") * 0.5;
+}
+
+bool Frame3DGraphicRect::rotationFrame(double center[3], double axes[9]) const
+{
+    center[0] = getNumber("centerX");
+    center[1] = getNumber("centerY");
+    center[2] = getNumber("centerZ");
+    double U[3], V[3];
+    rectFrame(getNumber("rotation"), U, V);
+    for (int k = 0; k < 3; ++k)
+    {
+        axes[k * 3 + 0] = k == 0 ? U[0] : (k == 1 ? V[0] : 0.0);
+        axes[k * 3 + 1] = k == 0 ? U[1] : (k == 1 ? V[1] : 0.0);
+        axes[k * 3 + 2] = k == 0 ? U[2] : (k == 1 ? V[2] : 1.0);
+    }
+    return true;
+}
+
+bool Frame3DGraphicRect::rotateAboutAxis(int axis, double angleDeg)
+{
+    if (axis != 2)
+        return false;
+    double r = getNumber("rotation") + angleDeg;
+    while (r > 180.0) r -= 360.0;
+    while (r < -180.0) r += 360.0;
+    setNumber("rotation", r);
+    return true;
+}
+
+// =============================================================================
 // Plane / Sphere / Cylinder
 // =============================================================================
 Frame3DGraphicPlane::Frame3DGraphicPlane()
@@ -875,6 +999,7 @@ std::unique_ptr<Frame3DGraphicBase> Frame3DGraphicFactory::create(const std::str
     if (typeName == "Polyline") return std::make_unique<Frame3DGraphicPolyline>();
     if (typeName == "Label") return std::make_unique<Frame3DGraphicLabel>();
     if (typeName == "Box") return std::make_unique<Frame3DGraphicBox>();
+    if (typeName == "Rect") return std::make_unique<Frame3DGraphicRect>();
     if (typeName == "Plane") return std::make_unique<Frame3DGraphicPlane>();
     if (typeName == "Sphere") return std::make_unique<Frame3DGraphicSphere>();
     if (typeName == "Cylinder") return std::make_unique<Frame3DGraphicCylinder>();
@@ -884,7 +1009,7 @@ std::unique_ptr<Frame3DGraphicBase> Frame3DGraphicFactory::create(const std::str
 
 std::vector<std::string> Frame3DGraphicFactory::typeNames()
 {
-    return { "Box", "LineCaliper3D", "Marker", "Segment", "Polyline", "Label", "Plane", "Sphere", "Cylinder" };
+    return { "Box", "Rect", "LineCaliper3D", "Marker", "Segment", "Polyline", "Label", "Plane", "Sphere", "Cylinder" };
 }
 
 std::string Frame3DGraphicFactory::displayNameOf(const std::string& typeName)

@@ -8,9 +8,9 @@
 App/
 ├─ VisionFrame.exe
 ├─ Qt5*.dll / Frame*.dll / opencv_world*.dll   ← 第三方与自有 DLL
-├─ Examples/                      ← 示例工程（构建时自动同步）
-│  ├─ 01_零件计数.vfproj … 13_深度图与点云变换.vfproj（共 13 个，覆盖全部工具）
-│  ├─ images/  data3d/  judge.csx  README.md
+├─ Examples/                      ← 示例工程（直接维护，构建时自动同步）
+│  ├─ 01_2D图像处理/  02_2D定位与测量/  03_3D点云检测/  04_流程与通信/（共 13 个，覆盖全部工具）
+│  ├─ images/  data3d/  README.md
 │  └─ out/                        ← 运行结果图（可删）
 └─ Bin/
    ├─ plugins/                    ← 工具与界面插件 DLL
@@ -38,14 +38,14 @@ Release 构建后 `App/` 里不会有 `.pdb`（省约 40MB）；需要符号调�
 <exe目录>/../../Examples
 ```
 
-示例直接放在 `App/Examples/` 下，改完不用重新构建（下次打开菜单就是新的）。
+示例放在 `App/Examples/<分类>/` 下（帮助菜单按文件夹分组列出），改完不用重新构建（下次打开菜单就是新的）。
 
 > ⚠️ `App/` 是构建输出目录，`cmake --clean` 不会删它，但**手工删掉 App 就等于删了示例**。
 > 建议把 `App/Examples/` 纳入版本管理（或在验收包里单独留一份）。
 
 ## C# 脚本工具的额外要求
 
-`ScriptHost` 是 framework-dependent 的 .NET 程序，**目标机需要装 .NET 9 运行时**。
+`ScriptHost` 是 framework-dependent 的 .NET 程序，**目标机需要装 .NET 运行时**（目标框架 net9.0；工程已配置 `RollForward=Major`，装 .NET 9 或更高的运行时均可）。
 
 不想让客户装运行时，改成自包含发布（体积 +60MB 左右）：
 

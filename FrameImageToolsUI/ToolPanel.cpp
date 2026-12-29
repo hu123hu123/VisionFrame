@@ -1,4 +1,5 @@
 #include "ToolPanel.h"
+#include "Plane3D.h"
 #include "ui_ToolPanel.h"
 #include "TerminalPicker.h"
 
@@ -190,6 +191,7 @@ QColor terminalTypeColor(PinType t)
     case PinType::Double: return QColor(0x4b, 0x7b, 0xd9);
     case PinType::String: return QColor(0xe0, 0xa7, 0x00);
     case PinType::PointCloud: return QColor(0x9b, 0x59, 0xb6);
+    case PinType::Plane:      return QColor(0x2f, 0x9e, 0x8f);
     case PinType::Any:
     default:              return QColor(0x99, 0x99, 0x99);
     }
@@ -205,6 +207,7 @@ QString pinTypeName(PinType t)
     case PinType::Double: return QStringLiteral("Double");
     case PinType::String: return QStringLiteral("String");
     case PinType::PointCloud: return QStringLiteral("PointCloud");
+    case PinType::Plane:  return QStringLiteral("Plane");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }
@@ -215,6 +218,14 @@ QString formatTerminalValue(const NodeData& data)
     if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
         return (!c || !*c || (*c)->empty()) ? QString::fromUtf8("空点云")
                                             : QString::fromUtf8("%1 点").arg(qulonglong((*c)->size()));
+    if (const auto* p = std::any_cast<FPlane3DPtr>(&data))
+    {
+        if (!p || !*p)
+            return QString::fromUtf8("空平面");
+        return QString::fromUtf8("n=(%1, %2, %3) d=%4")
+            .arg((*p)->nx, 0, 'f', 3).arg((*p)->ny, 0, 'f', 3).arg((*p)->nz, 0, 'f', 3)
+            .arg((*p)->offset, 0, 'f', 4);
+    }
     if (const auto* m = std::any_cast<cv::Mat>(&data))
         return m->empty() ? QString::fromUtf8("空图像")
                           : QString::fromUtf8("%1×%2 · %3ch").arg(m->cols).arg(m->rows).arg(m->channels());

@@ -1396,6 +1396,16 @@ void PointCloudCanvas::collectSegments(const Frame3DGraphicBase* g,
                     segs.emplace_back(P(i), P(j));
             }
     }
+    else if (tn == "Rect")
+    {
+        const auto* rect = dynamic_cast<const Frame3DGraphicRect*>(g);
+        const auto c = rect ? rect->corners() : std::vector<double>();
+        if (c.size() < 12)
+            return;
+        auto P = [&c](int i) { return QVector3D(static_cast<float>(c[i * 3]), static_cast<float>(c[i * 3 + 1]), static_cast<float>(c[i * 3 + 2])); };
+        for (int i = 0; i < 4; ++i)
+            segs.emplace_back(P(i), P((i + 1) % 4));
+    }
     else if (tn == "LineCaliper3D")
     {
         const auto* cal = dynamic_cast<const Frame3DGraphicLineCaliper*>(g);
@@ -1522,6 +1532,18 @@ void PointCloudCanvas::collectFaceTris(const Frame3DGraphicBase* g,
         };
         for (const auto& f : faces)
             addQuad(P(f[0]), P(f[1]), P(f[2]), P(f[3]));
+    }
+    else if (tn == "Rect")
+    {
+        const auto* rect = dynamic_cast<const Frame3DGraphicRect*>(g);
+        const auto c = rect ? rect->corners() : std::vector<double>();
+        if (c.size() < 12)
+            return;
+        auto P = [&c](int i) {
+            return QVector3D(static_cast<float>(c[i * 3]), static_cast<float>(c[i * 3 + 1]),
+                             static_cast<float>(c[i * 3 + 2]));
+        };
+        addQuad(P(0), P(1), P(2), P(3));
     }
     else if (tn == "LineCaliper3D")
     {

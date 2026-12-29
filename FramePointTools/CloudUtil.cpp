@@ -1,6 +1,10 @@
 #include "CloudUtil.h"
 
+#include <algorithm>
 #include <cmath>
+#include <map>
+#include <utility>
+#include <vector>
 
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
@@ -46,6 +50,27 @@ FPointCloudPtr fromPcl(const PclCloud& src)
         out->xyz.push_back(p.z);
     }
     return out;
+}
+
+bool fetchPlane(const NodeData& data, FPlane3D* out)
+{
+    if (!out)
+        return false;
+    const auto* ptr = std::any_cast<FPlane3DPtr>(&data);
+    if (!ptr || !*ptr)
+        return false;
+    const FPlane3D& p = **ptr;
+    if (!std::isfinite(p.nx) || !std::isfinite(p.ny) || !std::isfinite(p.nz) || !std::isfinite(p.offset))
+        return false;
+    *out = p;
+    return true;
+}
+
+FPlane3DPtr makePlanePtr(const FPlane3D& p)
+{
+    FPlane3D n = p;
+    n.normalize();
+    return std::make_shared<const FPlane3D>(n);
 }
 
 bool fetchCloud(const NodeData& data, FPointCloudPtr* out)
@@ -132,6 +157,232 @@ PlaneFit fitPlaneLS(const PclCloud& src)
     return out;
 }
 
+PlaneFit fitPlaneSubsetLS(const PclCloud& src, const std::vector<int>& indices)
+{
+    PlaneFit out;
+    if (indices.size() < 3 || src.empty())
+        return out;
+
+    Eigen::Vector3d mean(0, 0, 0);
+    for (int idx : indices)
+    {
+        if (idx < 0 || static_cast<size_t>(idx) >= src.size())
+            return out;
+        const auto& p = src.points[static_cast<size_t>(idx)];
+        mean += Eigen::Vector3d(p.x, p.y, p.z);
+    }
+    mean /= static_cast<double>(indices.size());
+
+    Eigen::Matrix3d cov = Eigen::Matrix3d::Zero();
+    for (int idx : indices)
+    {
+        const auto& p = src.points[static_cast<size_t>(idx)];
+        const Eigen::Vector3d d = Eigen::Vector3d(p.x, p.y, p.z) - mean;
+        cov += d * d.transpose();
+    }
+    cov /= static_cast<double>(indices.size());
+
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> solver(cov);
+    if (solver.info() != Eigen::Success)
+        return out;
+    Eigen::Vector3d normal = solver.eigenvectors().col(0).normalized();
+    if (!std::isfinite(normal.x()) || !std::isfinite(normal.y()) || !std::isfinite(normal.z()))
+        return out;
+
+    double sum2 = 0.0, maxAbs = 0.0;
+    for (int idx : indices)
+    {
+        const auto& p = src.points[static_cast<size_t>(idx)];
+        const double d = std::abs((Eigen::Vector3d(p.x, p.y, p.z) - mean).dot(normal));
+        sum2 += d * d;
+        if (d > maxAbs)
+            maxAbs = d;
+    }
+
+    out.centroid[0] = mean.x(); out.centroid[1] = mean.y(); out.centroid[2] = mean.z();
+    out.normal[0] = normal.x(); out.normal[1] = normal.y(); out.normal[2] = normal.z();
+    out.rms = std::sqrt(sum2 / static_cast<double>(indices.size()));
+    out.maxDist = maxAbs;
+    out.valid = true;
+    return out;
+}
+
+FPlane3D planeFromFit(const PlaneFit& fit)
+{
+    FPlane3D p;
+    if (!fit.valid)
+        return p;
+    p.nx = fit.normal[0];
+    p.ny = fit.normal[1];
+    p.nz = fit.normal[2];
+    p.offset = -(p.nx * fit.centroid[0] + p.ny * fit.centroid[1] + p.nz * fit.centroid[2]);
+    p.normalize();
+    return p;
+}
+
+double estimateSpacing(const PclCloud& src)
+{
+    const size_t n = src.size();
+    if (n < 2)
+        return 0.0;
+    const size_t sampleCount = 200;
+    const size_t step = std::max<size_t>(1, n / sampleCount);
+    std::vector<double> mins;
+    mins.reserve(std::min(sampleCount, n));
+    for (size_t i = 0; i < n; i += step)
+    {
+        const auto& a = src.points[i];
+        double best = 1e300;
+        for (size_t j = 0; j < n; ++j)
+        {
+            if (j == i)
+                continue;
+            const auto& b = src.points[j];
+            const double dx = static_cast<double>(a.x) - b.x;
+            const double dy = static_cast<double>(a.y) - b.y;
+            const double dz = static_cast<double>(a.z) - b.z;
+            const double d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > 0.0 && d2 < best)
+                best = d2;
+        }
+        if (best < 1e299)
+            mins.push_back(std::sqrt(best));
+    }
+    if (mins.empty())
+        return 0.0;
+    std::sort(mins.begin(), mins.end());
+    return mins[mins.size() / 2];
+}
+
+double quantileSorted(const std::vector<double>& sorted, double q)
+{
+    if (sorted.empty())
+        return 0.0;
+    if (q <= 0.0)
+        return sorted.front();
+    if (q >= 1.0)
+        return sorted.back();
+    const double pos = q * static_cast<double>(sorted.size() - 1);
+    const size_t i0 = static_cast<size_t>(std::floor(pos));
+    const size_t i1 = std::min(sorted.size() - 1, i0 + 1);
+    const double f = pos - static_cast<double>(i0);
+    return sorted[i0] * (1.0 - f) + sorted[i1] * f;
+}
+
+bool pixelateXY(const PclCloud& src, double pixelSize, int zLookup, int winX, int winY, PclCloud& out)
+{
+    out.clear();
+    if (src.empty() || !(pixelSize > 0.0))
+        return false;
+
+    double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
+    for (const auto& p : src.points)
+    {
+        minX = std::min<double>(minX, p.x);
+        maxX = std::max<double>(maxX, p.x);
+        minY = std::min<double>(minY, p.y);
+        maxY = std::max<double>(maxY, p.y);
+    }
+    const double inv = 1.0 / pixelSize;
+    struct Cell { std::vector<float> z; double bestDist2{ 1e300 }; float bestZ{ 0.f }; };
+    std::map<std::pair<int, int>, Cell> cells;
+    int imin = 0, imax = 0, jmin = 0, jmax = 0;
+    bool first = true;
+    for (const auto& p : src.points)
+    {
+        const int gi = static_cast<int>(std::floor((p.x - minX) * inv));
+        const int gj = static_cast<int>(std::floor((p.y - minY) * inv));
+        const double cx = minX + (gi + 0.5) * pixelSize;
+        const double cy = minY + (gj + 0.5) * pixelSize;
+        Cell& c = cells[{ gi, gj }];
+        c.z.push_back(p.z);
+        const double d2 = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy);
+        if (d2 < c.bestDist2)
+        {
+            c.bestDist2 = d2;
+            c.bestZ = p.z;
+        }
+        if (first) { imin = imax = gi; jmin = jmax = gj; first = false; }
+        else
+        {
+            imin = std::min(imin, gi); imax = std::max(imax, gi);
+            jmin = std::min(jmin, gj); jmax = std::max(jmax, gj);
+        }
+    }
+    if (cells.empty())
+        return false;
+
+    const int hx = std::max(0, winX / 2);
+    const int hy = std::max(0, winY / 2);
+    auto cellZ = [&](int gi, int gj) -> const Cell* {
+        auto it = cells.find({ gi, gj });
+        return it == cells.end() ? nullptr : &it->second;
+    };
+
+    if (zLookup == 0)
+    {
+        // SinglePixel：每个有数据的像素取最近格心点的 Z
+        for (const auto& kv : cells)
+        {
+            pcl::PointXYZ p;
+            p.x = static_cast<float>(minX + (kv.first.first + 0.5) * pixelSize);
+            p.y = static_cast<float>(minY + (kv.first.second + 0.5) * pixelSize);
+            p.z = kv.second.bestZ;
+            out.points.push_back(p);
+        }
+    }
+    else
+    {
+        // Neighborhood / NeighborhoodMedian：按像素网格滑窗取值
+        const long long approxCells = static_cast<long long>(imax - imin + 1) * (jmax - jmin + 1);
+        if (approxCells > 4000000LL)
+            return false; // 像素过密，避免内存/时间爆炸
+        std::vector<float> zs;
+        for (int gi = imin; gi <= imax; ++gi)
+        {
+            for (int gj = jmin; gj <= jmax; ++gj)
+            {
+                zs.clear();
+                bool any = false;
+                for (int di = -hx; di <= hx; ++di)
+                {
+                    for (int dj = -hy; dj <= hy; ++dj)
+                    {
+                        const Cell* c = cellZ(gi + di, gj + dj);
+                        if (!c)
+                            continue;
+                        any = true;
+                        zs.insert(zs.end(), c->z.begin(), c->z.end());
+                    }
+                }
+                if (!any || zs.empty())
+                    continue;
+                float z = 0.f;
+                if (zLookup == 1)
+                {
+                    std::nth_element(zs.begin(), zs.begin() + zs.size() / 2, zs.end());
+                    z = zs[zs.size() / 2];
+                }
+                else
+                {
+                    double s = 0.0;
+                    for (float v : zs) s += v;
+                    z = static_cast<float>(s / static_cast<double>(zs.size()));
+                }
+                pcl::PointXYZ p;
+                p.x = static_cast<float>(minX + (gi + 0.5) * pixelSize);
+                p.y = static_cast<float>(minY + (gj + 0.5) * pixelSize);
+                p.z = z;
+                out.points.push_back(p);
+            }
+        }
+    }
+    out.width = static_cast<uint32_t>(out.points.size());
+    out.height = 1;
+    out.is_dense = true;
+    return !out.empty();
+}
+
 void boundsOf(const PclCloud& src, double mn[3], double mx[3])
 {
     for (int k = 0; k < 3; ++k)
@@ -150,7 +401,33 @@ void boundsOf(const PclCloud& src, double mn[3], double mx[3])
     }
 }
 
-PlaneModel fitPlaneRansac(const PclCloud& src, double distThreshold, int maxIter)
+bool inRectXY(double x, double y, double cx, double cy, double sideX, double sideY, double rotDeg)
+{
+    if (!(sideX > 0.0) || !(sideY > 0.0))
+        return false;
+    const double rad = rotDeg * 3.14159265358979323846 / 180.0;
+    const double c = std::cos(rad), s = std::sin(rad);
+    const double dx = x - cx, dy = y - cy;
+    const double u = dx * c + dy * s;
+    const double v = -dx * s + dy * c;
+    return std::fabs(u) <= sideX * 0.5 && std::fabs(v) <= sideY * 0.5;
+}
+
+void rectXYCorners(double cx, double cy, double sideX, double sideY, double rotDeg, double out[8])
+{
+    const double rad = rotDeg * 3.14159265358979323846 / 180.0;
+    const double c = std::cos(rad), s = std::sin(rad);
+    const double hx = sideX * 0.5, hy = sideY * 0.5;
+    const double lx[4] = { -hx, hx, hx, -hx };
+    const double ly[4] = { -hy, -hy, hy, hy };
+    for (int i = 0; i < 4; ++i)
+    {
+        out[i * 2] = cx + lx[i] * c - ly[i] * s;
+        out[i * 2 + 1] = cy + lx[i] * s + ly[i] * c;
+    }
+}
+
+PlaneModel fitPlaneRansac(const PclCloud& src, double distThreshold, int maxIter, double probability)
 {
     PlaneModel out;
     if (src.size() < 3 || !(distThreshold > 0.0) || maxIter < 1)
@@ -166,6 +443,8 @@ PlaneModel fitPlaneRansac(const PclCloud& src, double distThreshold, int maxIter
         seg.setMethodType(pcl::SAC_RANSAC);
         seg.setDistanceThreshold(static_cast<float>(distThreshold));
         seg.setMaxIterations(maxIter);
+        if (probability > 0.0 && probability <= 1.0)
+            seg.setProbability(probability);
         seg.setInputCloud(in);
         seg.segment(*inliers, *coeffs);
         if (inliers->indices.empty() || coeffs->values.size() < 4)
