@@ -2,6 +2,7 @@
 #include "ui_ImageSaveToolWidget.h"
 #include "ImageSaveTool.h"
 #include "FrameToolPlugin.h"
+#include "AppPath.h"
 
 #include <QComboBox>
 #include <QFileDialog>
@@ -30,7 +31,7 @@ ImageSaveToolWidget::ImageSaveToolWidget(ImageSaveTool* tool, QWidget* parent)
     if (m_tool)
     {
         m_updating = true;
-        ui->m_pathEdit->setText(QString::fromStdString(m_tool->savePath()));
+        ui->m_pathEdit->setText(vfpath::toRelative(QString::fromStdString(m_tool->savePath())));
         const QString suffix = QFileInfo(ui->m_pathEdit->text()).suffix().toLower();
         for (int i = 0; i < ui->m_formatCombo->count(); ++i)
         {
@@ -62,15 +63,14 @@ ImageSaveToolWidget::~ImageSaveToolWidget()
 void ImageSaveToolWidget::browse()
 {
     const QString filter = QString::fromUtf8("图片 (*.png *.bmp *.jpg *.tif)");
-    // 相对路径按工程目录解析后再作为对话框起始位置
-    const QString initial = QString::fromStdString(FrameToolBase::resolvePath(
-        ui->m_pathEdit->text().trimmed().toStdString()));
+    // 对话框起始位置按「软件目录 + 相对路径」展开后的实际路径给
+    const QString initial = vfpath::toAbsolute(ui->m_pathEdit->text());
     const QString f = QFileDialog::getSaveFileName(this, QString::fromUtf8("保存图像"),
         initial, filter);
     if (f.isEmpty())
         return;
 
-    ui->m_pathEdit->setText(f);
+    ui->m_pathEdit->setText(vfpath::toRelative(f));
     applySuffix();
     applyToTool();
 }
@@ -103,7 +103,8 @@ void ImageSaveToolWidget::applyToTool()
     if (m_updating || !m_tool)
         return;
 
-    m_tool->setSavePath(ui->m_pathEdit->text().trimmed().toStdString());
+    // UI 层拼接：相对路径按软件所在目录拼成绝对路径后交给工具本体写盘
+    m_tool->setSavePath(vfpath::toAbsolute(ui->m_pathEdit->text()).toStdString());
     m_lastSaved.clear();
     ui->m_summary->setText(QString::fromUtf8("参数已改：点「执行」写盘"));
 }

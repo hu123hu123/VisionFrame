@@ -1,465 +1,459 @@
 {
-  "version": 2,
-  "projectName": "05_平面高度体积量测",
   "blocks": [
     {
       "blockName": "Block",
       "graph": {
-        "nodes": [
-          {
-            "id": "s1",
-            "type": "PointCloudSourceTool",
-            "title": "点云读取-台阶板",
-            "x": 60,
-            "y": 60,
-            "params": {
-              "path": "data3d/plane_with_box.xyz"
-            }
-          },
-          {
-            "id": "s2",
-            "type": "PointCloudSourceTool",
-            "title": "点云读取-斜面",
-            "x": 60,
-            "y": 260,
-            "params": {
-              "path": "data3d/plane_tilted.xyz"
-            }
-          },
-          {
-            "id": "seg",
-            "type": "PointCloudPlaneSegmentTool",
-            "title": "平面分割",
-            "x": 300,
-            "y": 60,
-            "params": {
-              "distanceThreshold": 0.0015,
-              "maxIterations": 1000
-            }
-          },
-          {
-            "id": "fit",
-            "type": "PointCloudPlaneFitTool",
-            "title": "平面拟合",
-            "x": 300,
-            "y": 300,
-            "params": {}
-          },
-          {
-            "id": "h1",
-            "type": "PointCloudHeightTool",
-            "title": "高度计算(自拟合)",
-            "x": 560,
-            "y": 20,
-            "params": {
-              "distanceThreshold": 0.0015
-            }
-          },
-          {
-            "id": "h2",
-            "type": "PointCloudHeightTool",
-            "title": "高度计算(基准面)",
-            "x": 560,
-            "y": 200,
-            "params": {
-              "distanceThreshold": 0.0015
-            }
-          },
-          {
-            "id": "vol",
-            "type": "PointCloudVolumeTool",
-            "title": "体积计算",
-            "x": 560,
-            "y": 400,
-            "params": {
-              "gridResolution": 0.002,
-              "distanceThreshold": 0.0015
-            }
-          },
-          {
-            "id": "ang",
-            "type": "PointCloudAngleTool",
-            "title": "平面角度量测",
-            "x": 560,
-            "y": 560,
-            "params": {}
-          },
-          {
-            "id": "dist",
-            "type": "PointCloudDistanceTool",
-            "title": "点云距离量测",
-            "x": 560,
-            "y": 680,
-            "params": {}
-          },
-          {
-            "id": "f1",
-            "type": "FormatTool",
-            "title": "格式化-平面",
-            "x": 840,
-            "y": 280,
-            "params": {
-              "format": "base flat={0} rms={1}",
-              "decimals": 5
-            }
-          },
-          {
-            "id": "i1",
-            "type": "ImageSaveTool",
-            "title": "保存结果",
-            "x": 1080,
-            "y": 280,
-            "params": {
-              "savePath": "out/05_plane.png"
-            }
-          },
-          {
-            "id": "f2",
-            "type": "FormatTool",
-            "title": "格式化-高度",
-            "x": 820,
-            "y": 20,
-            "params": {
-              "format": "Hmax={0} Hmin={1} mean={2} range={3}",
-              "decimals": 4
-            }
-          },
-          {
-            "id": "i2",
-            "type": "ImageSaveTool",
-            "title": "保存结果",
-            "x": 1060,
-            "y": 20,
-            "params": {
-              "savePath": "out/05_height.png"
-            }
-          },
-          {
-            "id": "f3",
-            "type": "FormatTool",
-            "title": "格式化-台阶高度",
-            "x": 820,
-            "y": 190,
-            "params": {
-              "format": "top H={0} range={1}",
-              "decimals": 4
-            }
-          },
-          {
-            "id": "i3",
-            "type": "ImageSaveTool",
-            "title": "保存结果",
-            "x": 1060,
-            "y": 190,
-            "params": {
-              "savePath": "out/05_top_height.png"
-            }
-          },
-          {
-            "id": "f4",
-            "type": "FormatTool",
-            "title": "格式化-体积",
-            "x": 820,
-            "y": 410,
-            "params": {
-              "format": "vol={0} area={1} hmax={2}",
-              "decimals": 6
-            }
-          },
-          {
-            "id": "i4",
-            "type": "ImageSaveTool",
-            "title": "保存结果",
-            "x": 1060,
-            "y": 410,
-            "params": {
-              "savePath": "out/05_volume.png"
-            }
-          },
-          {
-            "id": "f5",
-            "type": "FormatTool",
-            "title": "格式化-角度",
-            "x": 820,
-            "y": 540,
-            "params": {
-              "format": "angle={0} deg  dist={1}",
-              "decimals": 2
-            }
-          },
-          {
-            "id": "i5",
-            "type": "ImageSaveTool",
-            "title": "保存结果",
-            "x": 1060,
-            "y": 540,
-            "params": {
-              "savePath": "out/05_angle.png"
-            }
-          },
-          {
-            "id": "f6",
-            "type": "FormatTool",
-            "title": "格式化-距离",
-            "x": 820,
-            "y": 650,
-            "params": {
-              "format": "min={0} mean={1} max={2}",
-              "decimals": 4
-            }
-          },
-          {
-            "id": "i6",
-            "type": "ImageSaveTool",
-            "title": "保存结果",
-            "x": 1060,
-            "y": 650,
-            "params": {
-              "savePath": "out/05_distance.png"
-            }
-          }
-        ],
         "edges": [
           {
-            "id": "e1",
             "fromNode": "s1",
             "fromPin": "Output",
+            "id": "e1",
             "toNode": "seg",
             "toPin": "Input"
           },
           {
-            "id": "e2",
             "fromNode": "seg",
             "fromPin": "Output",
+            "id": "e2",
             "toNode": "fit",
             "toPin": "Input"
           },
           {
-            "id": "e3",
             "fromNode": "s1",
             "fromPin": "Output",
+            "id": "e3",
             "toNode": "h1",
             "toPin": "Input"
           },
           {
-            "id": "e4",
             "fromNode": "seg",
             "fromPin": "Remaining",
+            "id": "e4",
             "toNode": "h2",
             "toPin": "Input"
           },
           {
-            "id": "e5",
             "fromNode": "seg",
             "fromPin": "Output",
+            "id": "e5",
             "toNode": "h2",
             "toPin": "Reference"
           },
           {
-            "id": "e6",
             "fromNode": "s1",
             "fromPin": "Output",
+            "id": "e6",
             "toNode": "vol",
             "toPin": "Input"
           },
           {
-            "id": "e7",
             "fromNode": "seg",
             "fromPin": "Output",
+            "id": "e7",
             "toNode": "vol",
             "toPin": "Reference"
           },
           {
-            "id": "e8",
             "fromNode": "seg",
             "fromPin": "Output",
+            "id": "e8",
             "toNode": "ang",
             "toPin": "InputA"
           },
           {
-            "id": "e9",
             "fromNode": "s2",
             "fromPin": "Output",
+            "id": "e9",
             "toNode": "ang",
             "toPin": "InputB"
           },
           {
-            "id": "e10",
             "fromNode": "seg",
             "fromPin": "Remaining",
+            "id": "e10",
             "toNode": "dist",
             "toPin": "InputA"
           },
           {
-            "id": "e11",
             "fromNode": "seg",
             "fromPin": "Output",
+            "id": "e11",
             "toNode": "dist",
             "toPin": "InputB"
           },
           {
-            "id": "f1a",
             "fromNode": "fit",
             "fromPin": "Flatness",
+            "id": "f1a",
             "toNode": "f1",
             "toPin": "V0"
           },
           {
-            "id": "f1b",
             "fromNode": "fit",
             "fromPin": "Rms",
+            "id": "f1b",
             "toNode": "f1",
             "toPin": "V1"
           },
           {
-            "id": "i1a",
             "fromNode": "f1",
             "fromPin": "OutputImage",
+            "id": "i1a",
             "toNode": "i1",
             "toPin": "InputImage"
           },
           {
-            "id": "f2a",
             "fromNode": "h1",
             "fromPin": "MaxHeight",
+            "id": "f2a",
             "toNode": "f2",
             "toPin": "V0"
           },
           {
-            "id": "f2b",
             "fromNode": "h1",
             "fromPin": "MinHeight",
+            "id": "f2b",
             "toNode": "f2",
             "toPin": "V1"
           },
           {
-            "id": "f2c",
             "fromNode": "h1",
             "fromPin": "MeanHeight",
+            "id": "f2c",
             "toNode": "f2",
             "toPin": "V2"
           },
           {
-            "id": "f2d",
             "fromNode": "h1",
             "fromPin": "Range",
+            "id": "f2d",
             "toNode": "f2",
             "toPin": "V3"
           },
           {
-            "id": "i2a",
             "fromNode": "f2",
             "fromPin": "OutputImage",
+            "id": "i2a",
             "toNode": "i2",
             "toPin": "InputImage"
           },
           {
-            "id": "f3a",
             "fromNode": "h2",
             "fromPin": "MaxHeight",
+            "id": "f3a",
             "toNode": "f3",
             "toPin": "V0"
           },
           {
-            "id": "f3b",
             "fromNode": "h2",
             "fromPin": "Range",
+            "id": "f3b",
             "toNode": "f3",
             "toPin": "V1"
           },
           {
-            "id": "i3a",
             "fromNode": "f3",
             "fromPin": "OutputImage",
+            "id": "i3a",
             "toNode": "i3",
             "toPin": "InputImage"
           },
           {
-            "id": "f4a",
             "fromNode": "vol",
             "fromPin": "Volume",
+            "id": "f4a",
             "toNode": "f4",
             "toPin": "V0"
           },
           {
-            "id": "f4b",
             "fromNode": "vol",
             "fromPin": "BaseArea",
+            "id": "f4b",
             "toNode": "f4",
             "toPin": "V1"
           },
           {
-            "id": "f4c",
             "fromNode": "vol",
             "fromPin": "MaxHeight",
+            "id": "f4c",
             "toNode": "f4",
             "toPin": "V2"
           },
           {
-            "id": "i4a",
             "fromNode": "f4",
             "fromPin": "OutputImage",
+            "id": "i4a",
             "toNode": "i4",
             "toPin": "InputImage"
           },
           {
-            "id": "f5a",
             "fromNode": "ang",
             "fromPin": "AngleDeg",
+            "id": "f5a",
             "toNode": "f5",
             "toPin": "V0"
           },
           {
-            "id": "f5b",
             "fromNode": "ang",
             "fromPin": "CentroidDistance",
+            "id": "f5b",
             "toNode": "f5",
             "toPin": "V1"
           },
           {
-            "id": "i5a",
             "fromNode": "f5",
             "fromPin": "OutputImage",
+            "id": "i5a",
             "toNode": "i5",
             "toPin": "InputImage"
           },
           {
-            "id": "f6a",
             "fromNode": "dist",
             "fromPin": "MinDistance",
+            "id": "f6a",
             "toNode": "f6",
             "toPin": "V0"
           },
           {
-            "id": "f6b",
             "fromNode": "dist",
             "fromPin": "MeanDistance",
+            "id": "f6b",
             "toNode": "f6",
             "toPin": "V1"
           },
           {
-            "id": "f6c",
             "fromNode": "dist",
             "fromPin": "MaxDistance",
+            "id": "f6c",
             "toNode": "f6",
             "toPin": "V2"
           },
           {
-            "id": "i6a",
             "fromNode": "f6",
             "fromPin": "OutputImage",
+            "id": "i6a",
             "toNode": "i6",
             "toPin": "InputImage"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "s1",
+            "params": {
+              "path": "Examples/data3d/plane_with_box.xyz"
+            },
+            "title": "点云读取-台阶板",
+            "type": "PointCloudSourceTool",
+            "x": 36.11460888312581,
+            "y": 58.35273164711214
           },
           {
-            "id": "eImg",
-            "fromNode": "h1",
-            "fromPin": "ColorImage",
-            "toNode": "f2",
-            "toPin": "InputImage"
+            "id": "s2",
+            "params": {
+              "path": "Examples/data3d/plane_tilted.xyz"
+            },
+            "title": "点云读取-斜面",
+            "type": "PointCloudSourceTool",
+            "x": 60,
+            "y": 260
+          },
+          {
+            "id": "seg",
+            "params": {
+              "distanceThreshold": 0.0015,
+              "maxIterations": 1000
+            },
+            "title": "平面分割",
+            "type": "PointCloudPlaneSegmentTool",
+            "x": 264.58373041291065,
+            "y": 55.88182911778031
+          },
+          {
+            "id": "fit",
+            "title": "平面拟合",
+            "type": "PointCloudPlaneFitTool",
+            "x": 300,
+            "y": 300
+          },
+          {
+            "id": "h1",
+            "params": {
+              "distanceThreshold": 0.0015
+            },
+            "title": "高度计算(自拟合)",
+            "type": "PointCloudHeightTool",
+            "x": 560,
+            "y": 20
+          },
+          {
+            "id": "h2",
+            "params": {
+              "distanceThreshold": 0.0015
+            },
+            "title": "高度计算(基准面)",
+            "type": "PointCloudHeightTool",
+            "x": 560,
+            "y": 200
+          },
+          {
+            "id": "vol",
+            "params": {
+              "distanceThreshold": 0.0015,
+              "gridResolution": 0.002
+            },
+            "title": "体积计算",
+            "type": "PointCloudVolumeTool",
+            "x": 560,
+            "y": 400
+          },
+          {
+            "id": "ang",
+            "title": "平面角度量测",
+            "type": "PointCloudAngleTool",
+            "x": 468.1831151869268,
+            "y": 540.8558590198254
+          },
+          {
+            "id": "dist",
+            "title": "点云距离量测",
+            "type": "PointCloudDistanceTool",
+            "x": 533.6437063537942,
+            "y": 679.1763658235561
+          },
+          {
+            "id": "f1",
+            "params": {
+              "decimals": 5,
+              "format": "base flat={0} rms={1}"
+            },
+            "title": "格式化-平面",
+            "type": "FormatTool",
+            "x": 840,
+            "y": 280
+          },
+          {
+            "id": "i1",
+            "params": {
+              "savePath": "Examples/out/05_plane.png"
+            },
+            "title": "保存结果",
+            "type": "ImageSaveTool",
+            "x": 1080,
+            "y": 280
+          },
+          {
+            "id": "f2",
+            "params": {
+              "decimals": 4,
+              "format": "Hmax={0} Hmin={1} mean={2} range={3}"
+            },
+            "title": "格式化-高度",
+            "type": "FormatTool",
+            "x": 820,
+            "y": 20
+          },
+          {
+            "id": "i2",
+            "params": {
+              "savePath": "Examples/out/05_height.png"
+            },
+            "title": "保存结果",
+            "type": "ImageSaveTool",
+            "x": 1060,
+            "y": 20
+          },
+          {
+            "id": "f3",
+            "params": {
+              "decimals": 4,
+              "format": "top H={0} range={1}"
+            },
+            "title": "格式化-台阶高度",
+            "type": "FormatTool",
+            "x": 820,
+            "y": 190
+          },
+          {
+            "id": "i3",
+            "params": {
+              "savePath": "Examples/out/05_top_height.png"
+            },
+            "title": "保存结果",
+            "type": "ImageSaveTool",
+            "x": 1060,
+            "y": 190
+          },
+          {
+            "id": "f4",
+            "params": {
+              "decimals": 6,
+              "format": "vol={0} area={1} hmax={2}"
+            },
+            "title": "格式化-体积",
+            "type": "FormatTool",
+            "x": 820,
+            "y": 410
+          },
+          {
+            "id": "i4",
+            "params": {
+              "savePath": "Examples/out/05_volume.png"
+            },
+            "title": "保存结果",
+            "type": "ImageSaveTool",
+            "x": 1060,
+            "y": 410
+          },
+          {
+            "id": "f5",
+            "params": {
+              "decimals": 2,
+              "format": "angle={0} deg  dist={1}"
+            },
+            "title": "格式化-角度",
+            "type": "FormatTool",
+            "x": 820,
+            "y": 540
+          },
+          {
+            "id": "i5",
+            "params": {
+              "savePath": "Examples/out/05_angle.png"
+            },
+            "title": "保存结果",
+            "type": "ImageSaveTool",
+            "x": 1060,
+            "y": 540
+          },
+          {
+            "id": "f6",
+            "params": {
+              "decimals": 4,
+              "format": "min={0} mean={1} max={2}"
+            },
+            "title": "格式化-距离",
+            "type": "FormatTool",
+            "x": 820,
+            "y": 650
+          },
+          {
+            "id": "i6",
+            "params": {
+              "savePath": "Examples/out/05_distance.png"
+            },
+            "title": "保存结果",
+            "type": "ImageSaveTool",
+            "x": 1060,
+            "y": 650
           }
         ]
       }
     }
-  ]
+  ],
+  "comm": {
+    "channels": [],
+    "version": 1
+  },
+  "projectName": "05_平面高度体积量测",
+  "version": 2
 }

@@ -1,9 +1,36 @@
 #include "Graph/ToolBlock.h"
 #include "TaskGraph.h"
+#include "AppPath.h"
 #include <QJsonDocument>
 #include <QHash>
 #include <QQueue>
 #include <QUuid>
+
+namespace
+{
+// 工具参数里的路径字段（工程 JSON 存相对软件目录的写法，工具运行只接收绝对路径）：
+// 加载工程时相对→绝对交给工具；保存工程时绝对→相对写回 .vfproj。
+// 这一步只在 UI/宿主层做，算法工具本体不感知相对路径（只按传入路径读写）。
+const char* const kPathParamKeys[] = {
+    "imagePath", "savePath", "path", "templatePath", "sourcePath", "scriptPath"
+};
+
+void convertPathParams(QJsonObject& params, bool toAbsolute)
+{
+    for (const char* key : kPathParamKeys)
+    {
+        const QString k = QString::fromLatin1(key);
+        if (!params.contains(k) || !params.value(k).isString())
+            continue;
+        const QString v = params.value(k).toString();
+        if (v.trimmed().isEmpty())
+            continue;
+        const QString converted = toAbsolute ? vfpath::toAbsolute(v) : vfpath::toRelative(v);
+        if (converted != v)
+            params.insert(k, converted);
+    }
+}
+} // namespace
 
 QString TaskGraph::newId() const
 {
@@ -209,7 +236,11 @@ QJsonObject TaskGraph::toJson() const
             {
                 QJsonDocument d = QJsonDocument::fromJson(QByteArray::fromStdString(ps));
                 if (d.isObject())
-                    o["params"] = d.object();
+                {
+                    QJsonObject po = d.object();
+                    convertPathParams(po, false); // 绝对路径 → 相对软件目录
+                    o["params"] = po;
+                }
             }
         }
         na.append(o);
@@ -285,9 +316,10 @@ void TaskGraph::fromJson(const QJsonObject& obj, const std::function<FrameToolBa
         {
             n.tool.reset(factory(n.toolTypeId));
         }
-        const QJsonObject po = o["params"].toObject();
+        QJsonObject po = o["params"].toObject();
         if (!po.isEmpty() && n.tool)
         {
+            convertPathParams(po, true); // 相对软件目录 → 绝对路径
             const std::string ps = QJsonDocument(po).toJson(QJsonDocument::Compact).toStdString();
             n.tool->LoadParamsFromJson(ps);
         }

@@ -29,7 +29,6 @@ void PointCloudMergeTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudMergeTool::execute()
@@ -71,7 +70,6 @@ ToolResult PointCloudMergeTool::execute(const std::map<std::string, NodeData>& i
 
     out["Output"] = FPointCloudPtr(dst);
     out["PointCount"] = static_cast<int>(na + nb);
-    out["ColorImage"] = cloudutil::renderColorImage(*dst);
     return ToolResult::ToolOk;
 }
 

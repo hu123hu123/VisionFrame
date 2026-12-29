@@ -13,7 +13,7 @@
             "x": 60,
             "y": 80,
             "params": {
-              "path": "data3d/rabbit.pcd"
+              "path": "Examples/data3d/rabbit.pcd"
             }
           },
           {
@@ -53,23 +53,13 @@
             }
           },
           {
-            "id": "n5",
-            "type": "ImageSaveTool",
-            "title": "高度图保存",
-            "x": 980,
-            "y": 20,
-            "params": {
-              "savePath": "out/04_height.png"
-            }
-          },
-          {
             "id": "n6",
             "type": "PointCloudSaveTool",
             "title": "点云保存",
             "x": 740,
             "y": 220,
             "params": {
-              "path": "out/04_cloud.pcd"
+              "path": "Examples/out/04_cloud.pcd"
             }
           }
         ],
@@ -94,13 +84,6 @@
             "fromPin": "Output",
             "toNode": "n4",
             "toPin": "Input"
-          },
-          {
-            "id": "e4",
-            "fromNode": "n4",
-            "fromPin": "ColorImage",
-            "toNode": "n5",
-            "toPin": "InputImage"
           },
           {
             "id": "e5",

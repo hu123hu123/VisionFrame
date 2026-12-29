@@ -18,7 +18,7 @@
 | 直通滤波 `PointCloudPassThroughTool` | `Input` → `Output`、`PointCount`、`RemovedCount` | `axis`(X/Y/Z)、`min`、`max`、`negative` | `pcl::PassThrough` |
 | 离群点去除 `PointCloudOutlierTool` | `Input` → `Output`、`PointCount`、`RemovedCount` | `mode`(统计/半径)、`meanK`、`stddev`、`radius`、`minNeighbors` | `StatisticalOutlierRemoval` / `RadiusOutlierRemoval` |
 | 深度图转点云 `DepthToCloudTool` | `DepthImage`(Image) → `Output`、`PointCount` | `fx/fy/cx/cy`、`depthScale`(mm/单位)、`minDepth/maxDepth`(mm)、`step` | 16U/32F/8U 单通道深度图反投影（x 右、y 下、z 前） |
-| 点云转高度图 `CloudToHeightTool` | `Input` → `HeightImage`(CV_32F)、`ColorImage`(CV_8UC3)、`GridWidth`、`GridHeight`、`MinZ`、`MaxZ` | `resolution`(m/px)、`minZ/maxZ`（0/0=自动） | XY 栅格化取最高点 + Jet 伪彩 |
+| 点云转高度图 `CloudToHeightTool` | `Input` → `HeightImage`(CV_32F)、`GridWidth`、`GridHeight`、`MinZ`、`MaxZ` | `resolution`(m/px) | XY 栅格化取最高点（不再输出伪彩图） |
 
 ### 第二批：分割与几何拟合
 
@@ -44,9 +44,9 @@
 
 ### 通用约定
 
-- **伪彩图输出**：21 个 3D 工具都额外输出 `ColorImage`(Image) —— 固定 640×480 俯视（XY）伪彩图，有点云 `rgb` 用原色（高度/比对），否则按 Z 高度 Jet 色带；深色背景、16px 边距居中。可直接接「格式化」工具作为 `InputImage`，把字符结果叠在伪彩图上（示例 05/07）。
+- **伪彩图输出（已移除，2026-12-29）**：原先 21 个 3D 工具都额外输出 `ColorImage`(Image) 伪彩图并接「格式化」叠字；现全部去掉（3D 结果直接看 3D 视窗），`FormatTool` 无输入图像时输出纯文字结果图。
 - **3D 图形类与显示窗口**：`PointCloudView` / `PointCloudCanvas` / `CloudGraphics` 已迁入 `FrameImageView` 公共显示库，宿主显示区与 `FramePointToolsUI` 共用；`CloudGraphics` 为 3D 图形叠加层（`Marker` 点标记、`Segment` 线段，关深度测试始终可见；几何体拟合会在面板视窗叠加中心点与轴线）。
-  `PointCloudToolWidget.ui` 为左右分栏：左侧参数页与输出摘要、右侧 `m_displayStack` 显示窗口（`PointCloudView` ↔ `ImageViewWidget`），窗口顶部「记录」下拉列出全部输入/输出的点云与图像终端记录（`输出 · Output` / `输出 · ColorImage` / `输入 · Input`），切换记录直接回看对应载荷而不重新执行；未手动选择时执行后自动刷新默认记录：优先输出点云 → 输入点云 → 输出图像（优先 `ColorImage`）→ 输入图像；点云转高度图优先显示伪彩图。全部 3D 工具都带这个显示窗口。
+  `PointCloudToolWidget.ui` 为左右分栏：左侧参数页与输出摘要、右侧 `m_displayStack` 显示窗口（`PointCloudView` ↔ `ImageViewWidget`），窗口顶部「记录」下拉列出全部输入/输出的点云与图像终端记录（`输出 · Output` / `输入 · Input`），切换记录直接回看对应载荷而不重新执行；未手动选择时执行后自动刷新默认记录：优先输出点云 → 输入点云 → 输出图像 → 输入图像。全部 3D 工具都带这个显示窗口。
 - 点云终端载荷为 `FPointCloudPtr`（`std::shared_ptr<const FPointCloud>`），见 `FarmeToolBase/PointCloud.h`：`xyz` 每点 3 float + 可选 `rgb`。`PinType::PointCloud` 追加在枚举末尾，已有类型取值不变（契约 v6）。
 - 读/写/变换/合并/截面/比对/高度保留或生成颜色（`rgb`）；其余滤波与 PCL 转换类工具会清空颜色（内部走 `pcl::PointCloud<pcl::PointXYZ>`）。
 - 所有工具继承 `PointCloudToolBase`，失败原因通过 `LastError()`（基类 `FrameToolBase` 新增虚函数，默认空）暴露：宿主任务失败日志会附带原因，参数面板状态栏也会显示。
@@ -108,8 +108,8 @@ set(VF_PCL_ROOT "D:/PCL 1.14.0" CACHE PATH "PCL 安装根目录（含 cmake/ inc
 
 - 示例（`App/Examples/`，说明见 `App/Examples/README.md`）：
   - `04_点云预处理与高度图`：rabbit.pcd → 体素 4mm → 统计离群点 → 高度图/保存（3879 点）
-  - `05_平面高度体积量测`：台阶板 → 平面分割/拟合/高度/体积/角度/距离（平面度 0.00044、台阶高 0.0304、体积 0.000153 m³、斜面夹角 20.00°、台阶到基准面距离 0.0021~0.0303）；高度结果的伪彩图接「格式化」叠字保存
+  - `05_平面高度体积量测`：台阶板 → 平面分割/拟合/高度/体积/角度/距离（平面度 0.00044、台阶高 0.0304、体积 0.000153 m³、斜面夹角 20.00°、台阶到基准面距离 0.0021~0.0303）；高度数值接「格式化」输出文字结果图
   - `06_几何体与截面拟合`：球 r=0.0300、圆柱 r=0.0200（轴 Z）、圆 cx=0.0500 r=0.0300、直线方向 (0.9172,0.3062,0.2550)、截面 0.0402×0.0404、最大簇 700 点
-  - `07_3D模板匹配与比对`：配准位姿 (0.0304,-0.0102,0.0047)、yaw 20.78°（真值 0.03/-0.01/0.005、20°）；平板比对 maxdev=0.0042、meandev=0.0007，红绿伪彩图由「格式化」叠字
+  - `07_3D模板匹配与比对`：配准位姿 (0.0304,-0.0102,0.0047)、yaw 20.78°（真值 0.03/-0.01/0.005、20°）；平板比对 maxdev=0.0042、meandev=0.0007，偏差统计由「格式化」输出文字结果图
 - `deploy/cloud-smoke.vfproj` 保留为早期第一批工具的最小自环冒烟（rabbit.pcd 自 35947 点降到 3876 点）。
 - 验证方式：`App/VisionFrame.exe --headless App/Examples/<示例>.vfproj`，检查 `App/Examples/out/` 下 PNG 卡片与 pcd，日志应无 WARN/ERROR；GUI 下选择 PointCloud 输出终端即可看 3D 视窗（左键旋转、右键平移、滚轮缩放、双击复位；比对/高度着色点云切「原始颜色」）。

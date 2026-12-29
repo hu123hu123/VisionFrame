@@ -33,7 +33,6 @@ void PointCloudTransformTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudTransformTool::execute()
@@ -86,7 +85,6 @@ ToolResult PointCloudTransformTool::execute(const std::map<std::string, NodeData
 
     out["Output"] = FPointCloudPtr(dst);
     out["PointCount"] = static_cast<int>(n);
-    out["ColorImage"] = cloudutil::renderColorImage(*dst);
     return ToolResult::ToolOk;
 }
 

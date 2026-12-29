@@ -113,6 +113,9 @@ bool ProjectConfig::saveProject(const QString& filePath) const
     QJsonObject root;
     root["version"] = 2; // v2：顶层容器由 tasks 改为 blocks（ToolBlock）
     root["projectName"] = m_projectName;
+    // 界面设置（主窗口布局 + 3D 显示偏好）；空对象不写，保持旧工程格式
+    if (!m_uiState.isEmpty())
+        root["ui"] = m_uiState;
 
     QJsonArray arr;
     for (TaskItem* t : taskItems)
@@ -132,8 +135,6 @@ bool ProjectConfig::saveProject(const QString& filePath) const
     QFile f(normPath(filePath));
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    // 工程目录变化后，相对路径按新位置解析
-    FrameToolBase::setProjectDir(QFileInfo(normPath(filePath)).absolutePath().toStdString());
     QJsonDocument doc(root);
     f.write(doc.toJson(QJsonDocument::Indented));   // 稳定后改为 doc.toBinaryData()
     return true;
@@ -148,8 +149,6 @@ bool ProjectConfig::loadProject(const QString& filePath)
     if (!doc.isObject())
         return false;
     const QJsonObject root = doc.object();
-    // 工具里的相对路径（输入素材、保存结果）都相对工程文件所在目录解析
-    FrameToolBase::setProjectDir(QFileInfo(normPath(filePath)).absolutePath().toStdString());
 
     for (TaskItem* t : taskItems)
     {
@@ -159,6 +158,7 @@ bool ProjectConfig::loadProject(const QString& filePath)
     taskItems.clear();
 
     m_projectName = root["projectName"].toString();
+    m_uiState = root["ui"].toObject();
     // v2 起只认 blocks（ToolBlock）；旧的 tasks 结构不再兼容
     const QJsonArray arr = root["blocks"].toArray();
     for (const QJsonValue& v : arr)

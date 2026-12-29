@@ -39,7 +39,6 @@ void PointCloudAngleTool::GetTerminals(std::vector<FTerminal>& ports) const
         t.isInput = false;
         ports.push_back(t);
     }
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudAngleTool::execute()
@@ -83,7 +82,6 @@ ToolResult PointCloudAngleTool::execute(const std::map<std::string, NodeData>& i
     const double dy = fa.centroid[1] - fb.centroid[1];
     const double dz = fa.centroid[2] - fb.centroid[2];
 
-    out["ColorImage"] = cloudutil::renderColorImage(*a);
     out["AngleDeg"] = angle;
     out["CentroidDistance"] = std::sqrt(dx * dx + dy * dy + dz * dz);
     out["Parallel"] = angle < 1.0;

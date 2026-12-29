@@ -51,7 +51,7 @@
                     {
                         "id": "src",
                         "params": {
-                            "imagePath": "images/defect_plate.png"
+                            "imagePath": "Examples/images/defect_plate.png"
                         },
                         "title": "图像源",
                         "type": "ImageSourceTool",
@@ -109,7 +109,7 @@
                     {
                         "id": "sv",
                         "params": {
-                            "savePath": "out/02_result.png"
+                            "savePath": "Examples/out/02_result.png"
                         },
                         "title": "图像保存",
                         "type": "ImageSaveTool",

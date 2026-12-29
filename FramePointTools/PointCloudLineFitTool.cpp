@@ -35,7 +35,6 @@ void PointCloudLineFitTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudLineFitTool::execute()
@@ -97,7 +96,6 @@ ToolResult PointCloudLineFitTool::execute(const std::map<std::string, NodeData>&
         sum2 += perp * perp;
     }
 
-    out["ColorImage"] = cloudutil::renderColorImage(*src);
     out["CentroidX"] = mean.x(); out["CentroidY"] = mean.y(); out["CentroidZ"] = mean.z();
     out["DirX"] = dir.x(); out["DirY"] = dir.y(); out["DirZ"] = dir.z();
     out["Rms"] = std::sqrt(sum2 / static_cast<double>(n));

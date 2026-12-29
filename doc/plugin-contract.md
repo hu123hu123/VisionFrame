@@ -550,7 +550,8 @@ virtual Frame2DGraphicBase* get2DResultGraphicBase(int index) const; // 只读�
 
 反序列化规则（`TaskGraph::fromJson`）：
 
-- `type` 经 `ToolFactory::create` 创建工具实例；`params` 原样传给 `LoadParamsFromJson`。**未注册的 typeId 将产生空工具节点**，因此插件必须先于工程加载注册。
+- `type` 经 `ToolFactory::create` 创建工具实例；`params` 传给 `LoadParamsFromJson`。**未注册的 typeId 将产生空工具节点**，因此插件必须先于工程加载注册。
+- **文件路径参数**（键名 `imagePath` / `savePath` / `path` / `templatePath` / `sourcePath` / `scriptPath`）：工程文件里存**相对软件目录**（`VisionFrame.exe` 所在目录）的写法，如 `Examples/images/a.png`、`Examples/out/b.png`；宿主在 `TaskGraph::fromJson` 里按软件目录拼成绝对路径后交给工具，`TaskGraph::toJson` 保存时再转回相对（不在软件目录下的绝对路径原样保留）。**工具本体只接收绝对路径，不做相对路径解析**；界面层统一用 `FrameToolRegistry/AppPath.h`（`vfpath::toAbsolute / toRelative`）。写文件工具可调 `FrameToolBase::ensureParentDir` 自动创建父目录。
 - `edges` 的 `fromPin`/`toPin` 与工具 `GetTerminals` 声明的终端名对应。
 - `version` 当前固定为 `1`。
 

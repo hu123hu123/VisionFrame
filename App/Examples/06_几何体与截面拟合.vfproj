@@ -13,7 +13,7 @@
             "x": 60,
             "y": 40,
             "params": {
-              "path": "data3d/sphere.xyz"
+              "path": "Examples/data3d/sphere.xyz"
             }
           },
           {
@@ -23,7 +23,7 @@
             "x": 60,
             "y": 180,
             "params": {
-              "path": "data3d/cylinder.xyz"
+              "path": "Examples/data3d/cylinder.xyz"
             }
           },
           {
@@ -33,7 +33,7 @@
             "x": 60,
             "y": 320,
             "params": {
-              "path": "data3d/circle.xyz"
+              "path": "Examples/data3d/circle.xyz"
             }
           },
           {
@@ -43,7 +43,7 @@
             "x": 60,
             "y": 460,
             "params": {
-              "path": "data3d/line.xyz"
+              "path": "Examples/data3d/line.xyz"
             }
           },
           {
@@ -53,7 +53,7 @@
             "x": 60,
             "y": 600,
             "params": {
-              "path": "data3d/cluster_scene.xyz"
+              "path": "Examples/data3d/cluster_scene.xyz"
             }
           },
           {
@@ -137,7 +137,7 @@
             "x": 560,
             "y": 620,
             "params": {
-              "path": "out/06_largest_cluster.pcd"
+              "path": "Examples/out/06_largest_cluster.pcd"
             }
           },
           {
@@ -158,7 +158,7 @@
             "x": 1020,
             "y": 20,
             "params": {
-              "savePath": "out/06_sphere.png"
+              "savePath": "Examples/out/06_sphere.png"
             }
           },
           {
@@ -179,7 +179,7 @@
             "x": 1020,
             "y": 150,
             "params": {
-              "savePath": "out/06_cylinder.png"
+              "savePath": "Examples/out/06_cylinder.png"
             }
           },
           {
@@ -200,7 +200,7 @@
             "x": 1020,
             "y": 290,
             "params": {
-              "savePath": "out/06_circle.png"
+              "savePath": "Examples/out/06_circle.png"
             }
           },
           {
@@ -221,7 +221,7 @@
             "x": 1020,
             "y": 430,
             "params": {
-              "savePath": "out/06_line.png"
+              "savePath": "Examples/out/06_line.png"
             }
           },
           {
@@ -242,7 +242,7 @@
             "x": 1040,
             "y": 560,
             "params": {
-              "savePath": "out/06_section.png"
+              "savePath": "Examples/out/06_section.png"
             }
           }
         ],

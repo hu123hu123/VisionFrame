@@ -36,7 +36,6 @@ void PointCloudOutlierTool::GetTerminals(std::vector<FTerminal>& ports) const
     removed.type = PinType::Int;
     removed.isInput = false;
     ports.push_back(removed);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudOutlierTool::execute()
@@ -115,7 +114,6 @@ ToolResult PointCloudOutlierTool::execute(const std::map<std::string, NodeData>&
         out["Output"] = dst;
         out["PointCount"] = static_cast<int>(dst->size());
         out["RemovedCount"] = static_cast<int>(src->size() - dst->size());
-        out["ColorImage"] = cloudutil::renderColorImage(*dst);
         return ToolResult::ToolOk;
     }
     catch (const std::exception& e)

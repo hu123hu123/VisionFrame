@@ -41,7 +41,6 @@ void PointCloudVolumeTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudVolumeTool::execute()
@@ -165,7 +164,6 @@ ToolResult PointCloudVolumeTool::execute(const std::map<std::string, NodeData>& 
             volume += kv.second * cellArea;
         const double baseArea = static_cast<double>(cellMax.size()) * cellArea;
 
-        out["ColorImage"] = cloudutil::renderColorImage(*src);
         out["Volume"] = volume;
         out["BaseArea"] = baseArea;
         out["MaxHeight"] = maxH;

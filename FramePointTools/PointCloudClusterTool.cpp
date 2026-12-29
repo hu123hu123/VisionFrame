@@ -41,7 +41,6 @@ void PointCloudClusterTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudClusterTool::execute()
@@ -118,7 +117,6 @@ ToolResult PointCloudClusterTool::execute(const std::map<std::string, NodeData>&
         out["Remaining"] = FPointCloudPtr(rest);
         out["ClusterCount"] = static_cast<int>(clusters.size());
         out["PointCount"] = static_cast<int>(dst->size());
-        out["ColorImage"] = cloudutil::renderColorImage(*dst);
         return ToolResult::ToolOk;
     }
     catch (const std::exception& e)

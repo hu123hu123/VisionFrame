@@ -33,7 +33,7 @@ ToolResult ImageSourceTool::execute(const std::map<std::string, NodeData>& in, s
     out.clear();
     if (m_imagePath.empty())
         return ToolResult::ToolError;
-    cv::Mat img = cv::imread(FrameToolBase::resolvePath(m_imagePath), cv::IMREAD_COLOR);
+    cv::Mat img = cv::imread(m_imagePath, cv::IMREAD_COLOR);
     if (img.empty())
         return ToolResult::ToolError;
     out["OutputImage"] = img;

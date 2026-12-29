@@ -13,6 +13,7 @@
 #include "ToolFactory.h"
 #include "ToolEditorFactory.h"   // 参数界面注册表 + IFrameToolEditor 抽象（界面程序集提供实现）
 #include "Display/ImageDisplayWidget.h"
+#include "PointCloudCanvas.h" // 3D 显示偏好（工程界面设置）
 #include "Log/LogPanelWidget.h"
 #include "BlockTerminalPanel.h"
 #include "Display/MultiDisplayWidget.h"
@@ -901,6 +902,9 @@ bool VisionFrame::openProjectFile(const QString& path)
     if (!ProjectConfig::instance().loadProject(path))
         return false;
 
+    // 恢复工程保存的界面设置（窗口布局 + 3D 显示偏好）；旧工程无 ui 字段则保持当前界面
+    applyUiState(ProjectConfig::instance().uiState());
+
     m_projectFilePath = path;
     ProjectConfig::instance().setProjectName(QFileInfo(path).completeBaseName());
     refreshTaskCombo();
@@ -916,6 +920,49 @@ bool VisionFrame::openProjectFile(const QString& path)
     return true;
 }
 
+QJsonObject VisionFrame::collectUiState() const
+{
+    QJsonObject ui;
+    ui["windowGeometry"] = QString::fromLatin1(saveGeometry().toBase64());
+    ui["windowState"] = QString::fromLatin1(saveState().toBase64());
+    const PointCloudCanvas::DisplayPrefs& p = PointCloudCanvas::displayPrefs();
+    QJsonObject d;
+    d["colorMode"] = p.colorMode;
+    d["colorLow"] = p.colorLow;
+    d["colorHigh"] = p.colorHigh;
+    d["displayMode"] = p.displayMode;
+    d["lodThreshold"] = p.lodThreshold;
+    d["pointSize"] = p.pointSize;
+    d["showResult3D"] = p.showResult3D;
+    ui["pointCloud"] = d;
+    return ui;
+}
+
+void VisionFrame::applyUiState(const QJsonObject& ui)
+{
+    if (ui.isEmpty())
+        return;
+    const QByteArray geo = QByteArray::fromBase64(ui.value("windowGeometry").toString().toLatin1());
+    if (!geo.isEmpty())
+        restoreGeometry(geo);
+    const QByteArray state = QByteArray::fromBase64(ui.value("windowState").toString().toLatin1());
+    if (!state.isEmpty())
+        restoreState(state);
+    const QJsonObject d = ui.value("pointCloud").toObject();
+    if (!d.isEmpty())
+    {
+        PointCloudCanvas::DisplayPrefs p = PointCloudCanvas::displayPrefs();
+        p.colorMode = d.value("colorMode").toInt(p.colorMode);
+        p.colorLow = d.value("colorLow").toDouble(p.colorLow);
+        p.colorHigh = d.value("colorHigh").toDouble(p.colorHigh);
+        p.displayMode = d.value("displayMode").toInt(p.displayMode);
+        p.lodThreshold = static_cast<float>(d.value("lodThreshold").toDouble(p.lodThreshold));
+        p.pointSize = d.value("pointSize").toInt(p.pointSize);
+        p.showResult3D = d.value("showResult3D").toBool(p.showResult3D);
+        PointCloudCanvas::applyDisplayPrefs(p);
+    }
+}
+
 void VisionFrame::onSaveProject()
 {
     QString p = m_projectFilePath;
@@ -925,6 +972,8 @@ void VisionFrame::onSaveProject()
     if (p.isEmpty())
         return;
 
+    // 保存前采集当前界面设置（窗口布局/停靠面板 + 3D 显示偏好）随工程写入
+    ProjectConfig::instance().setUiState(collectUiState());
     if (ProjectConfig::instance().saveProject(p)) {
         m_projectFilePath = p;
         ProjectConfig::instance().setProjectName(QFileInfo(p).completeBaseName());

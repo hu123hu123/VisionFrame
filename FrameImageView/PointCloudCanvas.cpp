@@ -1,6 +1,7 @@
 #include "PointCloudCanvas.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QMouseEvent>
 #include <QMenu>
 #include <QMatrix4x4>
@@ -109,9 +110,52 @@ void eigenSym3(double a[3][3], double eval[3], double evec[3][3])
 }
 } // namespace
 
+PointCloudCanvas::DisplayPrefs& PointCloudCanvas::displayPrefs()
+{
+    static DisplayPrefs s;
+    return s;
+}
+
+void PointCloudCanvas::applyDisplayPrefs(const DisplayPrefs& prefs)
+{
+    displayPrefs() = prefs;
+    const auto widgets = QApplication::allWidgets();
+    for (QWidget* w : widgets)
+    {
+        auto* c = qobject_cast<PointCloudCanvas*>(w);
+        if (!c)
+            continue;
+        c->m_colorMode = prefs.colorMode;
+        c->m_colorLow = prefs.colorLow;
+        c->m_colorHigh = prefs.colorHigh;
+        c->m_displayMode = prefs.displayMode;
+        c->m_lodThreshold = prefs.lodThreshold;
+        c->m_pointSize = prefs.pointSize;
+        c->m_showResult3D = prefs.showResult3D;
+        if (c->m_cloud && !c->m_cloud->empty())
+        {
+            c->updateVertexColors();
+            c->rebuildFaceData();
+            c->m_uploadPending = true;
+        }
+        c->update();
+    }
+}
+
 PointCloudCanvas::PointCloudCanvas(QWidget* parent)
     : QOpenGLWidget(parent)
 {
+    // 沿用界面显示设置（颜色/色带/显示方式/点大小/LOD/显示结果）
+    {
+        const DisplayPrefs& p = displayPrefs();
+        m_colorMode = p.colorMode;
+        m_colorLow = p.colorLow;
+        m_colorHigh = p.colorHigh;
+        m_displayMode = p.displayMode;
+        m_lodThreshold = p.lodThreshold;
+        m_pointSize = p.pointSize;
+        m_showResult3D = p.showResult3D;
+    }
     setMinimumSize(120, 100);
     setFocusPolicy(Qt::StrongFocus);
     // 4x MSAA：表面轮廓与棱边抗锯齿，接近 VisionPro 3D 查看器的平滑边缘观感
@@ -357,8 +401,9 @@ void PointCloudCanvas::updateVertexColors()
             g = m_cloud->rgb[i * 3 + 1] / 255.0f;
             b = m_cloud->rgb[i * 3 + 2] / 255.0f;
         }
-        else if (m_colorMode == HeightColor)
+        else if (m_colorMode == HeightColor || m_colorMode == SourceColor)
         {
+            // 无原始颜色的点云在「原始颜色」模式下回退为高度色带
             const double t = ((m_cloud->z(i) - m_zMin) / zspan - lo) / hi;
             jetColor(t, r, g, b);
         }
@@ -818,7 +863,7 @@ void PointCloudCanvas::rebuildFaceData()
             g = v.g;
             b = v.b;
         }
-        else if (m_colorMode == HeightColor)
+        else if (m_colorMode == HeightColor || m_colorMode == SourceColor)
         {
             const double t = ((v.pos.z() - m_zMin) / zspan - lo) / hi;
             jetColor(t, r, g, b);
@@ -974,9 +1019,27 @@ void PointCloudCanvas::uploadFaceIfNeeded()
 
 void PointCloudCanvas::paintGL()
 {
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (!m_glReady)
+    {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         return;
+    }
+
+    // 每帧开头复位 GL 状态：paintGL 末尾用 QPainter 画的 3D 图形叠加层 / 坐标轴会改动
+    // 深度测试、深度掩码、混合、剪裁、视口等状态（Qt 的 2D 绘制不保证还原），
+    // 若不复位，下一帧面片/点云会按绘制顺序相互覆盖（旋转时出现大块面片被吞掉/穿出）。
+    const int fbw = std::max(1, static_cast<int>(std::lround(width() * devicePixelRatioF())));
+    const int fbh = std::max(1, static_cast<int>(std::lround(height() * devicePixelRatioF())));
+    glViewport(0, 0, fbw, fbh);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     uploadIfNeeded();
     uploadFaceIfNeeded();
@@ -1195,8 +1258,11 @@ void PointCloudCanvas::computeCamera(QMatrix4x4& view, QMatrix4x4& proj) const
     view = QMatrix4x4();
     view.lookAt(eye, m_target, up);
     proj = QMatrix4x4();
-    proj.perspective(45.0f, aspect, std::max(1e-4f, m_distance * 0.001f),
-                     m_distance * 10.0f + m_radius * 20.0f);
+    // 近远裁剪面收紧：点云尺度下深度范围越小，深度缓冲精度越高，
+    // 面片与同位置点/相邻薄层不会相互穿插闪烁。
+    const float zNear = std::max(1e-4f, m_distance * 0.01f);
+    const float zFar = m_distance * 8.0f + m_radius * 12.0f;
+    proj.perspective(45.0f, aspect, zNear, zFar);
 }
 
 bool PointCloudCanvas::projectWith(const QMatrix4x4& mvp, const QVector3D& p, QPointF& screen, float* depth) const

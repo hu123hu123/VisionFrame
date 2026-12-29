@@ -54,7 +54,6 @@ void PointCloudPlaneSegmentTool::GetTerminals(std::vector<FTerminal>& ports) con
         t.visibleByDefault = false;
         ports.push_back(t);
     }
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudPlaneSegmentTool::execute()
@@ -121,7 +120,6 @@ ToolResult PointCloudPlaneSegmentTool::execute(const std::map<std::string, NodeD
         out["Remaining"] = FPointCloudPtr(cloudutil::fromPcl(*rest));
         out["PointCount"] = static_cast<int>(plane->size());
         out["RemainingCount"] = static_cast<int>(rest->size());
-        out["ColorImage"] = cloudutil::renderColorImage(*planePtr);
         out["NormalX"] = static_cast<double>(coeffs->values[0]);
         out["NormalY"] = static_cast<double>(coeffs->values[1]);
         out["NormalZ"] = static_cast<double>(coeffs->values[2]);

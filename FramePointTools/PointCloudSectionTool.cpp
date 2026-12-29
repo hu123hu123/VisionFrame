@@ -38,7 +38,6 @@ void PointCloudSectionTool::GetTerminals(std::vector<FTerminal>& ports) const
         t.isInput = false;
         ports.push_back(t);
     }
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudSectionTool::execute()
@@ -105,7 +104,6 @@ ToolResult PointCloudSectionTool::execute(const std::map<std::string, NodeData>&
     out["PointCount"] = static_cast<int>(dst->size());
     out["Width"] = hi1 - lo1;
     out["Height"] = hi2 - lo2;
-    out["ColorImage"] = cloudutil::renderColorImage(*dst);
     return ToolResult::ToolOk;
 }
 

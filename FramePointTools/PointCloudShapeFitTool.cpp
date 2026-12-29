@@ -234,7 +234,6 @@ void PointCloudShapeFitTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudShapeFitTool::execute()
@@ -368,7 +367,6 @@ ToolResult PointCloudShapeFitTool::execute(const std::map<std::string, NodeData>
 
         const FPointCloudPtr outCloud = cloudutil::fromPcl(*inlierCloud);
         out["Output"] = outCloud;
-        out["ColorImage"] = cloudutil::renderColorImage(*outCloud);
         out["CenterX"] = cx; out["CenterY"] = cy; out["CenterZ"] = cz;
         out["Radius"] = radius;
         out["AxisX"] = ax; out["AxisY"] = ay; out["AxisZ"] = az;

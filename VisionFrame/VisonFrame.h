@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QJsonObject>
 
 class NodeEditorScene;
 class QTimer;
@@ -35,6 +36,10 @@ public:
 
     // 在指定位置新建一个 ToolBlock 容器节点（工具树拖拽 / 右键菜单 / 双击都走这里）
     void addToolBlockAt(const QPointF& scenePos);
+
+    // 界面设置随工程保存/恢复：主窗口布局、停靠面板状态、3D 显示偏好
+    QJsonObject collectUiState() const;
+    void applyUiState(const QJsonObject& ui);
 
 private slots:
     void onAddTask();

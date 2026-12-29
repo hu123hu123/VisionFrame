@@ -1,0 +1,246 @@
+# VisionFrame 更新计划：VTK 3D 渲染 / Record 机制 / 终端模型对齐 VP / 工程级布局 / 3D 工具对齐
+
+> 状态：待评审（2026-12-29）。本文件只定方案与顺序，不含代码改动。
+> 调研依据：
+> - 本地帮助文档（CHM 解包）：`D:/WorkSpace/232cb/vpdoc/html`
+>   - 关于工具记录 `4dff0594-f1a8-4423-a41a-f7841db4ae4a.htm`、关于记录键 `0215fe18-c0ed-4455-a0c1-116e51af554b.htm`、从工具记录读取工具信息 `3080a335-97fc-4028-b3c7-c5234d05987d.htm`
+>   - 使用 3D 查看器 `5daca71c-9048-4fc0-882f-7b5a1aaa4671.htm`、3D PatMax 编辑控件 `4642A74D-0C78-476c-B21D-AD60A431562B.htm`、3D Vision 数据渲染/拼接编辑控件 `15008FD6-...`/`62DB8B24-...`
+> - 本机 VisionPro 9.0 安装自带的 API 程序集 + XML 文档：`D:/Cognex/VisionPro/ReferencedAssemblies/Cognex.VisionPro3D*.xml`、`Cognex.VisionPro3D.Display.Controls.XML`，以及 `D:/Cognex/VisionPro/samples3d`
+> - 在线资料：docs.cognex.com「Adding a 3D Viewer to Your Application」「Creating a 3D Alignment Application」，VisionPro 3D-Locate Getting Started，VisionPro 3D-Locate 开发人员指南（v9.5 SR2）
+> - 本机依赖：Qt 5.14.2（msvc2017_64）、PCL 1.14.0（`D:/PCL 1.14.0`，自带 VTK 9.3 无 Qt 模块）
+
+---
+
+## 0. 从 VisionPro 文档/API 得到的结论（约束后续设计）
+
+### 0.1 Record（记录）模型
+- 每个工具产生两种记录树：**CurrentRecord**（当前参数/区域快照）与 **LastRunRecord**（最近一次 Run 的输入、输出、结果、图形、诊断）。
+- 记录结构：`CogRecord { 内容(图像/图形/数值/点云), 记录键 Key, 内容类型, 用途 Usage, 子记录 SubRecords[] }`；键就是终端/结果名（如 `InputImage`、`OutputImage`、`Result.Plane`）。
+- **引用 vs 深拷贝是显式语义**：例如 `InputImageByReference` 直接引用上游记录（`CogRecord` 指针共享），`InputImageDeepCopy` 才新建；`CreateLastRunRecord()` 返回的是一棵可共享子记录的树。
+- 显示控件只持有记录引用，不持有拷贝：`CogRecordsDisplay.Subject = tool.CreateLastRunRecord()` 列出整棵树的记录供下拉选择；`CogRecordDisplay.Record = ...SubRecords[0]` 显示单条。工具编辑控件的本地显示同样只是请求/展示该工具的记录。
+- 因此「工具内 record 与主页面显示同一条」在 VP 里是**同一个记录对象引用**，不是两份列表 + 两次取数。
+
+### 0.2 3D 显示与交互（Cog3DDisplayV2 / 3D Viewer）
+- API（`Cog3DDisplayV2`）：`Add(VisionDataGraphic/GeometryGraphic)`、`FitView()`、`ResetView()`、`SetView(cameraPos, target, up)`、`CameraPosition/Target/UpDirection`、`DisplayMode`、`AutoResolution/Resolution`、`DisplaySpaceName3D`、`SaveAsImage`、`MouseCoordinates`、`MouseCoordinatesChanged`。
+- 交互（帮助文档「使用 3D 查看器」）：左键拖动旋转；`Shift+左键` 平移；滚轮缩放；`Ctrl+滚轮` 缩放 3D 表面；右键菜单 `Fit View / Reset View`（Reset 后 X 轴水平、Z 轴朝向观察者）；点击坐标轴代表面吸附到该轴。
+- 模型设置：颜色、自动分辨率/手动分辨率（按显示空间单位下采样，影响性能）、不透明度、带灰度范围。
+- 3D 图形与 3D 形状分离：形状 `Cog3DBox/Cog3DPlane/Cog3DSphere/Cog3DCylinder/Cog3DLineSeg/Cog3DPoint/Cog3DCircle/Cog3DRectangle`；图形 `Cog3DBoxGraphic/Cog3DPlaneGraphic/...`，通过 `Add` 叠加到显示。
+- 3D PatMax 编辑控件结构（`Cog3DPatMaxTool`，我们 3D 模板匹配的直接参照）：
+  - **训练参数**：内嵌 3D 查看器、粒度（GrainSize，控制速度/精度）、训练超时、训练、抓取训练数据；
+  - **训练区域**：`Cog3DBox` 区域（尺寸/平移/旋转控件 + 居中），可切换整个输入数据；
+  - **原点**：平移/旋转定位 3D 模型原点、居中、对齐；
+  - **运行参数**：查找数量、接受阈值、杂波乘法器、超时、位置约束（原点 / 边界框 8 角）、保存训练数据、角度区域（EulerXYZ / EulerZYZMovingAxes 及重叠）、XYZ 重叠；
+  - **搜索区域**：`Cog3DBox`；
+  - **图形**：CurrentRecord / LastRunRecord / LastRunRecordDiag 各键的勾选；
+  - **结果**：得分、X/Y/Z、EulerX/Y/Z、Coverage、Clutter；`显示位姿`（坐标轴）、`显示边界框`（半透明深绿框）、`显示训练模型`（亮绿点）；曲面/顶点模式切换。
+- 3D 工具 API 类型（参考）：`Cog3DRangeImagePlaneEstimatorTool`（拟合方法、方向、残差）、`Cog3DRangeImageHeightCalculatorTool`、`Cog3DRangeImageVolumeCalculatorTool`、`Cog3DRangeImageCrossSectionTool`（Profile/提取算子：点、线、角点、距离、角度、面积等）、`Cog3DVisionDataStitchTool`、`Cog3DVisionDataRerenderTool`。
+
+### 0.3 终端（Terminal）模型
+来自帮助文档「使用 CogToolBlock」「QuickBuild 中的脚本」与 API 文档（`Cognex.VisionPro.xml` / `Cognex.VisionPro.ToolGroup.xml` 的 `CogToolBlockTerminal`、`CogToolBlockTerminalCollection`、`CogDefaultTool*TerminalAttribute`、`CogToolOwnsTerminalsAttribute`）：
+- **普通工具终端是工具自身的成员/属性路径**，不是独立存储：工具拥有自己的输入/输出终端（`CogToolOwnsTerminalsAttribute` 表示由工具决定暴露哪些终端；未标注时用 `CogDefaultToolInputTerminalAttribute` / `CogDefaultToolOutputTerminalAttribute` 的 `Index/Name/Path` 生成默认终端）。工具终端只读，用户不能凭空给普通工具加终端。
+- **ToolBlock 终端（`CogToolBlockTerminal`）是独立存储对象**：有 `Name`（须为合法 C#/VB 变量名）、`Value`、`ValueType`、`Description` 和唯一 ID/GUID；集合 `Inputs` / `Outputs`，可按索引、名称或 GUID 访问。
+- **ToolBlock 可手动定义输入/输出**：右键 `Add Input` / `Add Output`，类型四选一——常用系统类型、常用 VisionPro 类型、`Browse` 任意对象及其成员、最近 8 种类型；也可以把其他工具/ToolBlock 的终端拖拽或 `Link To` 到 ToolBlock 建立数据流。IO 页签列出每个终端的名称、类型、当前值，简单类型直接改值。
+- **集合变更自动刷新终端**：`Inputs/Outputs` 集合增删会自动刷新 ToolBlock 对外的终端（增/删同步）。
+- **脚本访问**：ToolBlock 简单脚本直接 `Inputs.X / Outputs.X`，高级脚本 `mToolBlock.Inputs["X"].Value`；`DefineScriptTerminal` 对 ToolBlock 已废弃，统一用 `Inputs/Outputs` 集合；`CogToolGroup` 才用 `DefineScriptTerminal / GetScriptTerminalData / SetScriptTerminalData`（动态终端）。
+- **编辑控件与节点端口是同一集合的两个视图**：终端页签看到的就是工具/ToolBlock 当前生效的终端集合及其值，不存在第二份列表。
+
+对我们现有实现的映射：
+- 普通工具节点 → 只有「工具声明终端」；现 `PortConfig.extra`（给普通工具随意追加终端）与 VP 不符，应回归 ToolBlock 专有。
+- ToolBlock 节点 → 需要补齐 VP 式 `Inputs/Outputs` 存储终端（Name/Type/Description/Value/GUID、增删改、绑定子图内终端），现有「由子图自动推导对外终端」保留为自动终端，两者合并成对外终端集合。
+- 终端变化必须走同一集合的修改入口并发出变更事件，节点端口、面板终端页、连线、显示下拉都从该事件刷新。
+
+---
+
+## 1. 现状与四个问题的根因
+
+### 1.1 3D 工具「添加终端」不刷新、两处弹窗不一致
+- `FramePointToolsUI/PointCloudToolWidget.cpp:402`：「添加终端」用 `QInputDialog::getItem` 的扁平列表；而 2D 面板 `FrameImageToolsUI/ToolPanel.cpp:82` 与节点右键 `VisionFrame/VisonFrame.cpp:670` 用的是树形 `TerminalPicker::pick(...)`。两套 UI、两套过滤规则。
+- 2D 面板增删终端后走 `notifyPortsChanged()`，宿主关闭对话框时经 `takePortsChanged()` 重建节点终端；**`PointCloudToolWidget` 没有实现 `takePortsChanged()`，也没有通知宿主**，所以 3D 面板里改终端只刷新了自身表格，蓝图节点、显示下拉都不更新。
+- 右键「添加终端」直接改 `node->portConfig.removed` 并 `refreshNodePins`；若参数面板已打开（模态）不会感知；`EditorToolHost::setPortRemoved/addExtraPort/renamePort` 改的是同一份 `PortConfig`，但不触发任何回调。
+- 根因：终端编辑没有单一入口，也没有统一的变更通知通路。
+
+### 1.2 Record 显示：工具内与主页面不是同一个引用
+- 主页面 `VisionFrame/Display/ImageDisplayWidget.cpp:94` 自己遍历图节点输出终端，生成「块.工具.终端」下拉，取数走 `TaskItem::snapshotNodeOutputs`（执行缓存的另一份 map）。
+- 3D 工具面板 `PointCloudToolWidget.cpp:1473 refreshRecordCombo()` 自己列 `m_host->fetchInput/fetchOutput`，输出来自 `EditorToolHost::m_outputs`（面板试运行另存一份）。
+- 两边没有 Record 对象：只有「节点 + 终端名」坐标和各自的数据副本；工具试运行结果主页面看不到，主页面选中项与工具面板选中项互不相关。
+- 也没有「工具决定输出是新建 record 还是引用上游 record」的语义：每次运行都是整张 `std::map<std::string, NodeData>` 覆盖。
+
+### 1.3 工程保存不含页面布局；布局全局共享
+- `VisionFrame/VisonFrame.cpp:923 collectUiState()` 只存主窗口 `windowGeometry/windowState` 与 `PointCloudCanvas::displayPrefs()`；`MultiDisplayWidget` 的窗口数量、列数、每个卡片绑定的记录、视图缩放/相机、图像视图状态都没存。
+- `PointCloudCanvas::DisplayPrefs` 是进程级静态单例（`static DisplayPrefs& displayPrefs()`），所有工程/所有画布共用；切换工程不会重建显示窗口。
+- 结论：布局必须成为工程状态（`root["ui"]`）的一部分，显示偏好也从全局静态改为「当前工程会话」拥有。
+
+### 1.4 3D 视窗与 3D 工具实现
+- `FrameImageView/PointCloudCanvas` 是自写 `QOpenGLWidget` 渲染器（点/面/叠加线、轨道相机），无拾取、无 3D 控件手柄、无真正 3D 图形体系；`PointCloudMesher` 用 PCL 自建网格。
+- 3D 工具（`FramePointTools`，21 个）算法基于 PCL；面板是统一参数堆栈 + 结果表 + 终端表，没有 VisionPro 3D 编辑控件的结构（训练/区域/原点/运行参数/搜索区域/图形/结果），也缺 VP 对应工具的完整参数语义。
+- PCL 1.14 自带的 VTK 9.3 只有 Rendering 相关库，**没有 `vtkGUISupportQt` / Qt 模块**（`D:/PCL 1.14.0/3rdParty/VTK/lib` 已确认），且当前 CMake 明确过滤了 `VTK::*`。
+
+---
+
+## 2. 目标架构
+
+### 2.1 分层约束（保持现有约定）
+```
+FarmeToolBase / Frame2DGraphic / Frame3DGraphic   零 Qt、零 VTK（数据与算法契约）
+FrameToolRegistry                                 零 Qt 的宿主契约（IToolEditorHost 等）
+FramePointTools / FrameImageTools                 PCL/OpenCV 算法，不链接 VTK
+FrameImageView                                    Qt Widgets + OpenGL/VTK 显示层（3D 视窗、图形交互）
+FramePointToolsUI / FrameImageToolsUI             参数面板（只 include 工具头，不链接算法 DLL）
+VisionFrame                                       宿主：RecordStore、布局/工程状态、多显示窗口
+```
+- VTK 只允许出现在 `FrameImageView`（与 `VisionFrame` 的打包依赖），算法 DLL 不得链接 VTK，避免把渲染依赖带进插件和 headless。
+
+### 2.2 Record 数据层（新增，放在 `FrameToolRegistry` + `FarmeToolBase`，零 Qt）
+- 新增 `FRecord` / `RecordStore`（建议 `FrameToolRegistry/RecordStore.{h,cpp}`）：
+  - `FRecord { std::string key; std::string path; PinType type; RecordUsage usage; NodeData value; std::vector<FRecordPtr> children; uint64_t version; ... }`；`value` 的载荷本身是共享对象（`cv::Mat` 引用计数、`FPointCloudPtr`），因此记录复制/引用是廉价的。
+  - `RecordUsage`：`Current`、`LastRun`、`InputRef`、`OutputNew`、`Diagnostic`。
+  - `RecordStore`（每 `TaskItem`/工程会话一个）按 `path = block.tool.terminal` 存最新 `LastRun` 记录树；提供 `nodeRan(nodeId, inputs, outputs, policy)`、`record(path)`、信号 `recordUpdated(path)` / `storeReset()`（宿主侧信号，零 Qt 层只暴露回调/监听接口）。
+  - 每个节点的 `LastRunRecord` 是一棵树：子记录 `InputXxx`（引用上游记录，`InputRef`）与 `OutputXxx/ResultXxx`（新建，`OutputNew`）；`CurrentRecord` 首期可只保留参数快照，供终端页/图形页使用。
+- 工具决定引用/新建：`FrameToolBase` 增加虚函数（默认实现满足大多数工具）：
+  - `virtual bool outputByReference(const std::string& pin) const { return false; }` 或在 `execute` 后由宿主比较：若输出载荷与某输入载荷共享同一底层对象（`FPointCloudPtr` 相等 / `cv::Mat::data` 相等）且工具声明该终端 `outputByReference`，则不建新 record，直接挂输入记录（`InputRef`）；
+  - 输入终端一律引用上游 record（不深拷贝）；输出终端默认新建（`OutputNew`）；工具可声明「透传/仅统计」类终端为引用。
+- 真实执行（`TaskItem`）与面板试运行（`EditorToolHost`）写同一 `RecordStore`：
+  - 面板试运行记录标记 `preview`，写入同一路径，主页面绑定该路径的显示即时刷新（同一 `FRecordPtr`）；对话框确定时提交为该节点 `LastRun`，取消时恢复进入前的记录快照。
+- `ImageDisplayWidget` 与 `PointCloudToolWidget` 的记录下拉都从 `RecordStore` 取同一批 `FRecordPtr`，选中项保存为 `path`；两处任选其一，另一处高亮同一记录；数据从 `FRecord::value` 取，不再各自 `fetchInput/fetchOutput`。
+- 终端页「值」列也改为读记录，不再单独取数。
+
+### 2.3 终端模型对齐 VisionPro（两类终端 + 单一集合 + 变更通知）
+- **两类终端**：
+  - **工具终端（普通节点）**：由工具声明、工具拥有，只读集合；字段：稳定 `id`(GUID)、`name`(标识名)、`label`(显示名)、`description`、方向(输入/输出)、类型(`PinType` + 可选自定义类型名)、`optional`、`visibleByDefault`。用户只能显示/隐藏、改显示名，**不能给普通工具凭空加终端**（现有 `PortConfig.extra` 从普通工具移除）。
+  - **ToolBlock 终端**：对齐 `CogToolBlockTerminal`，独立存储对象（`Name/Type/Description/Value/ID`），用户可新增输入/输出（类型分组同 VP：系统类型 / 应用类型 `Image/PointCloud/Bool/Int/Double/String/...` / 最近使用类型）、删除、重命名、改类型、编辑值/描述；用 `binding` 指向子图内某节点终端（首期用下拉选，后做拖拽）；对外终端 = 自动推导终端 + 用户定义终端，集合变更自动刷新对外终端。
+  - 脚本动态终端按 `DefineScriptTerminal` 语义放到工具脚本能力（后续项），不混进普通工具终端页。
+- **配色/命名约束**：ToolBlock 终端 `Name` 校验为合法标识符且同一容器内唯一；改名只改显示名/标签，连线与记录按 `id` 引用，不改名断链。
+- **单一修改入口**：新增 `TerminalOps`（宿主/界面共用），所有增删改/显示隐藏/改值都走 `applyTerminalEdit(nodeId, op)`，统一更新节点终端集合与 `PortConfig`（旧 `removed/extra/labels` 迁移为 `hiddenIds/extraTerminals/labels`，读取时按旧 name→id 映射兼容旧工程）；随后发出 `terminalsChanged(nodeId)`。
+- **变更通知**：`IToolEditorHost` 暴露 `terminals/addTerminal/removeTerminal/renameTerminal/setTerminalValue/setTerminalVisible`；宿主在 `VisonFrame::onNodeEditRequested` 注入回调，收到变更即：重建节点端口并清理失效连线（运行中提示停止后生效）、刷新打开中的面板终端页、刷新 `RecordStore` 关联列表与显示下拉；`PointCloudToolWidget` 实现 `takePortsChanged()`（与 `ToolPanel` 一致），不再自己改完只刷新局部表格。
+- **终端页（VP 风格）**：列 = 名称 / 方向 / 类型 / 值(来自 `RecordStore` 当前记录) / 描述；普通工具行只可切换显示/隐藏与显示名，ToolBlock 行可增删改；面板「添加终端」与节点右键「添加输入终端 / 添加输出终端 / 隐藏终端 / 重命名 / 删除」共用同一个终端树对话框（按类型分组，已显示项置灰不可重复选）。
+
+### 2.4 工程级 UI 状态
+```
+ui: {
+  version: 2,
+  mainWindow: { geometry, state },
+  layout: { ...dock/面板尺寸...(按需) },
+  displays: {
+    columns: 2, active: 0,
+    cards: [ {
+      recordPath: "Block1.ImageSource.OutputImage",   // 无记录时为空=自动
+      kind: "cloud" | "image",
+      camera: { position[3], target[3], up[3], parallelScale? },
+      view: { zoom, panX, panY } | imageView state,
+      cloud: { colorMode, colorLow, colorHigh, displayMode, pointSize, opacity, lodThreshold, showResult3D }
+    } ]
+  },
+  pointCloudDefaults: { ...新开窗口的默认显示偏好... }
+}
+```
+- 去掉 `PointCloudCanvas::DisplayPrefs` 的进程级静态共享：改为 `ProjectUiState`/`UiPrefs`（挂在 `VisionFrame` 会话，随工程切换替换）；新画布/显示设置弹窗读写当前工程值。
+- `MultiDisplayWidget` 增加：`addDisplay(recordPath, kind)`、`removeDisplay`、`setColumns`、`serialize/restore`、`clearDisplays`；构造时不再固定 `addDisplay()` 一个，而是由宿主恢复工程布局（新工程默认 1 个）。
+- `VisionFrame::openProjectFile/newProject`：先切换/重建显示布局与偏好，再应用主窗口布局；老工程无 `ui.displays` 时使用默认布局并把当前显示窗口重置为 1 个默认窗口。
+- 保存工程时 `collectUiState()` 收集上述全部内容；关闭/切换工程时按需自动保存当前已命名工程。
+
+### 2.5 VTK 3D 视窗
+- 新依赖：独立 **VTK 9.3.x**（MSVC x64 + Qt5 支持），由 `find_package(VTK)` 引入，仅 `FrameImageView` / `VisionFrame` 链接。CMake 选项与打包（`VisionFrame.iss` / 运行目录）补齐 VTK DLL 与插件；PCL 自带的 `D:/PCL 1.14.0/3rdParty/VTK` 不参与链接，避免两套 VTK 冲突。
+- 新增 `FrameImageView/VtkCloudView`（继承 `QVTKOpenGLNativeWidget`），`PointCloudView` 容器改为承载它，保留现有对外 API（`setCloud/setGraphics/setShowResult3D/DisplayPrefs` 先兼容转发，后续收敛到工程偏好）。
+- 渲染职责：
+  - 点云：`vtkPolyData`（点/顶点）+ `vtkScalarBarActor`/LUT（高度色带、单色、原始 RGB）、`vtkPointGaussianMapper` 或顶点 glyph、不透明度、点大小、自动分辨率/抽稀（LOD）、曲面网格 actor（沿用 `PointCloudMesher` 输出转 polydata，后续可换 VTK 重建）；
+  - 3D 图形：`Frame3DGraphic*`（Box/Plane/Sphere/Cylinder/LineCaliper/Marker/Segment/Polyline/Label）映射到 VTK actors；标签用 `vtkBillboardTextActor3D`；图形高亮/选中态；
+  - 交互：自定义 `vtkInteractorStyle` 对齐 VP——左键旋转、`Shift+左键` 平移、滚轮缩放、`Ctrl+滚轮` 缩放表面、右键菜单 `适应视图/重置视图`；左下角 XYZ 坐标轴（`vtkAxesActor` + 方向立方体，点击轴面吸附），鼠标坐标显示；
+  - 拾取/编辑：3D 框角点手柄（训练区域/搜索区域/模板框）、截面平面、3D 卡尺搜索框等，用 `vtkCellPicker`/自定义 handle actor 回写 `Frame3DGraphic*`；
+  - 截图与相机状态读写（`saveAsImage`、`cameraState/restoreCamera`），供布局保存。
+
+### 2.6 3D 工具对齐 VisionPro
+- 统一 3D 工具面板骨架（`PointCloudToolWidget` 重构）：
+  - 公共页签：**设置 / 图形 / 结果 / 终端**；
+  - 3D 模板匹配单独展开为 VP 3D PatMax 结构：**训练参数 / 训练区域 / 原点 / 运行参数 / 搜索区域 / 图形 / 结果 / 终端**；
+  - 内嵌显示从当前右侧自绘画布换为 `VtkCloudView`，显示「显示结果」开关与记录下拉（来自 `RecordStore`）。
+- 工具语义对齐表（本轮目标）：
+
+| 我们现有 | VisionPro 对应 | 改造要点 |
+|---|---|---|
+| `PointCloudRegistrationTool` | 3D PatMax / 3D Align | 训练区域 `Cog3DBox`（可拖拽手柄 + 尺寸/平移/旋转数值）、原点、搜索区域 `Cog3DBox`、运行参数（查找数量、接受阈值、杂波系数、超时、位置约束、角度区域 EulerXYZ、重叠）、训练数据抓取/模板保存加载、结果表（Score/X/Y/Z/Rx/Ry/Rz/Coverage/Clutter）与显示位姿/边界框/训练模型；记录键与图形键对齐 VP；算法在现有 FPFH+ICP 外包一层区域裁剪/多实例/评分 |
+| `PointCloudPlaneFitTool` + `PointCloudPlaneSegmentTool` | 3D Plane Estimator | 合并为一个「平面估计」工具（或保留内部模式）：拟合方法 LS/RANSAC、方向 Z+/Z-、残差阈值；输出 `Plane`(原点+法向)、残差、内点/外点云；平面图形+法向箭头；记录键 `Result.Plane` |
+| `PointCloudHeightTool` | 3D Height Calculator | 参考平面模式（自动拟合/外部输入/固定平面）、方向、区域、噪声死区；输出 Min/Max/Mean/Range/点数；高度着色标尺；结果图形 |
+| `PointCloudVolumeTool` | 3D Volume Calculator | 参考平面模式、区域、死区、网格分辨率；输出体积（上/下）、基准面积、最大高度；基准面/柱体图形 |
+| `PointCloudSectionTool` | 3D Cross Section | 截面平面/盒（3D 图形可拖）、厚度、Profile 参数；提取算子（点/线段/角点/距离/角度/面积，先做常用）；输出截面轮廓图形与量测结果 |
+| `PointCloudMergeTool` / `PointCloudTransformTool` | VisionData Stitch / Rerender | 本轮保留算法，补齐记录/3D 图形/面板骨架；拼接的 overlap/scale/XY/Z 模式列入后续 |
+| 其余 3D 工具（Source/Save/Voxel/PassThrough/Outlier/DepthToCloud/CloudToHeight/Cluster/ShapeFit/LineFit/Compare/Distance/Angle/LineCaliper） | 扩展工具（VP 无直接对应） | 统一面板骨架、记录键、3D 图形交互与 VTK 显示；参数与结果格式向 VP 风格靠拢（结果表、图形键、输出命名） |
+
+- 3D 图形扩展：`Frame3DGraphic` 补齐 VP 的 `Cog3DBox`（8 角点手柄 + 平移/旋转）、`Cog3DPlane`、`Cog3DSphere`、`Cog3DCylinder`、圆/矩形/线段/点/标签与图形样式（颜色、透明度、线宽）；图形契约继续走 `get3DGraphicBase/set3DGraphicBase`，JSON 持久化。
+- 面板实时性：图形编辑后写回工具参数，按「电动模式（自动重算）」开关决定是否自动执行并刷新记录；结果页与 3D 视窗同源（记录）。
+
+---
+
+## 3. 分阶段实施计划
+
+> 顺序原则：先修独立且影响日常使用的问题（终端、记录），再换 VTK 渲染底座，再做依赖二者的布局与 3D 工具对齐。括号为粗略规模（人日，仅用于排序）。
+
+### 阶段 0：技术验证 Spike（2~3 人日）
+- 获取/编译独立 VTK 9.3.x（Qt5 + MSVC x64），在 `FrameImageView` 做最小 `QVTKOpenGLNativeWidget` 嵌入 + 加载 `App` 里一个 `.xyz` 点云 + 轨迹球交互 + 截图；确认与 Qt5.14.2/MSVC 2026 工具链、打包脚本可行。
+- 验证 PCL 自带 VTK 与独立 VTK 不冲突（算法 DLL 不链接 VTK，仅 UI DLL 链接独立 VTK）。
+- 输出：可构建的 VTK 路径、CMake 片段草案、依赖 DLL 清单与体积评估。
+- 验收：Demo 在现有 `VisionFrame.exe` 中显示示例 04 点云并可旋转/缩放/切换颜色。
+
+### 阶段 1：终端模型对齐 VisionPro（3~5 人日）
+- 数据层：`FTerminal` 扩展（id/name/label/description/owner 等）；节点终端集合 `NodeTerminals`；`PortConfig` 迁移为 `hiddenIds/extraTerminals/labels`（兼容旧 JSON）；普通工具移除自定义终端追加，ToolBlock 增加用户定义 `Inputs/Outputs`（Name/Type/Description/Value/GUID）与 `binding`，对外终端 = 自动推导 + 用户定义。
+- 单一入口：`TerminalOps` + `IToolEditorHost` 新终端接口；`EditorToolHost` 与 `VisonFrame::onNodeEditRequested` 接 `terminalsChanged` 回调；`PointCloudToolWidget` 实现 `takePortsChanged()`。
+- 界面：终端页改为 VP 风格表格（名称/方向/类型/值/描述）；「添加终端」对话框统一为按类型分组的终端树（系统/应用/隐藏终端）；ToolBlock 增删改/改值/绑定下拉；右键菜单与面板按钮共用同一动作。
+- 验收：三处入口弹同一个终端树；任一处增删/隐藏/重命名/改值，节点端口、连线清理、面板终端页、显示下拉即时一致（运行中提示停止后重建连线）；改名不断链（按 ID）；ToolBlock 可新增输入/输出并在子图绑定，保存/加载往返一致；旧 `.vfproj` 的 `removed/extra/labels` 自动迁移。
+
+### 阶段 2：Record 体系（4~6 人日）
+- 新增 `FRecord/RecordStore` 与工具引用策略虚函数；`TaskItem` 执行接入；`EditorToolHost` 试运行接入（preview 语义）。
+- `FrameToolBase` 契约新增记录相关虚函数（默认实现不破坏现有工具）；`doc/plugin-contract.md` 升级契约版本。
+- `ImageDisplayWidget` 与 `PointCloudToolWidget` 记录下拉改读同一 `RecordStore`；终端页值列改读记录；记录选中持久化 path。
+- 验收：
+  - 两处下拉是同一批记录对象（路径与指针一致），任选其一另一处同步；
+  - 工具试运行产生的记录主页面可即时看到（同引用），确认/取消语义符合设计；
+  - 支持一个透传型测试工具：输出不新建 record 而是引用输入 record；
+  - 运行后显示自动刷新，旧记录可回看（LastRun 保留）。
+
+### 阶段 3：VTK 3D 视窗替换（6~9 人日）
+- 接入 `find_package(VTK)`；新增 `VtkCloudView`，`PointCloudView` 切到 VTK。
+- 点云/网格渲染、颜色模式、LOD/抽稀、不透明度、点大小；3D 图形（现有 8 类）渲染；标签。
+- 交互对齐 VP（旋转/平移/缩放/右键 Fit/Reset/点击坐标轴吸附/鼠标坐标）；相机与截图 API。
+- 拾取与 3D 框手柄；3D 卡尺/截面等后续工具所需的交互接口先留出。
+- 更新打包脚本（VTK DLL/plugins）。
+- 验收：示例 04/05/07/13 显示正常，旋转无渲染错乱；3D 图形可显示与拾取；截图/相机恢复可用；`FramePointTools.dll` 不新增 VTK 依赖；安装包可运行。
+
+### 阶段 4：工程级 UI 布局（3~4 人日，依赖阶段 2/3）
+- 扩展 `ui` JSON：主窗口、多显示卡片（记录绑定、视图类型、图像缩放/平移、点云相机/显示偏好、结果开关）、列数。
+- 去掉 `DisplayPrefs` 全局静态，改为工程会话偏好；`MultiDisplayWidget` 支持序列化/恢复/重建/清空。
+- 切换/新建/打开工程时应用对应布局；老工程默认布局兼容；保存/切换时收集布局。
+- 验收：A/B 两个工程各自保存显示窗口数量、列数、记录绑定、相机角度与显示偏好，来回切换互不干扰，重启后保持；老工程可正常打开。
+
+### 阶段 5：3D 工具对齐 VisionPro（7~12 人日，依赖阶段 2/3）
+- 统一 3D 面板骨架与页签（设置/图形/结果/终端；3D PatMax 专用页签）。
+- 按 §2.6 表格逐项改造：平面估计、高度、体积、截面、3D 模板匹配；其余工具统一记录/图形/面板。
+- 3D 图形补齐（Box/Plane/Sphere/Cylinder 等手柄与 JSON 持久化）；工具图形与 VTK 视图双向绑定。
+- 验收：各工具页签/参数/结果项/记录键与 VP 文档对应；3D PatMax 示例 07 位姿结果不回归；训练/搜索区域框可在 3D 视窗拖动并重算；截面/平面/高度/体积结果图形正确。
+
+### 阶段 6：兼容、测试与文档（2~3 人日）
+- 旧工具 JSON 参数兼容读取、旧 `.vfproj` 的 `ui` 缺省兼容；示例工程更新。
+- 测试：终端三入口、记录引用语义、布局切换、VTK 交互、headless 冒烟、DLL 依赖检查（无 Qt/VTK 泄漏）。
+- 文档：`doc/plugin-contract.md`（记录契约/终端通知/UI 状态）、`doc/3d-tools-plan.md`、`doc/graphics-plan.md` 同步。
+
+**总规模估算：约 27~42 人日**（不含外部 VTK 编译环境搭建时间；算法类重写如 3D PatMax 多实例/评分可再拆后续）。
+
+---
+
+## 4. 风险与对策
+| 风险 | 对策 |
+|---|---|
+| VTK 9.3 + Qt 5.14.2 + MSVC 2026 编译/ABI 兼容 | 阶段 0 先验证；固定 VTK 版本与构建选项；独立安装目录，不进 PCL 目录 |
+| PCL 自带 VTK 与独立 VTK 同名 DLL 冲突 | 算法 DLL 不链接任何 VTK；UI 层只链接独立 VTK；打包只带独立 VTK DLL |
+| 大点云 VTK 渲染性能 | 自动分辨率/抽稀、LOD、可选 `vtkPointGaussianMapper`；保留每聚类尺度网格 |
+| QOpenGLWidget 与 VTK OpenGL 上下文混用 | 统一由 `QVTKOpenGLNativeWidget` 管理 3D 上下文，2D 图像仍用现有 `ImageViewWidget` |
+| Record 生命周期/内存 | 每节点只保留最新 `LastRun` 记录树，历史不无限积累；`shared_ptr` 引用语义，试运行取消时回滚快照 |
+| 模态参数对话框期间主界面不刷新 | 终端变更回调即时刷新节点数据模型；需要时把参数对话框改为非模态/延迟 `refreshNodePins` |
+| 布局切换与老工程兼容 | `ui` 带 `version`；缺字段回落默认；切换工程先重建显示窗口再应用窗口状态 |
+
+---
+
+## 5. 待确认（开工前拍板）
+1. **VTK 获取方式**：推荐本机源码编译 `VTK 9.3.x`（开启 `GUISupportQt`，安装到 `D:/VTK`），作为新构建依赖；是否接受安装包体积增加与一次编译成本？备选：不编 Qt 模块，用 Win32 窗口句柄嵌入（不推荐，交互与维护差）。
+2. **Record 试运行语义**：工具面板点「执行」的记录是否实时推到主页面（同一记录引用，主页面即时变化），取消对话框时回滚？推荐「是」，最贴合 VP 同引用。
+3. **3D 工具范围**：本轮按 §2.6 只对齐 5 个主工具（模板匹配/平面/高度/体积/截面），其余扩展工具只统一面板+记录+VTK 图形；还是把「拼接/重渲染」也一起按 VP 参数语义改造？
+4. **布局保存粒度**：是否需要连工具参数对话框的尺寸/位置、 docks 尺寸一起保存？（推荐保存主窗口 + 多显示卡片完整状态 + 工具对话框尺寸，不做停靠布局重构）
+5. **终端范围**：阶段 1 是否一次做到「普通工具终端只读 + ToolBlock 用户定义输入/输出/绑定 + 终端页 VP 风格」？其中 ToolBlock 端子的「从其他工具拖拽终端」是否需要首期做，还是先用绑定下拉？推荐先下拉、拖拽放后。

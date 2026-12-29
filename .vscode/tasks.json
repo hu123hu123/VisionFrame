@@ -8,10 +8,10 @@
             "args": [
                 "--preset",
                 "Release",
-                "-DOPENCV_LIB_DIR=D:/opencv/build/x64/vc16/lib",
-                "-DOPENCV_BIN_DIR=D:/opencv/build/x64/vc16/bin",
-                "-DOPENCV_BIN=D:/opencv/build/x64/vc16/bin",
-                "-DVF_PCL_ROOT=D:/PCL 1.14.1"
+                "-DOPENCV_LIB_DIR=D:/OpenCV4120/opencv/build/x64/vc16/lib",
+                "-DOPENCV_BIN_DIR=D:/OpenCV4120/opencv/build/x64/vc16/bin",
+                "-DOPENCV_BIN=D:/OpenCV4120/opencv/build/x64/vc16/bin",
+                "-DVF_PCL_ROOT=D:/PCL 1.14.0"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"

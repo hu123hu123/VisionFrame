@@ -28,7 +28,6 @@ void PointCloudSaveTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudSaveTool::execute()
@@ -56,7 +55,8 @@ ToolResult PointCloudSaveTool::execute(const std::map<std::string, NodeData>& in
     }
 
     std::string err;
-    if (!cloudio::save(FrameToolBase::resolveWritePath(m_path), *cloud, err))
+    FrameToolBase::ensureParentDir(m_path);
+    if (!cloudio::save(m_path, *cloud, err))
     {
         m_lastError = err;
         return ToolResult::ToolError;
@@ -64,7 +64,6 @@ ToolResult PointCloudSaveTool::execute(const std::map<std::string, NodeData>& in
 
     out["Success"] = true;
     out["PointCount"] = static_cast<int>(cloud->size());
-    out["ColorImage"] = cloudutil::renderColorImage(*cloud);
     return ToolResult::ToolOk;
 }
 

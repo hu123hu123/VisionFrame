@@ -153,13 +153,6 @@
             "toPin": "Input"
           },
           {
-            "id": "e7",
-            "fromNode": "n7",
-            "fromPin": "ColorImage",
-            "toNode": "n8",
-            "toPin": "InputImage"
-          },
-          {
             "id": "e8",
             "fromNode": "n3",
             "fromPin": "Output",

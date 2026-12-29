@@ -3,6 +3,7 @@
 #include "ScriptEditorDialog.h"
 #include "ScriptTool.h"
 #include "FrameToolPlugin.h"
+#include "AppPath.h"
 
 #include <QDesktopServices>
 #include <QFile>
@@ -63,7 +64,7 @@ ScriptToolWidget::~ScriptToolWidget()
 void ScriptToolWidget::syncFromTool()
 {
     m_updating = true;
-    const QString src = QString::fromStdString(m_tool->sourcePath());
+    const QString src = vfpath::toRelative(QString::fromStdString(m_tool->sourcePath()));
     ui->mPathEdit->setText(src.isEmpty() ? QString::fromUtf8("（未关联文件，随工具保存）") : src);
     ui->mInputsEdit->setText(QString::fromStdString(m_tool->inputsSpec()));
     ui->mOutputsEdit->setText(QString::fromStdString(m_tool->outputsSpec()));

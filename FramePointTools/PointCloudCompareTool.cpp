@@ -48,7 +48,6 @@ void PointCloudCompareTool::GetTerminals(std::vector<FTerminal>& ports) const
     res.type = PinType::Bool;
     res.isInput = false;
     ports.push_back(res);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudCompareTool::execute()
@@ -118,7 +117,6 @@ ToolResult PointCloudCompareTool::execute(const std::map<std::string, NodeData>&
         }
 
         out["Output"] = FPointCloudPtr(dst);
-        out["ColorImage"] = cloudutil::renderColorImage(*dst);
         out["MaxDeviation"] = maxDev;
         out["MeanDeviation"] = n > 0 ? sumDev / static_cast<double>(n) : 0.0;
         out["NgCount"] = ng;

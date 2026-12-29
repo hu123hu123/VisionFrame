@@ -9,7 +9,7 @@
 | `01_零件计数.vfproj` | `part_measure.png` | 灰度 → 二值化 → 斑点分析 → 格式化 | 框出零件并输出 `parts=1` |
 | `02_表面缺陷.vfproj` | `defect_plate.png` | 灰度 → 二值化 → 斑点分析（找暗区）→ 格式化 | 框出 4 处缺陷并输出 `defects=4` |
 | `03_容器与脚本.vfproj` | `part_measure.png` | 图像源 → **ToolBlock 容器**（边缘检测 + 像素统计）→ **C# 脚本**判级 → 格式化 → 保存 | 输出边缘密度、等级、判定 |
-| `04_点云预处理与高度图.vfproj` | `data3d/rabbit.pcd` | 点云读取 → 体素降采样 → 离群点去除 → 点云转高度图 / 点云保存 | 滤波后点云降到 3879 点；`out/04_height.png` 为兔子的高度伪彩图 |
+| `04_点云预处理与高度图.vfproj` | `Examples/data3d/rabbit.pcd` | 点云读取 → 体素降采样 → 离群点去除 → 点云转高度图 / 点云保存 | 滤波后点云降到 3879 点；输出 `Examples/out/04_cloud.pcd`（3D 工具不再输出伪彩图，表面直接在 3D 视窗查看） |
 | `05_平面高度体积量测.vfproj` | `data3d/plane_with_box.xyz`、`plane_tilted.xyz` | 平面分割（基准面）→ 平面拟合 → 高度计算（整体 / 以基准面为参考）→ 体积计算 → 平面角度量测 → 点云距离量测 | 基准面平面度 0.00044；台阶高 0.0304 m；体积 0.000153 m³；斜面夹角 20.00°；台阶（含侧壁）到基准面距离 0.0021~0.0303 m |
 | `06_几何体与截面拟合.vfproj` | `data3d/sphere.xyz`、`cylinder.xyz`、`circle.xyz`、`line.xyz`、`cluster_scene.xyz` | 几何体拟合（球 / 圆柱 / 圆）→ 直线拟合 → 截面提取 → 欧氏聚类 → 最大簇保存 | 球 r=0.0300、圆柱 r=0.0200、圆 cx=0.0500 r=0.0300；直线方向 (0.9172,0.3062,0.2550)；截面 0.0402×0.0404；最大簇 700 点 |
 | `07_3D模板匹配与比对.vfproj` | `data3d/part_template.xyz`、`part_moved.xyz`、`ref_plate.xyz`、`test_plate_ng.xyz` | 点云读取 → 3D 模板匹配（FPFH 粗配准 + ICP 精配准）→ 格式化位姿 → 点云保存；另：参考平板 + 带凸点实测平板 → 点云比对 | 位姿 (0.0304, -0.0102, 0.0047) / yaw 20.78°（真实施加 0.03, -0.01, 0.005 / 20°）；比对 maxdev=0.0042（真实凸点 0.004），mean=0.0007 |
@@ -18,11 +18,11 @@
 | `10_模板匹配与特征定位.vfproj` | `align_target.png`、`blox.jpg`、`part_measure.png` | 形状模板匹配（内置 170×170 模板）→ 格式化；ORB 特征匹配（内置 180×180 模板）→ 格式化；**边缘查找 / 直线查找 / 圆查找** → 格式化 | 模板 score=1.00 @(393,245)；特征 inliers=62 score=1.00；边缘 382 点；直线 20 条；圆 2 个 r=42.3（覆盖 TemplateMatch / FeatureMatch / EdgeFind / LineFind / CircleFind） |
 | `11_条件分支与延时.vfproj` | `part_measure.png` | 灰度 → 像素统计 → **条件判断（Mean ≥ 100 为假值链路可切换）→ 分支选择（真：高斯滤波 / 假：亮度增强）→ 延时 20ms** → 格式化 | mean=76.9、branch=76.9（走真分支滤波）、branch index=1（覆盖 Condition / Branch / Delay） |
 | `12_通信收发.vfproj` | 无（本机 TCP 19131 自环：服务端 ch_a_srv + 客户端 ch_b_cli） | **通信发送**（HELLO_VISION，12 字节，同步）→ **通信接收**（服务端通道） | 日志 `send first frame ... bytes=12` / `receive first frame ... bytes=12`（覆盖 CommSend / CommReceive；无头/GUI 均可运行，需未被占用的 19131 端口） |
-| `13_深度图与点云变换.vfproj` | `images/depth_scene.png`（8 位灰度深度，×4mm）、`data3d/sphere.xyz` | 深度图 → 转灰度 → **深度图转点云 → 点云变换（平移+绕 Z 10°）→ 直通滤波 Z** → 保存点云/伪彩图；另一路与球点云 **合并** → 伪彩图 | depth=9600、pass=9600、merged=19600 点；`out/13_pass.pcd`、`out/13_depth_pass.png`、`out/13_merge.png`（覆盖 DepthToCloud / PointCloudTransform / PointCloudPassThrough / PointCloudMerge） |
+| `13_深度图与点云变换.vfproj` | `Examples/images/depth_scene.png`（8 位灰度深度，×4mm）、`data3d/sphere.xyz` | 深度图 → 转灰度 → **深度图转点云 → 点云变换（平移+绕 Z 10°）→ 直通滤波 Z** → 保存点云/结果文字图；另一路与球点云 **合并** → 结果文字图 | depth=9600、pass=9600、merged=19600 点；`Examples/out/13_pass.pcd`、`Examples/out/13_depth_pass.png`、`Examples/out/13_merge.png`（后两张为格式化文字结果图；覆盖 DepthToCloud / PointCloudTransform / PointCloudPassThrough / PointCloudMerge） |
 
 运行结果图/点云在 `out/`（每次运行覆盖，目录不存在时自动创建；整个 `Examples/` 拷到别的设备/路径下可直接运行）。3D 示例的数值由 Format 工具生成文字卡片并保存为 PNG，汇总在 `out/0x_*.png`；点云结果另存 `.pcd`。
 
-> 工程里的输入/输出路径都写成**相对工程文件（.vfproj）所在目录**的相对路径（如 `images/part_measure.png`、`data3d/plane_with_box.xyz`、`out/05_height.png`）；工具执行时按工程目录解析，填绝对路径的写法同样兼容。
+> 工程里的输入/输出路径都写成**相对软件目录（VisionFrame.exe 所在目录）**的相对路径（如 `Examples/images/part_measure.png`、`Examples/data3d/plane_with_box.xyz`、`Examples/out/05_height.png`）；加载/保存工程时由界面层按软件目录与相对路径互转，工具本体只接收绝对路径，填绝对路径的写法同样兼容。
 
 ## 关于 3D 示例数据（`data3d/`）
 

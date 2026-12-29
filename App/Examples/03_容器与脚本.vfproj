@@ -58,7 +58,7 @@
           {
             "id": "src",
             "params": {
-              "imagePath": "images/part_measure.png"
+              "imagePath": "Examples/images/part_measure.png"
             },
             "title": "图像源",
             "type": "ImageSourceTool",
@@ -139,7 +139,7 @@
           {
             "id": "sv",
             "params": {
-              "savePath": "out/03_result.png"
+              "savePath": "Examples/out/03_result.png"
             },
             "title": "图像保存",
             "type": "ImageSaveTool",

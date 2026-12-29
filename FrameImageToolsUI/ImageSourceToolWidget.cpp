@@ -2,6 +2,7 @@
 #include "ui_ImageSourceToolWidget.h"
 #include "ImageSourceTool.h"
 #include "FrameToolPlugin.h"
+#include "AppPath.h"
 
 #include <QFileDialog>
 #include <QFormLayout>
@@ -22,7 +23,8 @@ ImageSourceToolWidget::ImageSourceToolWidget(ImageSourceTool* tool, QWidget* par
 
     if (m_tool)
     {
-        ui->m_pathEdit->setText(QString::fromStdString(m_tool->imagePath()));
+        // 界面显示相对软件目录的写法；工具本体里始终是拼接好的绝对路径
+        ui->m_pathEdit->setText(vfpath::toRelative(QString::fromStdString(m_tool->imagePath())));
         connect(ui->m_browseBtn, &QPushButton::clicked, this, [this]() { browse(); });
         connect(ui->m_pathEdit, &QLineEdit::editingFinished, this, [this]() { applyToTool(); });
     }
@@ -35,15 +37,14 @@ ImageSourceToolWidget::~ImageSourceToolWidget()
 
 void ImageSourceToolWidget::browse()
 {
-    // 路径可能是相对工程目录的写法，对话框起始位置按解析后的实际路径给
-    const QString initial = QString::fromStdString(FrameToolBase::resolvePath(
-        m_tool ? m_tool->imagePath() : std::string()));
+    // 对话框起始位置按「软件目录 + 相对路径」展开后的实际路径给
+    const QString initial = vfpath::toAbsolute(ui->m_pathEdit->text());
     const QString f = QFileDialog::getOpenFileName(this, QString::fromUtf8("选择图像"), initial,
         QString::fromUtf8("图片 (*.png *.jpg *.jpeg *.bmp *.tif *.tiff)"));
     if (f.isEmpty())
         return;
 
-    ui->m_pathEdit->setText(f);
+    ui->m_pathEdit->setText(vfpath::toRelative(f));
     applyToTool();
 }
 
@@ -52,7 +53,8 @@ void ImageSourceToolWidget::applyToTool()
     if (!m_tool)
         return;
 
-    m_tool->setImagePath(ui->m_pathEdit->text().toStdString());
+    // UI 层拼接：相对路径按软件所在目录拼成绝对路径后交给工具本体读取
+    m_tool->setImagePath(vfpath::toAbsolute(ui->m_pathEdit->text()).toStdString());
     run(); // 图像源没有参数联动，改路径就直接重新读一遍
 }
 

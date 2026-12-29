@@ -303,6 +303,7 @@ void PointCloudDisplayDialog::applyColorMode(int mode)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setColorMode(mode);
+    PointCloudCanvas::displayPrefs().colorMode = mode;
 }
 
 void PointCloudDisplayDialog::applyPointSize(int v)
@@ -310,6 +311,7 @@ void PointCloudDisplayDialog::applyPointSize(int v)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setPointSize(v);
+    PointCloudCanvas::displayPrefs().pointSize = m_canvas->pointSize();
 }
 
 void PointCloudDisplayDialog::applyDisplayMode(int mode)
@@ -317,6 +319,7 @@ void PointCloudDisplayDialog::applyDisplayMode(int mode)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setDisplayMode(mode);
+    PointCloudCanvas::displayPrefs().displayMode = m_canvas->displayMode();
 }
 
 void PointCloudDisplayDialog::applyLod(double v)
@@ -324,6 +327,7 @@ void PointCloudDisplayDialog::applyLod(double v)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setLodThreshold(static_cast<float>(v));
+    PointCloudCanvas::displayPrefs().lodThreshold = m_canvas->lodThreshold();
 }
 
 void PointCloudDisplayDialog::applyRange(double low, double high)
@@ -333,6 +337,8 @@ void PointCloudDisplayDialog::applyRange(double low, double high)
     m_canvas->setColorRange(low, high);
     const double cl = m_canvas->colorLow();
     const double ch = m_canvas->colorHigh();
+    PointCloudCanvas::displayPrefs().colorLow = cl;
+    PointCloudCanvas::displayPrefs().colorHigh = ch;
     if (std::fabs(cl - ui->m_rampBar->low()) > 1e-6 || std::fabs(ch - ui->m_rampBar->high()) > 1e-6)
         ui->m_rampBar->setRange(cl, ch);
     updateRangeLabels();

@@ -32,7 +32,6 @@ void DepthToCloudTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult DepthToCloudTool::execute()
@@ -124,7 +123,6 @@ ToolResult DepthToCloudTool::execute(const std::map<std::string, NodeData>& in, 
 
     out["Output"] = FPointCloudPtr(cloud);
     out["PointCount"] = static_cast<int>(cloud->size());
-    out["ColorImage"] = cloudutil::renderColorImage(*cloud);
     return ToolResult::ToolOk;
 }
 

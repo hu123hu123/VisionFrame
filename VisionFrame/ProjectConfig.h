@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QDataStream>
+#include <QJsonObject>
 #include <QFile>
 #include <QDebug>
 #include "TaskItem.h"
@@ -26,6 +27,11 @@ public:
 
     QString projectName() const { return m_projectName; }
     void setProjectName(const QString& name) { m_projectName = name; }
+
+    // 界面设置（随工程保存）：主窗口布局/停靠面板状态 + 3D 显示偏好，存进 .vfproj 的 ui 字段。
+    // 纯 UI 数据，headless 运行时不参与、不影响算法。
+    const QJsonObject& uiState() const { return m_uiState; }
+    void setUiState(const QJsonObject& state) { m_uiState = state; }
     QString prefix() const { return m_prefix; }
 
     void loadConfig(const QString& configFilePath);   // 从文件加载配置
@@ -55,4 +61,5 @@ private:
 private:
     QString m_projectName;
     QString m_prefix = "vfProj";
+    QJsonObject m_uiState;
 };

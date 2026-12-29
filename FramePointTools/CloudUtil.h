@@ -52,11 +52,4 @@ PlaneModel fitPlaneRansac(const PclCloud& src, double distThreshold, int maxIter
 
 // Jet 色带映射：t∈[0,1] → RGB（与宿主点云视窗/高度图配色一致）。
 void jetColor(double t, uint8_t& r, uint8_t& g, uint8_t& b);
-
-// 伪彩图（俯视 XY 投影，CV_8UC3 BGR）：有点云颜色（rgb）用原色，否则按 Z 高度 Jet 色带。
-// 图像尺寸随点数与 XY 包围盒自适应（长边 96~512 px），深色背景。供 3D 结果交给「格式化」叠字。
-cv::Mat renderColorImage(const FPointCloud& cloud, int* outWidth = nullptr, int* outHeight = nullptr);
-
-// 给工具追加统一的 ColorImage(Image) 输出终端（3D 结果的伪彩图显示）。
-void addColorImagePort(std::vector<FTerminal>& ports);
 } // namespace cloudutil

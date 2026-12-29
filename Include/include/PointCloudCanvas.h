@@ -51,6 +51,23 @@ public:
     // 数据实际 Z 范围（供设置面板显示）
     void zRange(double& zmin, double& zmax) const { zmin = m_zMin; zmax = m_zMax; }
 
+    // ---- 显示偏好（进程级一份）：工程界面设置 ----
+    // 颜色模式/色带范围/显示方式/点大小/LOD 阈值/显示结果开关由显示设置弹窗与工具面板写入，
+    // 新画布自动沿用；工程保存/加载时整体写入 .vfproj 的 ui.pointCloud 字段。
+    struct DisplayPrefs
+    {
+        int    colorMode{ 2 };      // 0=高度色带 1=单色 2=原始颜色（无原始色时回退高度色带）
+        double colorLow{ 0.0 };
+        double colorHigh{ 1.0 };
+        int    displayMode{ 0 };    // 0=自动 1=仅面片 2=仅点
+        float  lodThreshold{ 1.2f };
+        int    pointSize{ 2 };
+        bool   showResult3D{ true };
+    };
+    static DisplayPrefs& displayPrefs();
+    // 更新全局显示偏好并应用到当前所有已存在画布（加载工程界面设置时调用）
+    static void applyDisplayPrefs(const DisplayPrefs& prefs);
+
     // 点云显示方式：自动面片/点 LOD、仅面片、仅点
     void setDisplayMode(int mode);
     int  displayMode() const { return m_displayMode; }
@@ -155,7 +172,7 @@ private:
     bool                      m_faceDirty{ false };
     CloudGraphics            m_graphics;
 
-    int      m_colorMode{ HeightColor };
+    int      m_colorMode{ SourceColor };
     int      m_pointSize{ 2 };
     int      m_displayMode{ AutoLOD };
     float    m_lodThreshold{ 1.2f };

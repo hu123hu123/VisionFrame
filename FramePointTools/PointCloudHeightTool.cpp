@@ -46,7 +46,6 @@ void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudHeightTool::execute()
@@ -118,7 +117,6 @@ ToolResult PointCloudHeightTool::execute(const std::map<std::string, NodeData>& 
         }
 
         out["Output"] = FPointCloudPtr(dst);
-        out["ColorImage"] = cloudutil::renderColorImage(*dst);
         out["MaxHeight"] = hmax;
         out["MinHeight"] = hmin;
         out["MeanHeight"] = n > 0 ? hsum / static_cast<double>(n) : 0.0;

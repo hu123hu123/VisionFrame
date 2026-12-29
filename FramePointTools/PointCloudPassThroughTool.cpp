@@ -35,7 +35,6 @@ void PointCloudPassThroughTool::GetTerminals(std::vector<FTerminal>& ports) cons
     removed.type = PinType::Int;
     removed.isInput = false;
     ports.push_back(removed);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudPassThroughTool::execute()
@@ -88,7 +87,6 @@ ToolResult PointCloudPassThroughTool::execute(const std::map<std::string, NodeDa
         out["Output"] = dst;
         out["PointCount"] = static_cast<int>(dst->size());
         out["RemovedCount"] = static_cast<int>(src->size() - dst->size());
-        out["ColorImage"] = cloudutil::renderColorImage(*dst);
         return ToolResult::ToolOk;
     }
     catch (const std::exception& e)

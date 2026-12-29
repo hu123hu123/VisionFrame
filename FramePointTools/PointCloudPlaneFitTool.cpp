@@ -36,7 +36,6 @@ void PointCloudPlaneFitTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudPlaneFitTool::execute()
@@ -66,7 +65,6 @@ ToolResult PointCloudPlaneFitTool::execute(const std::map<std::string, NodeData>
             m_lastError = "点云点数不足（至少 3 点才能拟合平面）";
             return ToolResult::ToolError;
         }
-        out["ColorImage"] = cloudutil::renderColorImage(*src);
         out["CenterX"] = fit.centroid[0];
         out["CenterY"] = fit.centroid[1];
         out["CenterZ"] = fit.centroid[2];

@@ -35,7 +35,6 @@ void PointCloudVoxelTool::GetTerminals(std::vector<FTerminal>& ports) const
     inCnt.type = PinType::Int;
     inCnt.isInput = false;
     ports.push_back(inCnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudVoxelTool::execute()
@@ -81,7 +80,6 @@ ToolResult PointCloudVoxelTool::execute(const std::map<std::string, NodeData>& i
         out["Output"] = dst;
         out["PointCount"] = static_cast<int>(dst->size());
         out["InputCount"] = static_cast<int>(src->size());
-        out["ColorImage"] = cloudutil::renderColorImage(*dst);
         return ToolResult::ToolOk;
     }
     catch (const std::exception& e)

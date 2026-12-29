@@ -10,6 +10,7 @@
 #include "PointCloudCanvas.h"
 #include "GraphicPropertyPage.h"
 #include "Frame3DGraphic.h"
+#include "AppPath.h"
 
 #include "PointCloudSourceTool.h"
 #include "PointCloudSaveTool.h"
@@ -143,8 +144,7 @@ PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
     loadFromTool();
     bindSignals();
     updateOutlierEnable();
-    if (m_kind == Kind::Registration)
-        setupRegistrationLayout();
+    setupUnifiedLayout();
 }
 
 PointCloudToolWidget::~PointCloudToolWidget()
@@ -233,83 +233,78 @@ QString regFormatValue(const NodeData& data)
 }
 } // namespace
 
-void PointCloudToolWidget::setupRegistrationLayout()
+void PointCloudToolWidget::setupUnifiedLayout()
 {
-    m_regTabs = new QTabBar(this);
-    m_regTabs->setObjectName(QStringLiteral("m_tabBar")); // 复用 2D 面板同一套经典页签样式
-    m_regTabs->setDrawBase(false);
-    m_regTabs->setExpanding(false);
-    m_regPages = new QStackedWidget(this);
-    m_regPages->setObjectName(QStringLiteral("m_pages")); // 复用 2D 面板页容器样式
-    m_regPages->setMinimumHeight(240);
+    m_mainTabs = new QTabBar(this);
+    m_mainTabs->setObjectName(QStringLiteral("m_tabBar")); // 复用 2D 面板同一套经典页签样式
+    m_mainTabs->setDrawBase(false);
+    m_mainTabs->setExpanding(false);
+    m_mainPages = new QStackedWidget(this);
+    m_mainPages->setObjectName(QStringLiteral("m_pages")); // 复用 2D 面板页容器样式
+    m_mainPages->setMinimumHeight(240);
 
-    // ---- 终端页 ----
-    auto* termPage = new QWidget(m_regPages);
-    auto* termLay = new QVBoxLayout(termPage);
-    termLay->setContentsMargins(4, 6, 4, 4);
-    termLay->setSpacing(6);
-    auto* termBtns = new QHBoxLayout;
-    termBtns->setSpacing(6);
-    auto* addTermBtn = new QPushButton(QString::fromUtf8("添加终端"), termPage);
-    auto* delTermBtn = new QPushButton(QString::fromUtf8("删除"), termPage);
-    auto* renameTermBtn = new QPushButton(QString::fromUtf8("重命名"), termPage);
-    termBtns->addWidget(addTermBtn);
-    termBtns->addWidget(delTermBtn);
-    termBtns->addWidget(renameTermBtn);
-    termBtns->addStretch(1);
-    termLay->addLayout(termBtns);
-
-    m_regTermTable = new QTableWidget(termPage);
-    m_regTermTable->setColumnCount(4);
-    m_regTermTable->setHorizontalHeaderLabels({ QString::fromUtf8("终端"), QString::fromUtf8("方向"),
-                                                QString::fromUtf8("类型"), QString::fromUtf8("值") });
-    m_regTermTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_regTermTable->setAlternatingRowColors(true);
-    m_regTermTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_regTermTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_regTermTable->verticalHeader()->setVisible(false);
-    m_regTermTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_regTermTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    termLay->addWidget(m_regTermTable, 1);
-    m_regPages->addWidget(termPage);
-    m_regTabs->addTab(QString::fromUtf8("终端"));
-
-    // ---- 配准参数页：复用现有 pageRegister ----
-    if (ui->m_stack && ui->pageRegister)
+    // ---- 设置页：参数页（原 m_stack）+ 3D 图形属性（模板框 / 3D 卡尺）----
+    m_settingsPage = new QWidget(m_mainPages);
+    auto* setLay = new QVBoxLayout(m_settingsPage);
+    setLay->setContentsMargins(0, 0, 0, 0);
+    setLay->setSpacing(4);
+    if (ui->paramLayout)
     {
-        ui->m_stack->removeWidget(ui->pageRegister);
-        m_regPages->addWidget(ui->pageRegister);
+        ui->paramLayout->removeWidget(ui->m_stack);
+        ui->paramLayout->removeWidget(ui->m_summary);
+        if (m_graphicBox)
+            ui->paramLayout->removeWidget(m_graphicBox);
     }
-    m_regTabs->addTab(QString::fromUtf8("配准参数"));
-
-    // ---- 模板框页：复用现有图形属性页 ----
+    ui->m_stack->setParent(m_settingsPage);
+    ui->m_stack->show();
+    setLay->addWidget(ui->m_stack, 1);
     if (m_graphicBox)
     {
-        for (QLabel* lb : m_graphicBox->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly))
+        m_graphicBox->setParent(m_settingsPage);
+        if (m_kind == Kind::Registration)
         {
-            if (lb->text() == QString::fromUtf8("图形"))
-                lb->setText(QString::fromUtf8("模板框"));
+            for (QLabel* lb : m_graphicBox->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly))
+                if (lb->text() == QString::fromUtf8("图形"))
+                    lb->setText(QString::fromUtf8("模板框"));
+            if (auto* gl = qobject_cast<QVBoxLayout*>(m_graphicBox->layout()))
+            {
+                auto* gHint = new QLabel(QString::fromUtf8(
+                    "在点云视窗拖动角点调整模板框；选中图形后拖动中心三色旋转轴可绕轴旋转；"
+                    "连接 Template 终端时取框内点作为模板。"), m_graphicBox);
+                gHint->setWordWrap(true);
+                gHint->setStyleSheet(QStringLiteral("color:#777;"));
+                gl->addWidget(gHint);
+                gl->addStretch(1);
+            }
         }
-        if (auto* gl = qobject_cast<QVBoxLayout*>(m_graphicBox->layout()))
-        {
-            auto* gHint = new QLabel(QString::fromUtf8(
-                "在点云视窗拖动角点调整模板框；选中图形后拖动中心三色旋转轴可绕轴旋转；"
-                "连接 Template 终端时取框内点作为模板。"), m_graphicBox);
-            gHint->setWordWrap(true);
-            gHint->setStyleSheet(QStringLiteral("color:#777;"));
-            gl->addWidget(gHint);
-            gl->addStretch(1);
-        }
-        m_regPages->addWidget(m_graphicBox);
+        setLay->addWidget(m_graphicBox, 0);
     }
-    m_regTabs->addTab(QString::fromUtf8("模板框"));
+    m_mainPages->addWidget(m_settingsPage);
+    m_mainTabs->addTab(QString::fromUtf8("设置"));
 
-    // ---- 结果页 ----
-    auto* resPage = new QWidget(m_regPages);
-    auto* resLay = new QVBoxLayout(resPage);
+    // ---- 结果页：通用输出结果表 / 模板匹配 9 列位姿表 + 输出摘要 ----
+    m_resultPage = new QWidget(m_mainPages);
+    auto* resLay = new QVBoxLayout(m_resultPage);
     resLay->setContentsMargins(4, 6, 4, 4);
     resLay->setSpacing(6);
-    m_regResultTable = new QTableWidget(resPage);
+    m_resultInfo = new QLabel(QString::fromUtf8("尚未执行：点「运行」后在此查看结果。"), m_resultPage);
+    m_resultInfo->setWordWrap(true);
+    m_resultInfo->setStyleSheet(QStringLiteral("color:#555;"));
+    resLay->addWidget(m_resultInfo);
+
+    m_resultTable = new QTableWidget(m_resultPage);
+    m_resultTable->setColumnCount(3);
+    m_resultTable->setHorizontalHeaderLabels({ QString::fromUtf8("输出"), QString::fromUtf8("类型"),
+                                               QString::fromUtf8("值") });
+    m_resultTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_resultTable->setAlternatingRowColors(true);
+    m_resultTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_resultTable->verticalHeader()->setVisible(false);
+    m_resultTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_resultTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    resLay->addWidget(m_resultTable, 1);
+
+    m_regResultTable = new QTableWidget(m_resultPage);
     m_regResultTable->setColumnCount(9);
     m_regResultTable->setHorizontalHeaderLabels({
         QStringLiteral("#"), QString::fromUtf8("收敛"), QString::fromUtf8("分数"),
@@ -320,42 +315,88 @@ void PointCloudToolWidget::setupRegistrationLayout()
     m_regResultTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_regResultTable->verticalHeader()->setVisible(false);
     m_regResultTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_regResultTable->setVisible(false);
     resLay->addWidget(m_regResultTable, 1);
+
     m_regResultStatus = new QLabel(QString::fromUtf8(
-        "运行后显示 3D 模板匹配结果（位姿为模板在实测坐标系中的位置）。"), resPage);
+        "运行后显示 3D 模板匹配结果（位姿为模板在实测坐标系中的位置）。"), m_resultPage);
     m_regResultStatus->setWordWrap(true);
     m_regResultStatus->setStyleSheet(QStringLiteral("color:#666;"));
+    m_regResultStatus->setVisible(false);
     resLay->addWidget(m_regResultStatus);
-    m_regPages->addWidget(resPage);
-    m_regTabs->addTab(QString::fromUtf8("结果"));
 
-    // 用页签栏替换原来的单页参数堆栈
-    if (auto* pl = qobject_cast<QVBoxLayout*>(ui->m_paramPanel->layout()))
+    if (ui->m_summary)
     {
-        const int idx = pl->indexOf(ui->m_stack);
-        const int at = idx >= 0 ? idx : 0;
-        pl->insertWidget(at, m_regTabs);
-        pl->insertWidget(at + 1, m_regPages, 1);
-        pl->setStretchFactor(m_regPages, 1);
+        ui->m_summary->setParent(m_resultPage);
+        ui->m_summary->setWordWrap(true);
+        resLay->addWidget(ui->m_summary, 0);
     }
-    ui->m_stack->hide();
-    ui->m_summary->hide();
-    connect(m_regTabs, &QTabBar::currentChanged, m_regPages, &QStackedWidget::setCurrentIndex);
-    m_regTabs->setCurrentIndex(1); // 默认停在「配准参数」
+    m_mainPages->addWidget(m_resultPage);
+    m_mainTabs->addTab(QString::fromUtf8("结果"));
 
-    // 工具栏「显示结果」：与 2D 模板匹配一致
+    // ---- 终端页（与 2D 面板一致：添加恢复 / 删除 / 重命名）----
+    m_termPage = new QWidget(m_mainPages);
+    auto* termLay = new QVBoxLayout(m_termPage);
+    termLay->setContentsMargins(4, 6, 4, 4);
+    termLay->setSpacing(6);
+    auto* termBtns = new QHBoxLayout;
+    termBtns->setSpacing(6);
+    auto* addTermBtn = new QPushButton(QString::fromUtf8("添加终端"), m_termPage);
+    auto* delTermBtn = new QPushButton(QString::fromUtf8("删除"), m_termPage);
+    auto* renameTermBtn = new QPushButton(QString::fromUtf8("重命名"), m_termPage);
+    termBtns->addWidget(addTermBtn);
+    termBtns->addWidget(delTermBtn);
+    termBtns->addWidget(renameTermBtn);
+    termBtns->addStretch(1);
+    termLay->addLayout(termBtns);
+
+    m_termTable = new QTableWidget(m_termPage);
+    m_termTable->setColumnCount(4);
+    m_termTable->setHorizontalHeaderLabels({ QString::fromUtf8("终端"), QString::fromUtf8("方向"),
+                                             QString::fromUtf8("类型"), QString::fromUtf8("值") });
+    m_termTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_termTable->setAlternatingRowColors(true);
+    m_termTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_termTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_termTable->verticalHeader()->setVisible(false);
+    m_termTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_termTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    termLay->addWidget(m_termTable, 1);
+    m_mainPages->addWidget(m_termPage);
+    m_mainTabs->addTab(QString::fromUtf8("终端"));
+
+    // 用统一页签替换原来的单页参数堆栈
+    if (ui->paramLayout)
+    {
+        ui->paramLayout->insertWidget(0, m_mainTabs);
+        ui->paramLayout->insertWidget(1, m_mainPages, 1);
+        ui->paramLayout->setStretchFactor(m_mainPages, 1);
+    }
+    connect(m_mainTabs, &QTabBar::currentChanged, m_mainPages, &QStackedWidget::setCurrentIndex);
+    connect(m_mainTabs, &QTabBar::currentChanged, this, [this](int idx) {
+        if (idx == 1)
+            refreshResultTable();
+        else if (idx == 2)
+            refreshTerminalPage();
+    });
+    m_mainTabs->setCurrentIndex(0); // 默认停在「设置」
+
+    // 顶部「显示结果」开关（统一所有 3D 工具；偏好随工程保存）
     m_showResultCheck = new QCheckBox(QString::fromUtf8("显示结果"), this);
-    m_showResultCheck->setChecked(true);
-    m_showResultCheck->setToolTip(QString::fromUtf8("在点云视窗叠加结果图形（位姿标签等）"));
+    m_showResultCheck->setToolTip(QString::fromUtf8("在点云视窗叠加结果图形（位姿标签 / 拟合中心等）"));
+    m_showResultCheck->setChecked(PointCloudCanvas::displayPrefs().showResult3D);
     if (auto* toolLay = qobject_cast<QHBoxLayout*>(ui->m_toolbar->layout()))
     {
         const int at = toolLay->indexOf(ui->m_runBtn);
         toolLay->insertWidget(at >= 0 ? at + 1 : 0, m_showResultCheck);
     }
     connect(m_showResultCheck, &QCheckBox::toggled, this, [this](bool on) {
+        PointCloudCanvas::displayPrefs().showResult3D = on;
         if (ui->m_cloudView && ui->m_cloudView->canvas())
             ui->m_cloudView->canvas()->setShowResult3D(on);
     });
+    if (ui->m_cloudView && ui->m_cloudView->canvas())
+        ui->m_cloudView->canvas()->setShowResult3D(m_showResultCheck->isChecked());
 
     // 终端页按钮：添加（恢复被删终端）/ 删除 / 重命名
     connect(addTermBtn, &QPushButton::clicked, this, [this]() {
@@ -365,10 +406,7 @@ void PointCloudToolWidget::setupRegistrationLayout()
         std::vector<std::string> pins;
         std::vector<PortInfo> all = m_host->allPorts();
         if (all.empty())
-        {
-            // 宿主不提供全量终端时，用当前生效终端兜底（暂不支持恢复）
             all = m_host->ports();
-        }
         const std::vector<PortInfo> active = m_host->ports();
         for (const PortInfo& p : all)
         {
@@ -402,10 +440,10 @@ void PointCloudToolWidget::setupRegistrationLayout()
         refreshTerminalPage();
     });
     connect(delTermBtn, &QPushButton::clicked, this, [this]() {
-        if (!m_host || !m_regTermTable)
+        if (!m_host || !m_termTable)
             return;
-        const int row = m_regTermTable->currentRow();
-        const QTableWidgetItem* item = row >= 0 ? m_regTermTable->item(row, 0) : nullptr;
+        const int row = m_termTable->currentRow();
+        const QTableWidgetItem* item = row >= 0 ? m_termTable->item(row, 0) : nullptr;
         if (!item)
             return;
         const QString pin = item->data(Qt::UserRole).toString();
@@ -415,10 +453,10 @@ void PointCloudToolWidget::setupRegistrationLayout()
         refreshTerminalPage();
     });
     connect(renameTermBtn, &QPushButton::clicked, this, [this]() {
-        if (!m_host || !m_regTermTable)
+        if (!m_host || !m_termTable)
             return;
-        const int row = m_regTermTable->currentRow();
-        const QTableWidgetItem* item = row >= 0 ? m_regTermTable->item(row, 0) : nullptr;
+        const int row = m_termTable->currentRow();
+        const QTableWidgetItem* item = row >= 0 ? m_termTable->item(row, 0) : nullptr;
         if (!item)
             return;
         const QString pin = item->data(Qt::UserRole).toString();
@@ -435,13 +473,13 @@ void PointCloudToolWidget::setupRegistrationLayout()
         refreshTerminalPage();
     });
 
+    refreshResultTable();
     refreshTerminalPage();
-    refreshRegistrationResult();
 }
 
 void PointCloudToolWidget::refreshTerminalPage()
 {
-    if (!m_regTermTable || !m_tool)
+    if (!m_termTable || !m_tool)
         return;
 
     std::vector<PortInfo> infos;
@@ -463,7 +501,7 @@ void PointCloudToolWidget::refreshTerminalPage()
         }
     }
 
-    m_regTermTable->setRowCount(static_cast<int>(infos.size()));
+    m_termTable->setRowCount(static_cast<int>(infos.size()));
     for (int row = 0; row < static_cast<int>(infos.size()); ++row)
     {
         const PortInfo& info = infos[row];
@@ -477,16 +515,16 @@ void PointCloudToolWidget::refreshTerminalPage()
         nameItem->setData(Qt::UserRole, QString::fromStdString(info.name));
         nameItem->setToolTip(QStringLiteral("%1.%2").arg(QString::fromStdString(m_tool->ToolName()),
                                                          QString::fromStdString(info.name)));
-        m_regTermTable->setItem(row, 0, nameItem);
-        m_regTermTable->setItem(row, 1, new QTableWidgetItem(info.isInput ? QString::fromUtf8("输入")
+        m_termTable->setItem(row, 0, nameItem);
+        m_termTable->setItem(row, 1, new QTableWidgetItem(info.isInput ? QString::fromUtf8("输入")
                                                                           : QString::fromUtf8("输出")));
         auto* typeItem = new QTableWidgetItem(regPinTypeName(static_cast<PinType>(info.type)));
         typeItem->setForeground(regPinTypeColor(static_cast<PinType>(info.type)));
-        m_regTermTable->setItem(row, 2, typeItem);
+        m_termTable->setItem(row, 2, typeItem);
         auto* valItem = new QTableWidgetItem(
             !m_host ? QStringLiteral("—") : (hasValue ? regFormatValue(data) : QString::fromUtf8("（无值）")));
         valItem->setForeground(hasValue ? QColor(0x1f, 0x7a, 0x3d) : QColor(0x88, 0x88, 0x88));
-        m_regTermTable->setItem(row, 3, valItem);
+        m_termTable->setItem(row, 3, valItem);
     }
 }
 
@@ -569,6 +607,92 @@ void PointCloudToolWidget::refreshRegistrationResult()
         setStatus(QString::fromUtf8("配准未收敛：可调大最大对应点距离或减小体素边长后重试。"), true);
 }
 
+void PointCloudToolWidget::refreshResultTable()
+{
+    if (!m_tool || !m_resultTable || !m_resultInfo)
+        return;
+
+    if (m_kind == Kind::Registration)
+    {
+        refreshRegistrationResult();
+        m_resultTable->setVisible(false);
+        m_regResultTable->setVisible(true);
+        m_regResultStatus->setVisible(true);
+    }
+    else
+    {
+        m_resultTable->setVisible(true);
+        m_regResultTable->setVisible(false);
+        m_regResultStatus->setVisible(false);
+
+        std::vector<FTerminal> ports;
+        m_tool->GetTerminals(ports);
+        std::vector<FTerminal> outs;
+        for (const FTerminal& p : ports)
+            if (!p.isInput)
+                outs.push_back(p);
+        m_resultTable->setRowCount(static_cast<int>(outs.size()));
+        for (int row = 0; row < static_cast<int>(outs.size()); ++row)
+        {
+            const FTerminal& p = outs[row];
+            auto* nameItem = new QTableWidgetItem(QString::fromStdString(p.name));
+            nameItem->setToolTip(QStringLiteral("%1.%2").arg(QString::fromStdString(m_tool->ToolName()),
+                                                             QString::fromStdString(p.name)));
+            m_resultTable->setItem(row, 0, nameItem);
+            auto* typeItem = new QTableWidgetItem(regPinTypeName(p.type));
+            typeItem->setForeground(regPinTypeColor(p.type));
+            m_resultTable->setItem(row, 1, typeItem);
+            NodeData data;
+            const bool has = m_host && m_host->fetchOutput(p.name, &data);
+            auto* valItem = new QTableWidgetItem(
+                has ? regFormatValue(data) : (m_host ? QString::fromUtf8("（无值）") : QStringLiteral("—")));
+            valItem->setForeground(has ? QColor(0x1f, 0x7a, 0x3d) : QColor(0x88, 0x88, 0x88));
+            m_resultTable->setItem(row, 2, valItem);
+        }
+    }
+
+    // 输出摘要（读取/滤波/变换等工具：点数 + XYZ 范围 + 是否带颜色；对标 VisionPro 结果页）
+    QString info;
+    if (!m_host)
+        info = QString::fromUtf8("未连接流程：连接后运行可查看结果。");
+    else
+    {
+        std::vector<FTerminal> ports;
+        m_tool->GetTerminals(ports);
+        for (const FTerminal& p : ports)
+        {
+            if (p.isInput)
+                continue;
+            NodeData data;
+            if (!m_host->fetchOutput(p.name, &data))
+                continue;
+            const auto* c = std::any_cast<FPointCloudPtr>(&data);
+            if (!c || !*c || (*c)->empty())
+                continue;
+            const FPointCloud& cloud = **c;
+            double xmin = 1e300, xmax = -1e300, ymin = 1e300, ymax = -1e300, zmin = 1e300, zmax = -1e300;
+            const size_t cn = cloud.size();
+            for (size_t i = 0; i < cn; ++i)
+            {
+                const double x = cloud.x(i), y = cloud.y(i), z = cloud.z(i);
+                xmin = std::min(xmin, x); xmax = std::max(xmax, x);
+                ymin = std::min(ymin, y); ymax = std::max(ymax, y);
+                zmin = std::min(zmin, z); zmax = std::max(zmax, z);
+            }
+            info = QString::fromUtf8("输出点云：%1 点    X [%2, %3]    Y [%4, %5]    Z [%6, %7]    颜色：%8")
+                       .arg(qulonglong(cn))
+                       .arg(xmin, 0, 'f', 4).arg(xmax, 0, 'f', 4)
+                       .arg(ymin, 0, 'f', 4).arg(ymax, 0, 'f', 4)
+                       .arg(zmin, 0, 'f', 4).arg(zmax, 0, 'f', 4)
+                       .arg(cloud.hasRgb() ? QString::fromUtf8("原始颜色") : QString::fromUtf8("无"));
+            break;
+        }
+        if (info.isEmpty())
+            info = QString::fromUtf8("尚未执行：点「运行」后在「输出」「值」列查看结果。");
+    }
+    m_resultInfo->setText(info);
+}
+
 void PointCloudToolWidget::setupPages()
 {
     QWidget* page = ui->pageMerge;
@@ -603,6 +727,11 @@ void PointCloudToolWidget::setupPages()
         break;
     case Kind::Height:
         page = ui->pageHeight;
+        // 伪彩图已移除：minZ/maxZ 只用于伪彩上色，不再需要（隐藏，高度数据本身就有 MinZ/MaxZ 输出）
+        ui->minZLabel->hide();
+        ui->m_minZSpin->hide();
+        ui->maxZLabel->hide();
+        ui->m_maxZSpin->hide();
         break;
     case Kind::PlaneSeg:
         page = ui->pagePlaneSeg;
@@ -733,8 +862,6 @@ void PointCloudToolWidget::setupRanges()
     setupInt(ui->m_stepSpin, 1, 64, 1);
     // 高度图（点云转高度图）
     setupDouble(ui->m_resolutionSpin, 0.00001, 1.0, 5, 0.001, QString::fromUtf8(" m/px"));
-    setupDouble(ui->m_minZSpin, -10000.0, 10000.0, 4, 0.01, m);
-    setupDouble(ui->m_maxZSpin, -10000.0, 10000.0, 4, 0.01, m);
     // 平面分割
     setupDouble(ui->m_planeSegThreshSpin, 0.0001, 10.0, 4, 0.001, m);
     setupInt(ui->m_planeSegIterSpin, 1, 100000, 100);
@@ -774,10 +901,10 @@ void PointCloudToolWidget::loadFromTool()
         switch (m_kind)
         {
         case Kind::Source:
-            ui->m_pathEdit->setText(QString::fromStdString(static_cast<PointCloudSourceTool*>(m_tool)->path()));
+            ui->m_pathEdit->setText(vfpath::toRelative(QString::fromStdString(static_cast<PointCloudSourceTool*>(m_tool)->path())));
             break;
         case Kind::Save:
-            ui->m_pathEdit->setText(QString::fromStdString(static_cast<PointCloudSaveTool*>(m_tool)->path()));
+            ui->m_pathEdit->setText(vfpath::toRelative(QString::fromStdString(static_cast<PointCloudSaveTool*>(m_tool)->path())));
             break;
         case Kind::Transform:
         {
@@ -831,8 +958,6 @@ void PointCloudToolWidget::loadFromTool()
         {
             auto* t = static_cast<CloudToHeightTool*>(m_tool);
             ui->m_resolutionSpin->setValue(t->resolution());
-            ui->m_minZSpin->setValue(t->minZ());
-            ui->m_maxZSpin->setValue(t->maxZ());
             break;
         }
         case Kind::PlaneSeg:
@@ -873,7 +998,7 @@ void PointCloudToolWidget::loadFromTool()
         case Kind::Registration:
         {
             auto* t = static_cast<PointCloudRegistrationTool*>(m_tool);
-            ui->m_tplPathEdit->setText(QString::fromStdString(t->templatePath()));
+            ui->m_tplPathEdit->setText(vfpath::toRelative(QString::fromStdString(t->templatePath())));
             ui->m_regLeafSpin->setValue(t->leafSize());
             ui->m_regNormalRSpin->setValue(t->normalRadius());
             ui->m_regFpfhRSpin->setValue(t->fpfhRadius());
@@ -959,8 +1084,6 @@ void PointCloudToolWidget::applyFromWidgets()
     {
         auto* t = static_cast<CloudToHeightTool*>(m_tool);
         t->setResolution(ui->m_resolutionSpin->value());
-        t->setMinZ(ui->m_minZSpin->value());
-        t->setMaxZ(ui->m_maxZSpin->value());
         break;
     }
     case Kind::PlaneSeg:
@@ -999,7 +1122,7 @@ void PointCloudToolWidget::applyFromWidgets()
     case Kind::Registration:
     {
         auto* t = static_cast<PointCloudRegistrationTool*>(m_tool);
-        t->setTemplatePath(ui->m_tplPathEdit->text().toStdString());
+        t->setTemplatePath(vfpath::toAbsolute(ui->m_tplPathEdit->text()).toStdString());
         t->setLeafSize(ui->m_regLeafSpin->value());
         t->setNormalRadius(ui->m_regNormalRSpin->value());
         t->setFpfhRadius(ui->m_regFpfhRSpin->value());
@@ -1115,7 +1238,7 @@ void PointCloudToolWidget::bindSignals()
         connect(ui->m_stepSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, onInt);
         break;
     case Kind::Height:
-        for (QDoubleSpinBox* s : { ui->m_resolutionSpin, ui->m_minZSpin, ui->m_maxZSpin })
+        for (QDoubleSpinBox* s : { ui->m_resolutionSpin })
             connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
         break;
     case Kind::PlaneSeg:
@@ -1178,8 +1301,8 @@ void PointCloudToolWidget::browsePath()
 {
     const QString filter = QString::fromUtf8("点云文件 (*.pcd *.ply *.xyz *.txt);;所有文件 (*)");
     QLineEdit* edit = (m_kind == Kind::Registration) ? ui->m_tplPathEdit : ui->m_pathEdit;
-    // 相对路径按工程目录解析后再作为对话框起始位置
-    const QString initial = QString::fromStdString(FrameToolBase::resolvePath(edit->text().toStdString()));
+    // 对话框起始位置按「软件目录 + 相对路径」展开后的实际路径给
+    const QString initial = vfpath::toAbsolute(edit->text());
     QString path;
     if (m_kind == Kind::Save)
         path = QFileDialog::getSaveFileName(this, QString::fromUtf8("保存点云"), initial, filter);
@@ -1189,7 +1312,7 @@ void PointCloudToolWidget::browsePath()
         path = QFileDialog::getOpenFileName(this, QString::fromUtf8("选择点云文件"), initial, filter);
     if (path.isEmpty())
         return;
-    edit->setText(path);
+    edit->setText(vfpath::toRelative(path));
     applyPath(m_kind == Kind::Source || m_kind == Kind::Registration);
 }
 
@@ -1197,13 +1320,14 @@ void PointCloudToolWidget::applyPath(bool autoRun)
 {
     if (!m_tool)
         return;
-    const std::string path = ui->m_pathEdit->text().toStdString();
+    // UI 层拼接：相对路径按软件所在目录拼成绝对路径后交给工具本体读取/保存
+    const std::string path = vfpath::toAbsolute(ui->m_pathEdit->text()).toStdString();
     if (m_kind == Kind::Source)
         static_cast<PointCloudSourceTool*>(m_tool)->setPath(path);
     else if (m_kind == Kind::Save)
         static_cast<PointCloudSaveTool*>(m_tool)->setPath(path);
     else if (m_kind == Kind::Registration)
-        static_cast<PointCloudRegistrationTool*>(m_tool)->setTemplatePath(ui->m_tplPathEdit->text().toStdString());
+        static_cast<PointCloudRegistrationTool*>(m_tool)->setTemplatePath(vfpath::toAbsolute(ui->m_tplPathEdit->text()).toStdString());
 
     if (autoRun)
         autoRunIfReady();
@@ -1224,22 +1348,18 @@ void PointCloudToolWidget::setHost(IToolEditorHost* host)
         showStatus(QString::fromUtf8("就绪"));
     refreshSummary();
     updateDisplay();
+    // 读取工具对齐 VisionPro 文件工具：打开面板即按当前路径读取并在 3D 视窗显示
+    if (m_kind == Kind::Source && !ui->m_pathEdit->text().trimmed().isEmpty())
+        run();
 }
 
 void PointCloudToolWidget::setReadOnly(bool readOnly)
 {
-    // 3D 模板匹配对齐 2D 面板：只禁参数页与模板框页，结果页、终端页仍可查看
-    if (m_kind == Kind::Registration && m_regPages)
-    {
-        for (int i = 0; i < m_regPages->count(); ++i)
-        {
-            QWidget* pg = m_regPages->widget(i);
-            if (pg && (i == 1 || i == 2))
-                pg->setEnabled(!readOnly);
-        }
-        return;
-    }
-    setEnabled(!readOnly);
+    // 对齐 2D 面板：只禁「设置」页（参数与图形），结果页、终端页仍可查看
+    if (m_settingsPage)
+        m_settingsPage->setEnabled(!readOnly);
+    else
+        setEnabled(!readOnly);
 }
 
 void PointCloudToolWidget::showStatus(const QString& text, bool error)
@@ -1346,11 +1466,8 @@ void PointCloudToolWidget::refreshSummary()
     ui->m_summary->setText(parts.isEmpty() ? QString::fromUtf8("（尚无输出）")
                                            : parts.join(QStringLiteral("    ")));
 
-    if (m_kind == Kind::Registration)
-    {
-        refreshTerminalPage();
-        refreshRegistrationResult();
-    }
+    refreshResultTable();
+    refreshTerminalPage();
 }
 
 void PointCloudToolWidget::refreshRecordCombo()
@@ -1426,21 +1543,17 @@ void PointCloudToolWidget::refreshRecordCombo()
         const auto* m = std::any_cast<cv::Mat>(&d);
         return m && !m->empty();
     };
-    // 图像记录优先取 ColorImage（伪彩图），其余取第一条有数据的图像
+    // 第一条有数据的图像记录（3D 工具已不再输出伪彩图，图像记录只剩高度图等数据输出）
     auto firstImage = [&](bool isInput, bool requireData) -> int {
-        int fallback = -1;
         for (int i = 0; i < n; ++i)
         {
             if (recs[i].isInput != isInput || recs[i].isCloud)
                 continue;
             if (requireData && !hasImage(recs[i]))
                 continue;
-            if (recs[i].pin == QLatin1String("ColorImage"))
-                return i;
-            if (fallback < 0)
-                fallback = i;
+            return i;
         }
-        return fallback;
+        return -1;
     };
     auto firstCloud = [&](bool isInput, bool requireData) -> int {
         for (int i = 0; i < n; ++i)
@@ -1455,23 +1568,11 @@ void PointCloudToolWidget::refreshRecordCombo()
         pick = findRec(prevPin, prevInput);
     if (pick < 0)
     {
-        // 默认记录优先级沿用原显示策略：
-        //   点云转高度图：输出图像（ColorImage）→ 输出点云 → 输入点云 → 输入图像
-        //   其它工具：    输出点云 → 输入点云 → 输出图像 → 输入图像
-        if (m_kind == Kind::Height)
-        {
-            pick = firstImage(false, true);
-            if (pick < 0) pick = firstCloud(false, true);
-            if (pick < 0) pick = firstCloud(true, true);
-            if (pick < 0) pick = firstImage(true, true);
-        }
-        else
-        {
-            pick = firstCloud(false, true);
-            if (pick < 0) pick = firstCloud(true, true);
-            if (pick < 0) pick = firstImage(false, true);
-            if (pick < 0) pick = firstImage(true, true);
-        }
+        // 默认记录优先级：输出点云 → 输入点云 → 输出图像（高度图等）→ 输入图像
+        pick = firstCloud(false, true);
+        if (pick < 0) pick = firstCloud(true, true);
+        if (pick < 0) pick = firstImage(false, true);
+        if (pick < 0) pick = firstImage(true, true);
         // 全部暂无数据：退回第一条输出记录（其次第一条记录）
         if (pick < 0)
             for (int i = 0; i < n; ++i)
@@ -1519,8 +1620,7 @@ void PointCloudToolWidget::updateDisplay()
     if (showCloud)
     {
         ui->m_displayStack->setCurrentWidget(ui->m_cloudView);
-        // 带颜色（高度着色/比对红绿）的点云直接按原始颜色显示，否则用高度色带
-        ui->m_cloudView->setColorMode(showCloud->hasRgb() ? 2 : 0);
+        // 颜色模式沿用界面显示偏好（默认「原始颜色」：无原色点云自动回退高度色带），不被切记录覆盖
         ui->m_cloudView->setCloud(showCloud);
         if (m_kind == Kind::Registration)
             static_cast<PointCloudRegistrationTool*>(m_tool)->alignBoxToCloud(*showCloud);

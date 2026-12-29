@@ -22,7 +22,6 @@ void PointCloudSourceTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudSourceTool::execute()
@@ -43,7 +42,7 @@ ToolResult PointCloudSourceTool::execute(const std::map<std::string, NodeData>&,
 
     auto cloud = std::make_shared<FPointCloud>();
     std::string err;
-    if (!cloudio::load(FrameToolBase::resolvePath(m_path), *cloud, err))
+    if (!cloudio::load(m_path, *cloud, err))
     {
         m_lastError = err;
         return ToolResult::ToolError;
@@ -51,7 +50,6 @@ ToolResult PointCloudSourceTool::execute(const std::map<std::string, NodeData>&,
 
     out["Output"] = FPointCloudPtr(cloud);
     out["PointCount"] = static_cast<int>(cloud->size());
-    out["ColorImage"] = cloudutil::renderColorImage(*cloud);
     return ToolResult::ToolOk;
 }
 

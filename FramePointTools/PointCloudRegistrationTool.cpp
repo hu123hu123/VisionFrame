@@ -136,7 +136,6 @@ void PointCloudRegistrationTool::GetTerminals(std::vector<FTerminal>& ports) con
     conv.type = PinType::Bool;
     conv.isInput = false;
     ports.push_back(conv);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudRegistrationTool::execute()
@@ -200,7 +199,7 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         else
         {
             std::string err;
-            if (!cloudio::load(FrameToolBase::resolvePath(m_templatePath), *tplCloud, err))
+            if (!cloudio::load(m_templatePath, *tplCloud, err))
             {
                 m_lastError = "模板加载失败：" + err;
                 return ToolResult::ToolError;
@@ -303,7 +302,6 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         const double poseY = static_cast<double>(Tinv(1, 3));
         const double poseZ = static_cast<double>(Tinv(2, 3));
         out["Output"] = outCloud;
-        out["ColorImage"] = cloudutil::renderColorImage(*outCloud);
         out["PoseX"] = poseX;
         out["PoseY"] = poseY;
         out["PoseZ"] = poseZ;

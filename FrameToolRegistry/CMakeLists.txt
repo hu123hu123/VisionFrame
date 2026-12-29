@@ -6,6 +6,7 @@ add_library(FrameToolRegistry SHARED
     FrameToolRegistryExport.h
     FrameToolPlugin.h
     ToolFactory.cpp  ToolFactory.h
+    AppPath.cpp  AppPath.h
     ToolEditorFactory.cpp  ToolEditorFactory.h
     ToolEditorHost.cpp  ToolEditorHost.h
 )

@@ -36,7 +36,6 @@ void PointCloudDistanceTool::GetTerminals(std::vector<FTerminal>& ports) const
     cnt.type = PinType::Int;
     cnt.isInput = false;
     ports.push_back(cnt);
-    cloudutil::addColorImagePort(ports);
 }
 
 ToolResult PointCloudDistanceTool::execute()
@@ -85,7 +84,6 @@ ToolResult PointCloudDistanceTool::execute(const std::map<std::string, NodeData>
             sum += d;
         }
         const size_t n = aPcl->size();
-        out["ColorImage"] = cloudutil::renderColorImage(*a);
         out["MinDistance"] = n ? mn : 0.0;
         out["MaxDistance"] = n ? mx : 0.0;
         out["MeanDistance"] = n ? sum / static_cast<double>(n) : 0.0;

@@ -76,16 +76,17 @@ private:
     void run();
     void refreshSummary();
     // 记录下拉 + 显示窗口：列出输入/输出的点云与图像终端（记录），按所选记录显示；
-    // 未手动选择时按「输出点云 → 输入点云 → 输出图像(优先 ColorImage) → 输入图像」挑默认记录
+    // 未手动选择时按「输出点云 → 输入点云 → 输出图像 → 输入图像」挑默认记录
     void refreshRecordCombo();
     void updateDisplay();
     void autoRunIfReady();
     void showStatus(const QString& text, bool error = false);
     void sync3DGraphics();       // 把工具的 3D 图形同步到点云画布与参数栏内嵌图形页
 
-    // ---- 3D 模板匹配面板（与 2D 模板匹配一致：页签 + 结果表 + 终端页）----
-    void setupRegistrationLayout();
+    // ---- 统一 VisionPro 风格页签：设置 / 结果 / 终端 ----
+    void setupUnifiedLayout();
     void refreshRegistrationResult();
+    void refreshResultTable();
     void refreshTerminalPage();
 
     Ui::PointCloudToolWidget* ui{ nullptr };
@@ -97,10 +98,17 @@ private:
     GraphicPropertyPage*      m_graphicPage{ nullptr };
     QWidget*                  m_graphicBox{ nullptr };
 
-    // 3D 模板匹配专用控件（其它工具为 nullptr）
-    QTabBar*        m_regTabs{ nullptr };
-    QStackedWidget* m_regPages{ nullptr };
-    QTableWidget*   m_regTermTable{ nullptr };
+    // VisionPro 风格页签（所有 3D 工具共用）：设置（参数页 + 图形属性）/ 结果 / 终端
+    QTabBar*        m_mainTabs{ nullptr };
+    QStackedWidget* m_mainPages{ nullptr };
+    QWidget*        m_settingsPage{ nullptr };
+    QWidget*        m_resultPage{ nullptr };
+    QWidget*        m_termPage{ nullptr };
+    QTableWidget*   m_resultTable{ nullptr };   // 通用输出结果表（输出 / 类型 / 值）
+    QLabel*         m_resultInfo{ nullptr };    // 输出摘要（点云点数、XYZ 范围、颜色）
+    QTableWidget*   m_termTable{ nullptr };     // 终端表（终端 / 方向 / 类型 / 值）
+
+    // 3D 模板匹配专用结果表（其它工具隐藏）
     QTableWidget*   m_regResultTable{ nullptr };
     QLabel*         m_regResultStatus{ nullptr };
     QCheckBox*      m_showResultCheck{ nullptr };

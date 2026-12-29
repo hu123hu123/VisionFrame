@@ -723,7 +723,7 @@
              <item>
               <widget class="QLabel" name="heightHint">
                <property name="text">
-                <string>按 XY 俯视栅格化，每格取最高点：HeightImage 为 CV_32F（米），ColorImage 为伪彩图。伪彩上下限保持 0/0 时自动取点云 Z 范围。</string>
+                <string>按 XY 俯视栅格化，每格取最高点：HeightImage 为 CV_32F（米）。不输出伪彩图，表面直接在 3D 视窗查看。</string>
                </property>
                <property name="wordWrap">
                 <bool>true</bool>
@@ -1504,7 +1504,7 @@
               </sizepolicy>
              </property>
              <property name="toolTip">
-              <string>选择显示记录：输入 / 输出的点云或伪彩图终端（切换不重新执行）</string>
+              <string>选择显示记录：输入 / 输出的点云或图像终端（切换不重新执行）</string>
              </property>
             </widget>
            </item>
