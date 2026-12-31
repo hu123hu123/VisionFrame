@@ -178,6 +178,11 @@ void RecordStore::nodeRan(const std::string& nodeId, const std::string& title,
         root->children.push_back(rec);
     }
 
+    // 新节点第一次产出记录 = 结构变化（界面据此重建记录下拉）；
+    // 已有节点只是值刷新，不算结构变化（revision 不变，界面只重画当前记录）。
+    if (m_nodes.find(nodeId) == m_nodes.end())
+        ++m_revision;
+
     m_nodes[nodeId] = root;
     rebuildIndex();
 

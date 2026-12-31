@@ -6,6 +6,7 @@
 #include <QRectF>
 #include <QMetaObject>
 #include "FrameToolBase.h"
+#include "RecordStore.h" // IRecordListener（记录更新回调）
 
 class QTimer;
 class TaskItem;
@@ -14,7 +15,10 @@ namespace Ui { class ImageDisplayWidget; }
 
 // 图像显示面板：一个「块.工具.终端」记录下拉选择并渲染 cv::Mat / 点云。
 // 下拉项形如「Block.图像滤波.OutputImage」（记录路径）；选择区可经顶部按钮隐藏，隐藏后图像区占满面板。
-class ImageDisplayWidget : public QWidget
+//
+// 记录（批次 D）：下拉项与取值都以 RecordStore 为准（同 path 即同 FRecordPtr），
+// 图上海没跑过的终端仍保留条目（便于先选后跑）；取不到记录时回落旧的节点输出缓存。
+class ImageDisplayWidget : public QWidget, public IRecordListener
 {
     Q_OBJECT
 public:
@@ -25,6 +29,15 @@ public:
     void refreshTasks(const QVector<TaskItem*>& tasks, TaskItem* current = nullptr);
     void refreshCombos();
     TaskItem* currentTask() const;
+
+    // 按记录路径选中（卡片绑定用）：成功返回 true
+    bool setRecordPath(const QString& path);
+    // 当前显示的记录路径（下拉项 data；无则空）
+    QString recordPath() const;
+
+    // IRecordListener：记录更新/清库时刷新下拉与画面
+    void recordUpdated(const std::string& path) override;
+    void storeReset() override;
 
     // ---- ROI 编辑联动（配合 FrameToolBase 的 getRoiRect/setRoiRect 契约）----
     // 把显示选择切到 nodeId 的指定输入终端来源（上游节点输出）。成功返回 true。
@@ -63,4 +76,8 @@ private:
     QString   m_lastNodeId;
     QString   m_lastOutName;
     int       m_lastFrame{ -1 };
+    // 记录刷新去重：同 path + 同 FRecord::version 时不重绘（预览/多条记录场景下也不重复转换）
+    QString   m_lastPath;
+    uint64_t  m_lastVersion{ 0 };
+    uint64_t  m_lastRevision{ 0 }; // RecordStore 结构修订号（变了才重建下拉）
 };

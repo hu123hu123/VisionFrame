@@ -5,9 +5,11 @@
 #include "RoiImageViewWidget.h"
 #include "PointCloudView.h"
 #include "PointCloud.h"
+#include "RecordStore.h"
 #include "TaskItem.h"
 
 #include <QComboBox>
+#include <QSet>
 #include <QToolButton>
 #include <QTimer>
 #include <opencv2/opencv.hpp>
@@ -16,6 +18,7 @@ namespace {
 constexpr int RoleTaskIdx = Qt::UserRole;
 constexpr int RoleNodeId  = Qt::UserRole + 1;
 constexpr int RolePin     = Qt::UserRole + 2;
+constexpr int RolePath    = Qt::UserRole + 3;
 } // namespace
 
 ImageDisplayWidget::ImageDisplayWidget(QWidget* parent)
@@ -30,10 +33,14 @@ ImageDisplayWidget::ImageDisplayWidget(QWidget* parent)
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &ImageDisplayWidget::reloadPixmap);
     m_timer->start(33);
+
+    m_lastRevision = RecordStore::instance().revision();
+    RecordStore::instance().addListener(this);
 }
 
 ImageDisplayWidget::~ImageDisplayWidget()
 {
+    RecordStore::instance().removeListener(this);
     exitRoiEdit();
 }
 
@@ -77,6 +84,51 @@ TaskItem* ImageDisplayWidget::currentTask() const
     return (ti >= 0 && ti < m_tasks.size()) ? m_tasks[ti] : nullptr;
 }
 
+QString ImageDisplayWidget::recordPath() const
+{
+    const int i = ui->m_recordCombo->currentIndex();
+    return i >= 0 ? ui->m_recordCombo->itemData(i, RolePath).toString() : QString();
+}
+
+bool ImageDisplayWidget::setRecordPath(const QString& path)
+{
+    if (path.isEmpty())
+        return false;
+    for (int i = 0; i < ui->m_recordCombo->count(); ++i)
+    {
+        if (ui->m_recordCombo->itemData(i, RolePath).toString() != path)
+            continue;
+        if (ui->m_recordCombo->currentIndex() != i)
+        {
+            ui->m_recordCombo->blockSignals(true);
+            ui->m_recordCombo->setCurrentIndex(i);
+            ui->m_recordCombo->blockSignals(false);
+        }
+        reloadPixmap();
+        return true;
+    }
+    return false;
+}
+
+void ImageDisplayWidget::recordUpdated(const std::string& /*path*/)
+{
+    // 结构变化（新节点/新记录/删节点）才重建下拉；纯值刷新只重画当前记录
+    const uint64_t rev = RecordStore::instance().revision();
+    if (rev != m_lastRevision)
+    {
+        m_lastRevision = rev;
+        rebuildRecordCombo();
+        return;
+    }
+    reloadPixmap(); // 内部按 FRecord::version 去重，未变化时几乎零开销
+}
+
+void ImageDisplayWidget::storeReset()
+{
+    m_lastRevision = RecordStore::instance().revision();
+    rebuildRecordCombo();
+}
+
 void ImageDisplayWidget::onRecordChanged()
 {
     // 用户手动切换显示节点：若已不再指向 ROI 绑定工具则先解绑，
@@ -109,10 +161,13 @@ void ImageDisplayWidget::rebuildRecordCombo(TaskItem* preferTask)
     TaskItem* prevTask = currentTask();
     const QString prevNode = currentNodeId();
     const QString prevPin = currentPin();
+    const QString prevPath = recordPath();
 
-    // 记录列表：各任务下所有节点的图像 / 点云输出终端，名称「块.工具.终端」
+    // 记录列表：各任务下所有节点的图像 / 点云输出终端，名称「块.工具.终端」；
+    // 再把 RecordStore 里还没在清单中的记录补进来（试运行预览、隐藏终端的记录等）
     ui->m_recordCombo->blockSignals(true);
     ui->m_recordCombo->clear();
+    QSet<QString> addedPaths;
     for (int ti = 0; ti < m_tasks.size(); ++ti)
     {
         TaskItem* t = m_tasks[ti];
@@ -130,13 +185,33 @@ void ImageDisplayWidget::rebuildRecordCombo(TaskItem* preferTask)
                     continue;
                 const QString pin = QString::fromStdString(p.name);
                 const QString title = n.title.isEmpty() ? n.toolTypeId : n.title;
-                ui->m_recordCombo->addItem(QStringLiteral("%1.%2.%3").arg(block, title, pin));
+                const QString path = QStringLiteral("%1.%2.%3").arg(block, title, pin);
+                ui->m_recordCombo->addItem(path);
                 const int idx = ui->m_recordCombo->count() - 1;
                 ui->m_recordCombo->setItemData(idx, ti, RoleTaskIdx);
                 ui->m_recordCombo->setItemData(idx, n.id, RoleNodeId);
                 ui->m_recordCombo->setItemData(idx, pin, RolePin);
+                ui->m_recordCombo->setItemData(idx, path, RolePath);
+                addedPaths.insert(path);
             }
         }
+    }
+    // RecordStore 里多出来的记录（节点不在图枚举里也能看）
+    const std::vector<FRecordPtr> recs = RecordStore::instance().list();
+    for (const FRecordPtr& r : recs)
+    {
+        if (!r)
+            continue;
+        if (r->type != PinType::Image && r->type != PinType::PointCloud)
+            continue;
+        const QString path = QString::fromStdString(r->path);
+        if (path.isEmpty() || addedPaths.contains(path))
+            continue;
+        ui->m_recordCombo->addItem(path);
+        const int idx = ui->m_recordCombo->count() - 1;
+        ui->m_recordCombo->setItemData(idx, -1, RoleTaskIdx);
+        ui->m_recordCombo->setItemData(idx, path, RolePath);
+        addedPaths.insert(path);
     }
 
     int pick = -1;
@@ -172,6 +247,16 @@ void ImageDisplayWidget::rebuildRecordCombo(TaskItem* preferTask)
                 break;
             }
     }
+    // 节点/终端找不到时按记录路径兜（卡片绑定 setRecordPath 之后不丢选择）
+    if (pick < 0 && !prevPath.isEmpty())
+    {
+        for (int i = 0; i < ui->m_recordCombo->count(); ++i)
+            if (ui->m_recordCombo->itemData(i, RolePath).toString() == prevPath)
+            {
+                pick = i;
+                break;
+            }
+    }
     if (pick < 0 && ui->m_recordCombo->count() > 0)
         pick = 0;
     if (pick >= 0)
@@ -185,16 +270,28 @@ void ImageDisplayWidget::reloadPixmap()
     TaskItem* t = currentTask();
     const QString nodeId = currentNodeId();
     const QString outName = currentPin();
+    const QString path = recordPath();
 
-    // 去重：任务/选择/帧计数均未变化时跳过（空转定时器不做图像转换与重绘）
-    const int fc = t ? t->frameCounter() : -1;
-    if (t == m_lastTask && nodeId == m_lastNodeId && outName == m_lastOutName && fc == m_lastFrame)
+    // 记录优先：同 path 即同 FRecordPtr（与面板试运行、3D 面板同源）
+    FRecordPtr rec;
+    if (!path.isEmpty())
+        rec = RecordStore::instance().find(path.toStdString());
+
+    // 去重：记录版本（无记录时退回帧计数）未变化就跳过图像转换与重绘
+    const uint64_t rv = rec ? rec->version : 0;
+    const int fc = rec ? 0 : (t ? t->frameCounter() : -1);
+    if (t == m_lastTask && nodeId == m_lastNodeId && outName == m_lastOutName
+        && path == m_lastPath && fc == m_lastFrame && rv == m_lastVersion)
         return;
 
     QImage img;
     FPointCloudPtr cloud;
     bool hasCloud = false;
-    if (t && !nodeId.isEmpty() && !outName.isEmpty())
+
+    // 取值：记录 → 旧接口（节点输出缓存）兜底
+    const NodeData* value = rec ? &rec->value : nullptr;
+    NodeData fallback;
+    if (!value && t && !nodeId.isEmpty() && !outName.isEmpty())
     {
         std::map<std::string, NodeData> outs;
         if (t->snapshotNodeOutputs(nodeId, outs))
@@ -202,23 +299,30 @@ void ImageDisplayWidget::reloadPixmap()
             auto it = outs.find(outName.toStdString());
             if (it != outs.end())
             {
-                if (const auto* cp = std::any_cast<FPointCloudPtr>(&it->second))
-                {
-                    cloud = *cp;
-                    hasCloud = true;
-                }
-                else if (const cv::Mat* m = std::any_cast<cv::Mat>(&it->second))
-                {
-                    if (m && !m->empty())
-                        img = matToQImage(*m);
-                }
+                fallback = it->second;
+                value = &fallback;
             }
+        }
+    }
+    if (value)
+    {
+        if (const auto* cp = std::any_cast<FPointCloudPtr>(value))
+        {
+            cloud = *cp;
+            hasCloud = true;
+        }
+        else if (const cv::Mat* m = std::any_cast<cv::Mat>(value))
+        {
+            if (m && !m->empty())
+                img = matToQImage(*m);
         }
     }
 
     m_lastTask = t;
     m_lastNodeId = nodeId;
     m_lastOutName = outName;
+    m_lastPath = path;
+    m_lastVersion = rv;
     m_lastFrame = fc;
 
     // 上游图像尺寸变化后，旧 ROI 可能落到图外：按新图重裁并回写工具，

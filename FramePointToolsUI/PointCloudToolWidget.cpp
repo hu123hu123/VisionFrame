@@ -11,6 +11,7 @@
 #include "VtkCloudView.h"
 #include "GraphicPropertyPage.h"
 #include "TerminalPicker.h"   // 终端树（与 2D 面板/节点右键共用同一对话框）
+#include "RecordStore.h"      // 记录库（批次 D：记录下拉/显示取值同源）
 #include "Frame3DGraphic.h"
 #include "AppPath.h"
 
@@ -193,9 +194,33 @@ PointCloudToolWidget::Kind PointCloudToolWidget::kindOf(const std::string& toolN
 // 3D 模板匹配面板：与 2D 模板匹配一致的页签布局（终端 / 配准参数 / 模板框 / 结果）
 // ---------------------------------------------------------------------------
 namespace {
-QString regPinTypeName(PinType t)
+
+// 取某终端的当前显示值（批次 D）：记录（RecordStore）优先，取不到再回落宿主 fetch。
+// path = 「块名.节点标题.终端名」；空表示宿主没给出路径（老宿主）→ 直接用 fetch。
+bool fetchDisplayValue(IToolEditorHost* host, const QString& path, const QString& pin,
+                       bool isInput, NodeData* out)
 {
-    switch (t)
+    if (!out)
+        return false;
+    if (!path.isEmpty())
+    {
+        if (FRecordPtr rec = RecordStore::instance().find(path.toStdString()))
+        {
+            if (rec->value.has_value())
+            {
+                *out = rec->value;
+                return true;
+            }
+        }
+    }
+    if (!host)
+        return false;
+    return isInput ? host->fetchInput(pin.toStdString(), out)
+                   : host->fetchOutput(pin.toStdString(), out);
+}
+
+QString regPinTypeName(PinType t)
+{    switch (t)
     {
     case PinType::Image:      return QStringLiteral("Image");
     case PinType::Bool:       return QStringLiteral("Bool");
@@ -3536,6 +3561,7 @@ void PointCloudToolWidget::refreshRecordCombo()
         QString pin;
         bool    isInput;
         bool    isCloud;
+        QString path; // 记录路径（块.节点.终端），空 = 宿主未提供
     };
     std::vector<Rec> recs;
     std::vector<FTerminal> ports;
@@ -3548,7 +3574,9 @@ void PointCloudToolWidget::refreshRecordCombo()
                 continue;
             if (p.type != PinType::PointCloud && p.type != PinType::Image)
                 continue;
-            recs.push_back({ QString::fromStdString(p.name), p.isInput, p.type == PinType::PointCloud });
+            const std::string path = m_host ? m_host->recordPath(p.name) : std::string();
+            recs.push_back({ QString::fromStdString(p.name), p.isInput,
+                             p.type == PinType::PointCloud, QString::fromStdString(path) });
         }
     }
 
@@ -3565,6 +3593,7 @@ void PointCloudToolWidget::refreshRecordCombo()
         const int idx = ui->m_recordCombo->count() - 1;
         ui->m_recordCombo->setItemData(idx, r.pin);
         ui->m_recordCombo->setItemData(idx, r.isInput, Qt::UserRole + 1);
+        ui->m_recordCombo->setItemData(idx, r.path, Qt::UserRole + 2);
     }
 
     const int n = static_cast<int>(recs.size());
@@ -3574,20 +3603,19 @@ void PointCloudToolWidget::refreshRecordCombo()
                 return i;
         return -1;
     };
-    auto hasCloud = [this](const Rec& r) -> bool {
+    auto valueOf = [this](const Rec& r, NodeData& d) -> bool {
+        return fetchDisplayValue(m_host, r.path, r.pin, r.isInput, &d);
+    };
+    auto hasCloud = [&](const Rec& r) -> bool {
         NodeData d;
-        const bool ok = m_host && (r.isInput ? m_host->fetchInput(r.pin.toStdString(), &d)
-                                              : m_host->fetchOutput(r.pin.toStdString(), &d));
-        if (!ok)
+        if (!valueOf(r, d))
             return false;
         const auto* c = std::any_cast<FPointCloudPtr>(&d);
         return c && *c && !(*c)->empty();
     };
-    auto hasImage = [this](const Rec& r) -> bool {
+    auto hasImage = [&](const Rec& r) -> bool {
         NodeData d;
-        const bool ok = m_host && (r.isInput ? m_host->fetchInput(r.pin.toStdString(), &d)
-                                              : m_host->fetchOutput(r.pin.toStdString(), &d));
-        if (!ok)
+        if (!valueOf(r, d))
             return false;
         const auto* m = std::any_cast<cv::Mat>(&d);
         return m && !m->empty();
@@ -3648,9 +3676,10 @@ void PointCloudToolWidget::updateDisplay()
     {
         const QString pin = ui->m_recordCombo->itemData(idx).toString();
         const bool isInput = ui->m_recordCombo->itemData(idx, Qt::UserRole + 1).toBool();
+        const QString path = ui->m_recordCombo->itemData(idx, Qt::UserRole + 2).toString();
         NodeData data;
-        const bool ok = isInput ? m_host->fetchInput(pin.toStdString(), &data)
-                                : m_host->fetchOutput(pin.toStdString(), &data);
+        // 记录优先（与主显示同 path 即同 FRecordPtr），取不到回落宿主 fetch
+        const bool ok = fetchDisplayValue(m_host, path, pin, isInput, &data);
         if (ok)
         {
             if (const auto* cp = std::any_cast<FPointCloudPtr>(&data))
@@ -3788,7 +3817,10 @@ void PointCloudToolWidget::refreshResultPreview()
         m_tool->GetTerminals(ports);
         auto fetchCloud = [this](const std::string& name, bool input, FPointCloudPtr& out) -> bool {
             NodeData d;
-            const bool ok = input ? m_host->fetchInput(name, &d) : m_host->fetchOutput(name, &d);
+            // 记录优先（试运行预览与主显示同源），取不到回落宿主 fetch
+            const std::string path = m_host ? m_host->recordPath(name) : std::string();
+            const bool ok = fetchDisplayValue(m_host, QString::fromStdString(path),
+                                              QString::fromStdString(name), input, &d);
             if (!ok)
                 return false;
             const auto* c = std::any_cast<FPointCloudPtr>(&d);

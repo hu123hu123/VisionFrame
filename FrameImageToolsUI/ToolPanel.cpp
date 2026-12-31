@@ -9,6 +9,7 @@
 #include "PointCloud.h"
 #include "ImageViewWidget.h"
 #include "VisionProSkin.h"
+#include "RecordStore.h"   // 记录库（批次 D：显示取值与主显示同源）
 
 #include <QApplication>
 #include <QCheckBox>
@@ -661,8 +662,25 @@ void ToolPanel::refreshDisplay()
         return;
 
     NodeData data;
-    const bool ok = isInput ? m_host->fetchInput(pin.toStdString(), &data)
-                            : m_host->fetchOutput(pin.toStdString(), &data);
+    bool ok = false;
+    {
+        // 记录优先（与主显示同 path 即同 FRecordPtr），取不到回落宿主 fetch
+        const std::string path = m_host->recordPath(pin.toStdString());
+        if (!path.empty())
+        {
+            if (FRecordPtr rec = RecordStore::instance().find(path))
+            {
+                if (rec->value.has_value())
+                {
+                    data = rec->value;
+                    ok = true;
+                }
+            }
+        }
+        if (!ok)
+            ok = isInput ? m_host->fetchInput(pin.toStdString(), &data)
+                         : m_host->fetchOutput(pin.toStdString(), &data);
+    }
     cv::Mat img;
     if (ok)
     {
