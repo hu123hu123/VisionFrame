@@ -196,7 +196,7 @@ newProject()：同样顺序（ui 为空 → UiPrefs 默认 + restore({}) → 1 �
 ```
 env -u https_proxy -u http_proxy -u HTTPS_PROXY -u HTTP_PROXY "D:/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe" --build --preset Release
 App/VisionFrame.exe --headless "App/Examples/03_3D点云检测/07_平面高度体积量测.vfproj"   # 平面 rms≈0.00010 / 体积≈0.000196
-App/VisionFrame.exe --headless "App/Examples/03_3D点云检测/09_3D模板匹配与比对.vfproj"  # rz≈17.6°，score=1.0，maxdev=0.0042
+App/VisionFrame.exe --headless "App/Examples/03_3D点云检测/09_3D模板匹配与比对.vfproj"  # Rz≈20.0°±0.6°（真值 20°，见 App/Examples/README.md），score=1.0，maxdev=0.0042
 ```
 （09 需运行到输出 `out/09_pose.png` 后手动结束进程；每批另做一次依赖检查：`dumpbin /dependents` 确认 FrameImageTools/FramePointTools 无 Qt5Gui/Qt5Widgets/vtk*。）
 ## 7. 共享约定（易踩坑）
