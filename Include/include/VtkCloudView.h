@@ -86,7 +86,7 @@ public:
 
     void setShapes3D(const std::vector<Frame3DGraphicBase*>& editable,
                      const std::vector<Frame3DGraphicBase*>& results);
-    void setEdit3DEnabled(bool on) { m_edit3D = on; }
+    void setEdit3DEnabled(bool on);
     bool edit3DEnabled() const { return m_edit3D; }
     void setShowResult3D(bool on);
     bool showResult3D() const { return m_showResult3D; }
@@ -121,11 +121,15 @@ protected:
     void resizeEvent(QResizeEvent* e) override;
 
 private:
+    void rebuildShapes3D();
+
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 
     FPointCloudPtr m_cloud;
     CloudGraphics  m_graphics;
+    std::vector<Frame3DGraphicBase*> m_shapes3D;  // 可编辑（非拥有）
+    std::vector<Frame3DGraphicBase*> m_results3D; // 只读（非拥有）
     int      m_colorMode{ SourceColor };
     int      m_pointSize{ 2 };
     int      m_displayMode{ AutoLOD };

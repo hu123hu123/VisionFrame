@@ -50,6 +50,149 @@ void jetColor(double t, double& r, double& g, double& b)
     else { g = 1.0 - (t - 0.75) / 0.25; r = 1.0; }
 }
 
+// 与旧画布一致的图形配色：选中=琥珀黄；指定色；只读=蓝；可编辑=浅蓝
+QColor shapeColorOf(const Frame3DGraphicBase* g, bool editable)
+{
+    if (g->selected && editable)
+        return QColor(0xff, 0xd2, 0x4d);
+    if (g->color != 0)
+        return QColor::fromRgba(static_cast<QRgb>(g->color));
+    if (!editable || g->readOnly)
+        return QColor(0x4d, 0xd2, 0xff);
+    return QColor(0x7d, 0xe0, 0xff);
+}
+
+// 将 Frame3DGraphic 转成线框线段（与 PointCloudCanvas::collectSegments 同规则）
+void collectShapeSegments(const Frame3DGraphicBase* g, float sceneRadius,
+                          std::vector<std::pair<QVector3D, QVector3D>>& segs)
+{
+    if (!g)
+        return;
+    const std::string tn = g->typeName();
+    const double PI = 3.14159265358979323846;
+    if (tn == "Segment")
+    {
+        segs.emplace_back(QVector3D(static_cast<float>(g->getNumber("x1")), static_cast<float>(g->getNumber("y1")), static_cast<float>(g->getNumber("z1"))),
+                          QVector3D(static_cast<float>(g->getNumber("x2")), static_cast<float>(g->getNumber("y2")), static_cast<float>(g->getNumber("z2"))));
+    }
+    else if (tn == "Polyline")
+    {
+        const auto pts = g->getDoubles("points");
+        for (size_t i = 0; i + 5 < pts.size(); i += 3)
+            segs.emplace_back(QVector3D(static_cast<float>(pts[i]), static_cast<float>(pts[i + 1]), static_cast<float>(pts[i + 2])),
+                              QVector3D(static_cast<float>(pts[i + 3]), static_cast<float>(pts[i + 4]), static_cast<float>(pts[i + 5])));
+    }
+    else if (tn == "Box")
+    {
+        const auto* box = dynamic_cast<const Frame3DGraphicBox*>(g);
+        if (!box)
+            return;
+        const auto c = box->corners();
+        auto P = [&c](int i) { return QVector3D(static_cast<float>(c[i * 3]), static_cast<float>(c[i * 3 + 1]), static_cast<float>(c[i * 3 + 2])); };
+        for (int i = 0; i < 8; ++i)
+            for (int b = 0; b < 3; ++b)
+            {
+                const int j = i ^ (1 << b);
+                if (j > i)
+                    segs.emplace_back(P(i), P(j));
+            }
+    }
+    else if (tn == "Rect")
+    {
+        const auto* rect = dynamic_cast<const Frame3DGraphicRect*>(g);
+        const auto c = rect ? rect->corners() : std::vector<double>();
+        if (c.size() < 12)
+            return;
+        auto P = [&c](int i) { return QVector3D(static_cast<float>(c[i * 3]), static_cast<float>(c[i * 3 + 1]), static_cast<float>(c[i * 3 + 2])); };
+        for (int i = 0; i < 4; ++i)
+            segs.emplace_back(P(i), P((i + 1) % 4));
+    }
+    else if (tn == "LineCaliper3D")
+    {
+        const auto* cal = dynamic_cast<const Frame3DGraphicLineCaliper*>(g);
+        if (!cal)
+            return;
+        const auto c = cal->corners();
+        auto P = [&c](int i) { return QVector3D(static_cast<float>(c[i * 3]), static_cast<float>(c[i * 3 + 1]), static_cast<float>(c[i * 3 + 2])); };
+        segs.emplace_back(P(0), P(1));
+        segs.emplace_back(P(1), P(2));
+        segs.emplace_back(P(2), P(3));
+        segs.emplace_back(P(3), P(0));
+        const auto teeth = cal->teethSegments();
+        for (size_t i = 0; i + 5 < teeth.size(); i += 6)
+            segs.emplace_back(QVector3D(static_cast<float>(teeth[i]), static_cast<float>(teeth[i + 1]), static_cast<float>(teeth[i + 2])),
+                              QVector3D(static_cast<float>(teeth[i + 3]), static_cast<float>(teeth[i + 4]), static_cast<float>(teeth[i + 5])));
+    }
+    else if (tn == "Plane")
+    {
+        QVector3D n(static_cast<float>(g->getNumber("nx")), static_cast<float>(g->getNumber("ny")), static_cast<float>(g->getNumber("nz")));
+        if (n.lengthSquared() < 1e-12f)
+            n = QVector3D(0, 0, 1);
+        n.normalize();
+        const QVector3D c = n * static_cast<float>(g->getNumber("d"));
+        QVector3D u = QVector3D::crossProduct(n, std::fabs(n.z()) < 0.9f ? QVector3D(0, 0, 1) : QVector3D(0, 1, 0));
+        u.normalize();
+        const QVector3D v = QVector3D::crossProduct(n, u).normalized();
+        const float s = std::max(0.02f, sceneRadius * 0.25f);
+        const QVector3D p0 = c - u * s - v * s, p1 = c + u * s - v * s;
+        const QVector3D p2 = c + u * s + v * s, p3 = c - u * s + v * s;
+        segs.emplace_back(p0, p1);
+        segs.emplace_back(p1, p2);
+        segs.emplace_back(p2, p3);
+        segs.emplace_back(p3, p0);
+    }
+    else if (tn == "Sphere")
+    {
+        const QVector3D c(static_cast<float>(g->getNumber("centerX")), static_cast<float>(g->getNumber("centerY")), static_cast<float>(g->getNumber("centerZ")));
+        const float r = static_cast<float>(g->getNumber("radius"));
+        for (int plane = 0; plane < 3; ++plane)
+        {
+            const int n = 24;
+            for (int i = 0; i < n; ++i)
+            {
+                auto pt = [&](double a) {
+                    const double ca = std::cos(a) * r, sa = std::sin(a) * r;
+                    if (plane == 0) return c + QVector3D(static_cast<float>(ca), static_cast<float>(sa), 0);
+                    if (plane == 1) return c + QVector3D(static_cast<float>(ca), 0, static_cast<float>(sa));
+                    return c + QVector3D(0, static_cast<float>(ca), static_cast<float>(sa));
+                };
+                segs.emplace_back(pt(2.0 * PI * i / n), pt(2.0 * PI * (i + 1) / n));
+            }
+        }
+    }
+    else if (tn == "Cylinder")
+    {
+        const QVector3D center(static_cast<float>(g->getNumber("centerX")), static_cast<float>(g->getNumber("centerY")), static_cast<float>(g->getNumber("centerZ")));
+        QVector3D dir(static_cast<float>(g->getNumber("dx")), static_cast<float>(g->getNumber("dy")), static_cast<float>(g->getNumber("dz")));
+        if (dir.lengthSquared() < 1e-12f)
+            dir = QVector3D(0, 0, 1);
+        dir.normalize();
+        const float r = static_cast<float>(g->getNumber("radius"));
+        const float hl = static_cast<float>(g->getNumber("halfLength"));
+        QVector3D u = QVector3D::crossProduct(dir, std::fabs(dir.z()) < 0.9f ? QVector3D(0, 0, 1) : QVector3D(0, 1, 0));
+        u.normalize();
+        const QVector3D v = QVector3D::crossProduct(dir, u).normalized();
+        const QVector3D c0 = center - dir * hl, c1 = center + dir * hl;
+        const int n = 20;
+        for (int i = 0; i < n; ++i)
+        {
+            const float a0 = static_cast<float>(2.0 * PI * i / n);
+            const float a1 = static_cast<float>(2.0 * PI * (i + 1) / n);
+            auto ring = [&](const QVector3D& c, float a) {
+                return c + u * (std::cos(a) * r) + v * (std::sin(a) * r);
+            };
+            segs.emplace_back(ring(c0, a0), ring(c0, a1));
+            segs.emplace_back(ring(c1, a0), ring(c1, a1));
+        }
+        for (int i = 0; i < 4; ++i)
+        {
+            const float a = static_cast<float>(2.0 * PI * i / 4);
+            segs.emplace_back(c0 + u * (std::cos(a) * r) + v * (std::sin(a) * r),
+                              c1 + u * (std::cos(a) * r) + v * (std::sin(a) * r));
+        }
+    }
+}
+
 } // namespace
 
 // =============================================================================
@@ -65,6 +208,7 @@ struct VtkCloudView::Impl
     vtkSmartPointer<vtkActor> surfaceActor;
     vtkSmartPointer<vtkActor> graphicsActor;
     vtkSmartPointer<vtkActor> shapesActor;
+    vtkSmartPointer<vtkActor> shapesPointActor;
     vtkSmartPointer<vtkLookupTable> lut;
 
     bool surfaceValid{ false };
@@ -137,14 +281,17 @@ VtkCloudView::VtkCloudView(QWidget* parent)
     m_impl->surfaceActor = vtkSmartPointer<vtkActor>::New();
     m_impl->graphicsActor = vtkSmartPointer<vtkActor>::New();
     m_impl->shapesActor = vtkSmartPointer<vtkActor>::New();
+    m_impl->shapesPointActor = vtkSmartPointer<vtkActor>::New();
     m_impl->renderer->AddActor(m_impl->cloudActor);
     m_impl->renderer->AddActor(m_impl->surfaceActor);
     m_impl->renderer->AddActor(m_impl->graphicsActor);
     m_impl->renderer->AddActor(m_impl->shapesActor);
+    m_impl->renderer->AddActor(m_impl->shapesPointActor);
     m_impl->cloudActor->VisibilityOff();
     m_impl->surfaceActor->VisibilityOff();
     m_impl->graphicsActor->VisibilityOff();
     m_impl->shapesActor->VisibilityOff();
+    m_impl->shapesPointActor->VisibilityOff();
 
     m_impl->lut = vtkSmartPointer<vtkLookupTable>::New();
     m_impl->lut->SetNumberOfTableValues(256);
@@ -484,26 +631,159 @@ void VtkCloudView::setViewAxis(int axis)
 void VtkCloudView::setShapes3D(const std::vector<Frame3DGraphicBase*>& editable,
                                const std::vector<Frame3DGraphicBase*>& results)
 {
-    // 第一版：只画可编辑/只读图形的线框（Box/Rect/Segment/Polyline/Marker 的 handles）；
-    // 拾取、手柄拖拽、旋转轴、标签等后续阶段补齐。
-    (void)editable;
-    (void)results;
+    m_shapes3D = editable;
+    m_results3D = results;
+    if (m_sel3D >= static_cast<int>(m_shapes3D.size()))
+        m_sel3D = -1;
+    for (size_t i = 0; i < m_shapes3D.size(); ++i)
+        if (m_shapes3D[i])
+            m_shapes3D[i]->selected = (static_cast<int>(i) == m_sel3D);
+    rebuildShapes3D();
+}
+
+void VtkCloudView::setEdit3DEnabled(bool on)
+{
+    m_edit3D = on;
+    rebuildShapes3D();
 }
 
 void VtkCloudView::setShowResult3D(bool on)
 {
     m_showResult3D = on;
+    rebuildShapes3D();
 }
 
 void VtkCloudView::select3DShape(int index)
 {
+    if (index >= static_cast<int>(m_shapes3D.size()))
+        index = -1;
     m_sel3D = index;
-    emit shape3DSelected(index);
+    for (size_t i = 0; i < m_shapes3D.size(); ++i)
+        if (m_shapes3D[i])
+            m_shapes3D[i]->selected = (static_cast<int>(i) == m_sel3D);
+    rebuildShapes3D();
+    emit shape3DSelected(m_sel3D);
 }
 
 void VtkCloudView::refreshShapes3D()
 {
-    // 图形由 setShapes3D 重建；首版无缓存，后续接入
+    rebuildShapes3D();
+}
+
+void VtkCloudView::rebuildShapes3D()
+{
+    struct SegDraw { QVector3D a, b; QColor c; float width; };
+    std::vector<SegDraw> segs;
+    struct PointDraw { QVector3D p; QColor c; };
+    std::vector<PointDraw> points;
+
+    auto addShape = [&](Frame3DGraphicBase* g, bool editable) {
+        if (!g || !g->visible)
+            return;
+        const QColor col = shapeColorOf(g, editable);
+        const float w = static_cast<float>(std::max(1.0, g->lineWidth));
+        std::vector<std::pair<QVector3D, QVector3D>> s;
+        collectShapeSegments(g, m_impl->lastRadius, s);
+        for (const auto& seg : s)
+            segs.push_back({ seg.first, seg.second, col, w });
+
+        if (g->typeName() == "Marker")
+        {
+            points.push_back({ QVector3D(static_cast<float>(g->getNumber("x")), static_cast<float>(g->getNumber("y")), static_cast<float>(g->getNumber("z"))), col });
+        }
+        if (editable && m_edit3D)
+        {
+            const auto h = g->handles();
+            for (size_t i = 0; i + 2 < h.size(); i += 3)
+                points.push_back({ QVector3D(static_cast<float>(h[i]), static_cast<float>(h[i + 1]), static_cast<float>(h[i + 2])),
+                                   g->selected ? QColor(0xff, 0xff, 0xff) : col });
+        }
+    };
+    for (Frame3DGraphicBase* g : m_shapes3D)
+        addShape(g, true);
+    if (m_showResult3D)
+        for (Frame3DGraphicBase* g : m_results3D)
+            addShape(g, false);
+
+    auto toRGB = [](const QColor& c) {
+        return std::array<unsigned char, 3>{ static_cast<unsigned char>(c.red()), static_cast<unsigned char>(c.green()), static_cast<unsigned char>(c.blue()) };
+    };
+
+    if (segs.empty())
+    {
+        m_impl->shapesActor->VisibilityOff();
+    }
+    else
+    {
+        vtkNew<vtkPoints> pts;
+        pts->SetDataTypeToFloat();
+        pts->SetNumberOfPoints(static_cast<vtkIdType>(segs.size() * 2));
+        vtkNew<vtkCellArray> lines;
+        lines->AllocateExact(static_cast<vtkIdType>(segs.size()), static_cast<vtkIdType>(segs.size() * 2));
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetNumberOfComponents(3);
+        colors->SetNumberOfTuples(static_cast<vtkIdType>(segs.size() * 2));
+        for (size_t i = 0; i < segs.size(); ++i)
+        {
+            const vtkIdType a = static_cast<vtkIdType>(i * 2), b = a + 1;
+            pts->SetPoint(a, segs[i].a.x(), segs[i].a.y(), segs[i].a.z());
+            pts->SetPoint(b, segs[i].b.x(), segs[i].b.y(), segs[i].b.z());
+            const vtkIdType ids[2] = { a, b };
+            lines->InsertNextCell(2, ids);
+            const auto c = toRGB(segs[i].c);
+            colors->SetTypedTuple(a, c.data());
+            colors->SetTypedTuple(b, c.data());
+        }
+        vtkNew<vtkPolyData> poly;
+        poly->SetPoints(pts);
+        poly->SetLines(lines);
+        poly->GetPointData()->SetScalars(colors);
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(poly);
+        mapper->SetColorModeToDirectScalars();
+        mapper->ScalarVisibilityOn();
+        m_impl->shapesActor->SetMapper(mapper);
+        m_impl->shapesActor->GetProperty()->SetLineWidth(2.0f);
+        m_impl->shapesActor->GetProperty()->LightingOff();
+        m_impl->shapesActor->VisibilityOn();
+    }
+
+    if (points.empty())
+    {
+        m_impl->shapesPointActor->VisibilityOff();
+    }
+    else
+    {
+        vtkNew<vtkPoints> pts;
+        pts->SetDataTypeToFloat();
+        pts->SetNumberOfPoints(static_cast<vtkIdType>(points.size()));
+        vtkNew<vtkCellArray> verts;
+        verts->AllocateExact(static_cast<vtkIdType>(points.size()), static_cast<vtkIdType>(points.size()));
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetNumberOfComponents(3);
+        colors->SetNumberOfTuples(static_cast<vtkIdType>(points.size()));
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const vtkIdType id = static_cast<vtkIdType>(i);
+            pts->SetPoint(id, points[i].p.x(), points[i].p.y(), points[i].p.z());
+            verts->InsertNextCell(1, &id);
+            const auto c = toRGB(points[i].c);
+            colors->SetTypedTuple(id, c.data());
+        }
+        vtkNew<vtkPolyData> poly;
+        poly->SetPoints(pts);
+        poly->SetVerts(verts);
+        poly->GetPointData()->SetScalars(colors);
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(poly);
+        mapper->SetColorModeToDirectScalars();
+        mapper->ScalarVisibilityOn();
+        m_impl->shapesPointActor->SetMapper(mapper);
+        m_impl->shapesPointActor->GetProperty()->SetPointSize(7.0f);
+        m_impl->shapesPointActor->GetProperty()->LightingOff();
+        m_impl->shapesPointActor->VisibilityOn();
+    }
+    m_impl->renderWindow->Render();
 }
 
 bool VtkCloudView::saveImage(const QString& path)

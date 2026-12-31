@@ -251,7 +251,8 @@ ui: {
   - `VisionFrame` POST_BUILD 自动把 `${VF_VTK_ROOT}/bin/*.dll`（63 个）拷到 exe 同级（`App/`）；安装包 `VisionFrame.iss` 递归打包 `App`，VTK DLL 自动带入；
   - Release 构建通过，示例 headless 正常。
 - `VtkCloudView` 第一版（已完成 2026-12-31，`FrameImageView/VtkCloudView.{h,cpp}`）：点数/点色（高度 Jet LUT、单色、原始 RGB）/点大小、面片渲染（PointCloudMesher 按聚类三角化）、高度色带区间、轨迹球相机（Z 朝上）、ResetCamera/轴向视图、CloudGraphics 标记与线段叠加、相机状态读写、右键请求显示设置、截图；独立验证程序（`D:/VTK/spike_view`）加载 cluster_scene.xyz 点模式/面片模式截图正常。
-- 待做：`PointCloudView` 切到 VTK（需先补 3D 图形只读渲染/拾取/手柄编辑、显示设置弹窗对接、显示偏好统一）；点云/网格渲染、颜色模式、LOD/抽稀、不透明度、点大小；3D 图形（现有 8 类）渲染；标签；交互对齐 VP（旋转/平移/缩放/右键 Fit/Reset/点击坐标轴吸附/鼠标坐标）；拾取与 3D 框手柄；截图与相机状态；替换后验收示例 04/05/07/13。
+- `VtkCloudView` 3D 图形渲染（已完成 2026-12-31）：`setShapes3D` 线框+手柄点+Marker 渲染（Box/Rect/Plane/Sphere/Cylinder/LineCaliper/Segment/Polyline，颜色/选中高亮/显示结果开关），测试程序叠加 Box 截图正常。
+- 待做：`PointCloudView` 切到 VTK（需先补 3D 图形拾取/手柄拖拽/旋转轴编辑、显示设置弹窗对接、显示偏好统一）；点云/网格渲染、颜色模式、LOD/抽稀、不透明度、点大小；3D 图形（现有 8 类）渲染；标签；交互对齐 VP（旋转/平移/缩放/右键 Fit/Reset/点击坐标轴吸附/鼠标坐标）；拾取与 3D 框手柄；截图与相机状态；替换后验收示例 04/05/07/13。
 
 ### 阶段 4：工程级 UI 布局（3~4 人日，依赖阶段 2/3）
 - 扩展 `ui` JSON：主窗口、多显示卡片（记录绑定、视图类型、图像缩放/平移、点云相机/显示偏好、结果开关）、列数。
