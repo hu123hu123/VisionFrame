@@ -8,7 +8,7 @@
 #include "PointCloudView.h"
 #include "ImageViewWidget.h"
 #include "CloudGraphics.h"
-#include "PointCloudCanvas.h"
+#include "VtkCloudView.h"
 #include "GraphicPropertyPage.h"
 #include "TerminalPicker.h"   // 终端树（与 2D 面板/节点右键共用同一对话框）
 #include "Frame3DGraphic.h"
@@ -104,7 +104,7 @@ PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
         if (ui->m_cloudView && ui->m_cloudView->canvas())
             ui->m_cloudView->canvas()->refreshShapes3D();
     });
-    connect(ui->m_cloudView->canvas(), &PointCloudCanvas::shape3DEdited, this, [this](int) {
+    connect(ui->m_cloudView->canvas(), &VtkCloudView::shape3DEdited, this, [this](int) {
         showStatus(QString::fromUtf8("3D 图形已更新（执行时按新图形计算）"));
         if (m_graphicPage)
             m_graphicPage->refreshValues();
@@ -2067,7 +2067,7 @@ void PointCloudToolWidget::setupUnifiedLayout()
     if (m_resultCloud->canvas())
     {
         m_resultCloud->canvas()->setEdit3DEnabled(false);
-        m_resultCloud->canvas()->setShowResult3D(PointCloudCanvas::displayPrefs().showResult3D);
+        m_resultCloud->canvas()->setShowResult3D(VtkCloudView::displayPrefs().showResult3D);
     }
     m_resultCloud->setVisible(false);
     resSplit->addWidget(resTop);
@@ -2130,14 +2130,14 @@ void PointCloudToolWidget::setupUnifiedLayout()
     // 顶部「显示结果」开关（统一所有 3D 工具；偏好随工程保存）
     m_showResultCheck = new QCheckBox(QString::fromUtf8("显示结果"), this);
     m_showResultCheck->setToolTip(QString::fromUtf8("在点云视窗叠加结果图形（位姿标签 / 拟合中心等）"));
-    m_showResultCheck->setChecked(PointCloudCanvas::displayPrefs().showResult3D);
+    m_showResultCheck->setChecked(VtkCloudView::displayPrefs().showResult3D);
     if (auto* toolLay = qobject_cast<QHBoxLayout*>(ui->m_toolbar->layout()))
     {
         const int at = toolLay->indexOf(ui->m_runBtn);
         toolLay->insertWidget(at >= 0 ? at + 1 : 0, m_showResultCheck);
     }
     connect(m_showResultCheck, &QCheckBox::toggled, this, [this](bool on) {
-        PointCloudCanvas::displayPrefs().showResult3D = on;
+        VtkCloudView::displayPrefs().showResult3D = on;
         if (ui->m_cloudView && ui->m_cloudView->canvas())
             ui->m_cloudView->canvas()->setShowResult3D(on);
         if (m_resultCloud && m_resultCloud->canvas())

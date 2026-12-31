@@ -17,7 +17,7 @@
 //     ├─ Box（OBB：中心 + 三边长 + 欧拉角；8 个角点手柄可拖，用于 3D 模板框选）
 //     └─ Plane / Sphere / Cylinder（拟合结果图形）
 //
-// 渲染、拾取、手柄交互在 FrameImageView 的 PointCloudCanvas（QPainter 屏幕叠加层）中实现。
+// 渲染、拾取、手柄交互在 FrameImageView 的 VtkCloudView（VTK 桌面 3D 视窗）中实现。
 // =============================================================================
 
 class FRAME3DGRAPHIC_API Frame3DGraphicBase

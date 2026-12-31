@@ -5,7 +5,7 @@
 
 #include "FrameImageViewExport.h"
 
-class PointCloudCanvas;
+class VtkCloudView;
 
 namespace Ui {
 class PointCloudDisplayDialog;
@@ -53,7 +53,7 @@ public:
     explicit PointCloudDisplayDialog(QWidget* parent = nullptr);
     ~PointCloudDisplayDialog() override;
 
-    void attach(PointCloudCanvas* canvas);
+    void attach(VtkCloudView* canvas);
     void refreshFromCanvas();
 
 private:
@@ -65,6 +65,6 @@ private:
     void updateRangeLabels();
 
     Ui::PointCloudDisplayDialog* ui{ nullptr };
-    PointCloudCanvas*            m_canvas{ nullptr };
+    VtkCloudView*                m_canvas{ nullptr };
     bool                         m_syncing{ false };
 };

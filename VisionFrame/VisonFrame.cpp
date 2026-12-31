@@ -13,7 +13,7 @@
 #include "ToolFactory.h"
 #include "ToolEditorFactory.h"   // 参数界面注册表 + IFrameToolEditor 抽象（界面程序集提供实现）
 #include "Display/ImageDisplayWidget.h"
-#include "PointCloudCanvas.h" // 3D 显示偏好（工程界面设置）
+#include "VtkCloudView.h" // 3D 显示偏好（工程界面设置）
 #include "Log/LogPanelWidget.h"
 #include "BlockTerminalPanel.h"
 #include "Display/MultiDisplayWidget.h"
@@ -954,7 +954,7 @@ QJsonObject VisionFrame::collectUiState() const
     QJsonObject ui;
     ui["windowGeometry"] = QString::fromLatin1(saveGeometry().toBase64());
     ui["windowState"] = QString::fromLatin1(saveState().toBase64());
-    const PointCloudCanvas::DisplayPrefs& p = PointCloudCanvas::displayPrefs();
+    const VtkCloudView::DisplayPrefs& p = VtkCloudView::displayPrefs();
     QJsonObject d;
     d["colorMode"] = p.colorMode;
     d["colorLow"] = p.colorLow;
@@ -980,7 +980,7 @@ void VisionFrame::applyUiState(const QJsonObject& ui)
     const QJsonObject d = ui.value("pointCloud").toObject();
     if (!d.isEmpty())
     {
-        PointCloudCanvas::DisplayPrefs p = PointCloudCanvas::displayPrefs();
+        VtkCloudView::DisplayPrefs p = VtkCloudView::displayPrefs();
         p.colorMode = d.value("colorMode").toInt(p.colorMode);
         p.colorLow = d.value("colorLow").toDouble(p.colorLow);
         p.colorHigh = d.value("colorHigh").toDouble(p.colorHigh);
@@ -988,7 +988,7 @@ void VisionFrame::applyUiState(const QJsonObject& ui)
         p.lodThreshold = static_cast<float>(d.value("lodThreshold").toDouble(p.lodThreshold));
         p.pointSize = d.value("pointSize").toInt(p.pointSize);
         p.showResult3D = d.value("showResult3D").toBool(p.showResult3D);
-        PointCloudCanvas::applyDisplayPrefs(p);
+        VtkCloudView::applyDisplayPrefs(p);
     }
 }
 

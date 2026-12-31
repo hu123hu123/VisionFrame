@@ -12,6 +12,8 @@
 #include <QVTKOpenGLNativeWidget.h>
 
 #include <vtkActor.h>
+#include <vtkAxesActor.h>
+#include <vtkCallbackCommand.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkFloatArray.h>
@@ -20,6 +22,7 @@
 #include <vtkInteractorStyleTrackballCamera.h>
 #include <vtkLookupTable.h>
 #include <vtkNew.h>
+#include <vtkOrientationMarkerWidget.h>
 #include <vtkPoints.h>
 #include <vtkPointData.h>
 #include <vtkPolyData.h>
@@ -200,9 +203,12 @@ void collectShapeSegments(const Frame3DGraphicBase* g, float sceneRadius,
 // =============================================================================
 struct VtkCloudView::Impl
 {
+    VtkCloudView* owner{ nullptr };
     QVTKOpenGLNativeWidget* widget{ nullptr };
     vtkSmartPointer<vtkGenericOpenGLRenderWindow> renderWindow;
     vtkSmartPointer<vtkRenderer> renderer;
+    vtkSmartPointer<vtkCallbackCommand> lodObserver;
+    vtkSmartPointer<vtkOrientationMarkerWidget> axesWidget;
 
     vtkSmartPointer<vtkActor> cloudActor;
     vtkSmartPointer<vtkActor> surfaceActor;
@@ -227,7 +233,56 @@ struct VtkCloudView::Impl
     QVector3D dragLastHit;
     QPointF   rotCenterScreen;
     double    lastRotAngle{ 0.0 };
+
+    // 渲染前按相机距离更新 LOD 可见性/透明度（自动模式：远看面片，放大显示点）
+    static void onRenderStart(vtkObject*, unsigned long, void* clientData, void*)
+    {
+        auto* impl = static_cast<Impl*>(clientData);
+        if (impl && impl->owner)
+            impl->owner->updatePresentation();
+    }
 };
+
+void VtkCloudView::updatePresentation()
+{
+    if (!m_cloud || m_cloud->empty())
+        return;
+    const bool hasSurface = m_impl->surfaceValid;
+    float surfaceOpacity = 0.0f;
+    float cloudOpacity = 1.0f;
+
+    if (m_displayMode == FacesOnly && hasSurface)
+    {
+        surfaceOpacity = 1.0f;
+        cloudOpacity = 0.0f;
+    }
+    else if (m_displayMode == PointsOnly || !hasSurface)
+    {
+        surfaceOpacity = 0.0f;
+        cloudOpacity = 1.0f;
+    }
+    else
+    {
+        double p[3], f[3];
+        auto* cam = m_impl->renderer->GetActiveCamera();
+        cam->GetPosition(p);
+        cam->GetFocalPoint(f);
+        const double dist = std::sqrt((p[0] - f[0]) * (p[0] - f[0]) +
+                                      (p[1] - f[1]) * (p[1] - f[1]) +
+                                      (p[2] - f[2]) * (p[2] - f[2]));
+        const float ratio = static_cast<float>(dist / std::max(1e-6f, m_impl->lastRadius));
+        const float hi = std::max(0.3f, m_lodThreshold);
+        const float lo = hi * 0.6f;
+        const float s = std::clamp((ratio - lo) / (hi - lo), 0.0f, 1.0f);
+        surfaceOpacity = s;
+        cloudOpacity = 1.0f - s;
+    }
+
+    m_impl->surfaceActor->SetVisibility(surfaceOpacity > 0.02f ? 1 : 0);
+    m_impl->cloudActor->SetVisibility(cloudOpacity > 0.02f ? 1 : 0);
+    m_impl->surfaceActor->GetProperty()->SetOpacity(surfaceOpacity);
+    m_impl->cloudActor->GetProperty()->SetOpacity(cloudOpacity);
+}
 
 VtkCloudView::DisplayPrefs& VtkCloudView::displayPrefs()
 {
@@ -240,19 +295,20 @@ void VtkCloudView::applyDisplayPrefs(const DisplayPrefs& prefs)
     displayPrefs() = prefs;
     for (QWidget* w : QApplication::allWidgets())
     {
-        if (auto* v = qobject_cast<VtkCloudView*>(w))
-        {
-            if (!v->m_cloud)
-            {
-                v->m_colorMode = prefs.colorMode;
-                v->m_pointSize = prefs.pointSize;
-                v->m_displayMode = prefs.displayMode;
-                v->m_lodThreshold = prefs.lodThreshold;
-                v->m_colorLow = prefs.colorLow;
-                v->m_colorHigh = prefs.colorHigh;
-                v->m_showResult3D = prefs.showResult3D;
-            }
-        }
+        auto* v = qobject_cast<VtkCloudView*>(w);
+        if (!v)
+            continue;
+        v->m_colorMode = prefs.colorMode;
+        v->m_pointSize = prefs.pointSize;
+        v->m_displayMode = prefs.displayMode;
+        v->m_lodThreshold = prefs.lodThreshold;
+        v->m_colorLow = prefs.colorLow;
+        v->m_colorHigh = prefs.colorHigh;
+        v->m_showResult3D = prefs.showResult3D;
+        v->setPointSize(prefs.pointSize);
+        if (v->m_cloud && !v->m_cloud->empty())
+            v->rebuildCloud(v->m_cloud, false);
+        v->setShowResult3D(prefs.showResult3D);
     }
 }
 
@@ -260,6 +316,7 @@ VtkCloudView::VtkCloudView(QWidget* parent)
     : QWidget(parent)
     , m_impl(new Impl)
 {
+    m_impl->owner = this;
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(0, 0, 0, 0);
     m_impl->widget = new QVTKOpenGLNativeWidget(this);
@@ -282,6 +339,11 @@ VtkCloudView::VtkCloudView(QWidget* parent)
     m_impl->renderer->GradientBackgroundOn();
     m_impl->renderer->SetBackground2(0.18, 0.20, 0.24);
     m_impl->renderWindow->AddRenderer(m_impl->renderer);
+
+    m_impl->lodObserver = vtkSmartPointer<vtkCallbackCommand>::New();
+    m_impl->lodObserver->SetCallback(&Impl::onRenderStart);
+    m_impl->lodObserver->SetClientData(m_impl.get());
+    m_impl->renderer->AddObserver(vtkCommand::StartEvent, m_impl->lodObserver);
 
     vtkSmartPointer<vtkInteractorStyleTrackballCamera> style =
         vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
@@ -313,11 +375,30 @@ VtkCloudView::VtkCloudView(QWidget* parent)
         jetColor(i / 255.0, r, g, b);
         m_impl->lut->SetTableValue(i, r, g, b, 1.0);
     }
+
+    // 左下角固定 XYZ 坐标轴（与旧画布一致，随相机旋转，仅指示方向）
+    if (auto* iren = m_impl->renderWindow->GetInteractor())
+    {
+        vtkNew<vtkAxesActor> axes;
+        axes->SetShaftTypeToLine();
+        axes->SetTotalLength(1.0, 1.0, 1.0);
+        m_impl->axesWidget = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
+        m_impl->axesWidget->SetOrientationMarker(axes);
+        m_impl->axesWidget->SetInteractor(iren);
+        m_impl->axesWidget->SetViewport(0.0, 0.0, 0.16, 0.20);
+        m_impl->axesWidget->SetEnabled(1);
+        m_impl->axesWidget->InteractiveOff();
+    }
 }
 
 VtkCloudView::~VtkCloudView() = default;
 
 void VtkCloudView::setCloud(FPointCloudPtr cloud)
+{
+    rebuildCloud(std::move(cloud), true);
+}
+
+void VtkCloudView::rebuildCloud(FPointCloudPtr cloud, bool resetCamera)
 {
     m_cloud = std::move(cloud);
     m_impl->surfaceValid = false;
@@ -395,8 +476,8 @@ void VtkCloudView::setCloud(FPointCloudPtr cloud)
         mapper->SetColorModeToMapScalars();
         mapper->SetLookupTable(m_impl->lut);
         const double zr = std::max(1e-9, m_zMax - m_zMin);
+        // 注意：不能用 UseLookupTableScalarRange(true)，否则会忽略上面的 ScalarRange 而用 LUT 默认 0..1。
         mapper->SetScalarRange(m_zMin + zr * m_colorLow, m_zMin + zr * m_colorHigh);
-        mapper->SetUseLookupTableScalarRange(true);
     }
     else
     {
@@ -421,8 +502,7 @@ void VtkCloudView::setCloud(FPointCloudPtr cloud)
     m_impl->cameraInitialized = false;
 
     // 表面网格（按聚类分尺度 PCL 三角化；失败则回退点显示）
-    bool wantSurface = (m_displayMode != PointsOnly);
-    if (wantSurface)
+    // 始终构建：显示方式可在「仅点/自动/仅面片」间切换，避免切换时重建网格。
     {
         vf::TriMeshData mesh;
         std::vector<unsigned char> rgb;
@@ -474,7 +554,6 @@ void VtkCloudView::setCloud(FPointCloudPtr cloud)
                 mmapper->SetLookupTable(m_impl->lut);
                 const double zr = std::max(1e-9, m_zMax - m_zMin);
                 mmapper->SetScalarRange(m_zMin + zr * m_colorLow, m_zMin + zr * m_colorHigh);
-                mmapper->SetUseLookupTableScalarRange(true);
             }
             else if (m_colorMode == SourceColor && !mesh.colors.empty() && mesh.colors.size() == vn * 3)
             {
@@ -501,15 +580,16 @@ void VtkCloudView::setCloud(FPointCloudPtr cloud)
         }
     }
 
-    // 显示方式：目前仅点 / 仅面片 / 自动（有网格即显示面片，LOD 细化后续）
-    // 先定可见性再 ResetCamera：否则不可见 actor 不参与 bounds，相机对不准点云。
-    const bool showSurface = m_impl->surfaceValid && m_displayMode != PointsOnly;
-    m_impl->cloudActor->SetVisibility(m_displayMode == PointsOnly || !m_impl->surfaceValid ? 1 : 0);
-    m_impl->surfaceActor->SetVisibility(showSurface ? 1 : 0);
-
-    m_impl->renderer->GetActiveCamera()->SetViewUp(0, 0, 1);
-    m_impl->renderer->ResetCamera();
-    m_impl->renderer->ResetCameraClippingRange();
+    // 相机：首次/换点云时复位；仅改着色/范围时保留当前视角。
+    if (resetCamera)
+    {
+        m_impl->cloudActor->SetVisibility(1);
+        m_impl->surfaceActor->SetVisibility(m_impl->surfaceValid ? 1 : 0);
+        m_impl->renderer->GetActiveCamera()->SetViewUp(0, 0, 1);
+        m_impl->renderer->ResetCamera();
+        m_impl->renderer->ResetCameraClippingRange();
+    }
+    updatePresentation();
     m_impl->renderWindow->Render();
 }
 
@@ -517,7 +597,7 @@ void VtkCloudView::setColorMode(int mode)
 {
     m_colorMode = mode;
     if (m_cloud)
-        setCloud(m_cloud);
+        rebuildCloud(m_cloud, false);
 }
 
 void VtkCloudView::setColorRange(double low, double high)
@@ -527,7 +607,7 @@ void VtkCloudView::setColorRange(double low, double high)
     if (m_colorLow > m_colorHigh)
         std::swap(m_colorLow, m_colorHigh);
     if (m_cloud && m_colorMode == HeightColor)
-        setCloud(m_cloud);
+        rebuildCloud(m_cloud, false);
 }
 
 void VtkCloudView::setDisplayMode(int mode)
@@ -535,15 +615,18 @@ void VtkCloudView::setDisplayMode(int mode)
     m_displayMode = mode;
     if (!m_cloud)
         return;
-    const bool showSurface = m_impl->surfaceValid && m_displayMode != PointsOnly;
-    m_impl->cloudActor->SetVisibility(m_displayMode == PointsOnly || !m_impl->surfaceValid ? 1 : 0);
-    m_impl->surfaceActor->SetVisibility(showSurface ? 1 : 0);
+    updatePresentation();
     m_impl->renderWindow->Render();
 }
 
 void VtkCloudView::setLodThreshold(float ratio)
 {
     m_lodThreshold = ratio;
+    if (m_cloud)
+    {
+        updatePresentation();
+        m_impl->renderWindow->Render();
+    }
 }
 
 void VtkCloudView::setPointSize(int px)
@@ -889,6 +972,12 @@ bool VtkCloudView::eventFilter(QObject* watched, QEvent* event)
     if (event->type() == QEvent::MouseButtonPress)
     {
         auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() == Qt::RightButton)
+        {
+            m_rightPressPos = me->pos();
+            m_rightMoved = false;
+            return false;
+        }
         if (me->button() != Qt::LeftButton)
             return false;
         const QPointF pos = me->pos();
@@ -1039,9 +1128,15 @@ bool VtkCloudView::eventFilter(QObject* watched, QEvent* event)
 
     if (event->type() == QEvent::MouseMove)
     {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (me->buttons() & Qt::RightButton)
+        {
+            if ((me->pos() - m_rightPressPos).manhattanLength() > 4)
+                m_rightMoved = true;
+            return false;
+        }
         if (m_impl->dragKind == 0)
             return false;
-        auto* me = static_cast<QMouseEvent*>(event);
         if (m_impl->dragShape < 0 || m_impl->dragShape >= static_cast<int>(m_shapes3D.size()))
             return true;
         Frame3DGraphicBase* g = m_shapes3D[m_impl->dragShape];
@@ -1102,6 +1197,13 @@ bool VtkCloudView::eventFilter(QObject* watched, QEvent* event)
     if (event->type() == QEvent::MouseButtonRelease)
     {
         auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() == Qt::RightButton)
+        {
+            // 右键单击（未拖动）请求显示设置；右键拖动交给轨迹球缩放
+            if (!m_rightMoved)
+                emit displaySettingsRequested(mapToGlobal(me->pos()));
+            return false;
+        }
         if (me->button() == Qt::LeftButton && m_impl->dragKind != 0)
         {
             m_impl->dragKind = 0;
@@ -1113,23 +1215,6 @@ bool VtkCloudView::eventFilter(QObject* watched, QEvent* event)
         return false;
     }
     return QWidget::eventFilter(watched, event);
-}
-
-void VtkCloudView::mousePressEvent(QMouseEvent* e)
-{
-    if (e->button() == Qt::RightButton)
-    {
-        m_rightPressPos = e->pos();
-        m_rightMoved = false;
-    }
-    QWidget::mousePressEvent(e);
-}
-
-void VtkCloudView::mouseReleaseEvent(QMouseEvent* e)
-{
-    if (e->button() == Qt::RightButton && !m_rightMoved)
-        emit displaySettingsRequested(mapToGlobal(e->pos()));
-    QWidget::mouseReleaseEvent(e);
 }
 
 void VtkCloudView::resizeEvent(QResizeEvent* e)

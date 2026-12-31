@@ -1,6 +1,6 @@
 #include "PointCloudDisplayDialog.h"
 #include "ui_PointCloudDisplayDialog.h"
-#include "PointCloudCanvas.h"
+#include "VtkCloudView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -199,13 +199,13 @@ PointCloudDisplayDialog::PointCloudDisplayDialog(QWidget* parent)
     ui->setupUi(this);
     setWindowTitle(QString::fromUtf8("点云显示设置"));
 
-    ui->m_displayModeCombo->addItem(QString::fromUtf8("自动（远看面片，放大显示点）"), PointCloudCanvas::AutoLOD);
-    ui->m_displayModeCombo->addItem(QString::fromUtf8("仅面片"), PointCloudCanvas::FacesOnly);
-    ui->m_displayModeCombo->addItem(QString::fromUtf8("仅点"), PointCloudCanvas::PointsOnly);
+    ui->m_displayModeCombo->addItem(QString::fromUtf8("自动（远看面片，放大显示点）"), VtkCloudView::AutoLOD);
+    ui->m_displayModeCombo->addItem(QString::fromUtf8("仅面片"), VtkCloudView::FacesOnly);
+    ui->m_displayModeCombo->addItem(QString::fromUtf8("仅点"), VtkCloudView::PointsOnly);
 
-    ui->m_colorModeCombo->addItem(QString::fromUtf8("高度色带"), PointCloudCanvas::HeightColor);
-    ui->m_colorModeCombo->addItem(QString::fromUtf8("单色"), PointCloudCanvas::SingleColor);
-    ui->m_colorModeCombo->addItem(QString::fromUtf8("原始颜色"), PointCloudCanvas::SourceColor);
+    ui->m_colorModeCombo->addItem(QString::fromUtf8("高度色带"), VtkCloudView::HeightColor);
+    ui->m_colorModeCombo->addItem(QString::fromUtf8("单色"), VtkCloudView::SingleColor);
+    ui->m_colorModeCombo->addItem(QString::fromUtf8("原始颜色"), VtkCloudView::SourceColor);
 
     connect(ui->m_colorModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) {
@@ -240,7 +240,7 @@ PointCloudDisplayDialog::~PointCloudDisplayDialog()
     delete ui;
 }
 
-void PointCloudDisplayDialog::attach(PointCloudCanvas* canvas)
+void PointCloudDisplayDialog::attach(VtkCloudView* canvas)
 {
     m_canvas = canvas;
     refreshFromCanvas();
@@ -303,7 +303,7 @@ void PointCloudDisplayDialog::applyColorMode(int mode)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setColorMode(mode);
-    PointCloudCanvas::displayPrefs().colorMode = mode;
+    VtkCloudView::displayPrefs().colorMode = mode;
 }
 
 void PointCloudDisplayDialog::applyPointSize(int v)
@@ -311,7 +311,7 @@ void PointCloudDisplayDialog::applyPointSize(int v)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setPointSize(v);
-    PointCloudCanvas::displayPrefs().pointSize = m_canvas->pointSize();
+    VtkCloudView::displayPrefs().pointSize = m_canvas->pointSize();
 }
 
 void PointCloudDisplayDialog::applyDisplayMode(int mode)
@@ -319,7 +319,7 @@ void PointCloudDisplayDialog::applyDisplayMode(int mode)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setDisplayMode(mode);
-    PointCloudCanvas::displayPrefs().displayMode = m_canvas->displayMode();
+    VtkCloudView::displayPrefs().displayMode = m_canvas->displayMode();
 }
 
 void PointCloudDisplayDialog::applyLod(double v)
@@ -327,7 +327,7 @@ void PointCloudDisplayDialog::applyLod(double v)
     if (m_syncing || !m_canvas)
         return;
     m_canvas->setLodThreshold(static_cast<float>(v));
-    PointCloudCanvas::displayPrefs().lodThreshold = m_canvas->lodThreshold();
+    VtkCloudView::displayPrefs().lodThreshold = m_canvas->lodThreshold();
 }
 
 void PointCloudDisplayDialog::applyRange(double low, double high)
@@ -337,8 +337,8 @@ void PointCloudDisplayDialog::applyRange(double low, double high)
     m_canvas->setColorRange(low, high);
     const double cl = m_canvas->colorLow();
     const double ch = m_canvas->colorHigh();
-    PointCloudCanvas::displayPrefs().colorLow = cl;
-    PointCloudCanvas::displayPrefs().colorHigh = ch;
+    VtkCloudView::displayPrefs().colorLow = cl;
+    VtkCloudView::displayPrefs().colorHigh = ch;
     if (std::fabs(cl - ui->m_rampBar->low()) > 1e-6 || std::fabs(ch - ui->m_rampBar->high()) > 1e-6)
         ui->m_rampBar->setRange(cl, ch);
     updateRangeLabels();

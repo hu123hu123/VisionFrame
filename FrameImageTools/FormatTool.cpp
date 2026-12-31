@@ -105,7 +105,7 @@ bool renderCloud(const FPointCloud& cloud, double azDeg, double elDeg, int point
     const double az = azDeg * pi / 180.0;
     const double el = elDeg * pi / 180.0;
 
-    // 相机位置方向（从场景中心指向相机，与 PointCloudCanvas 的 eye 公式一致）
+    // 相机位置方向（从场景中心指向相机，与 VtkCloudView 的相机方向一致）
     const double dx = std::cos(el) * std::cos(az);
     const double dy = std::cos(el) * std::sin(az);
     const double dz = std::sin(el);

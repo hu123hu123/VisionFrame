@@ -1,6 +1,6 @@
 #include "PointCloudView.h"
 #include "ui_PointCloudView.h"
-#include "PointCloudCanvas.h"
+#include "VtkCloudView.h"
 #include "PointCloudDisplayDialog.h"
 
 #include <algorithm>
@@ -13,7 +13,7 @@ PointCloudView::PointCloudView(QWidget* parent)
 {
     ui->setupUi(this);
 
-    connect(ui->m_canvas, &PointCloudCanvas::displaySettingsRequested,
+    connect(ui->m_canvas, &VtkCloudView::displaySettingsRequested,
             this, &PointCloudView::openDisplaySettings);
 
     updateStats();
@@ -83,7 +83,7 @@ void PointCloudView::setEdit3DEnabled(bool on)
     ui->m_canvas->setEdit3DEnabled(on);
 }
 
-PointCloudCanvas* PointCloudView::canvas() const
+VtkCloudView* PointCloudView::canvas() const
 {
     return ui->m_canvas;
 }

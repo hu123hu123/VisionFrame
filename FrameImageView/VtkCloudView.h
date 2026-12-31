@@ -20,11 +20,10 @@
 // =============================================================================
 // VtkCloudView —— 基于 VTK 的 3D 点云画布（阶段 3/4 新后端）
 //
-// 第一版：点云点/面片渲染、高度/单色/原始色三种着色、点大小、
-//         轨迹球旋转/平移/缩放、复位视图/轴向视图、CloudGraphics 叠加、
-//         3D 图形只读显示（后续接拾取/手柄编辑）。
-// 接口尽量对齐 PointCloudCanvas，便于后续 PointCloudView 整体切换。
-// 仅在 VF_VIEW_HAS_VTK 时可用；VTK 头文件全部藏在 .cpp（PIMPL）。
+// 点云点/面片渲染（自动 LOD 按相机距离在面片与点间切换）、高度/单色/原始色着色、
+// 点大小、轨迹球旋转/平移/缩放、复位视图/轴向视图、左下角 XYZ 坐标轴指示、
+// CloudGraphics 与 3D 图形（线框/手柄/Marker）渲染、左键拾取与拖拽（手柄/图形体/旋转轴）、
+// 相机状态读写、截图；VTK 头文件全部藏在 .cpp（PIMPL）。
 // =============================================================================
 class FRAMEIMAGEVIEW_API VtkCloudView : public QWidget
 {
@@ -117,11 +116,11 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
-    void mousePressEvent(QMouseEvent* e) override;
-    void mouseReleaseEvent(QMouseEvent* e) override;
     void resizeEvent(QResizeEvent* e) override;
 
 private:
+    void rebuildCloud(FPointCloudPtr cloud, bool resetCamera);
+    void updatePresentation();
     void rebuildShapes3D();
 
     struct Impl;

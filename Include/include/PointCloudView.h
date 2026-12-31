@@ -10,7 +10,7 @@
 
 #include <vector>
 
-class PointCloudCanvas;
+class VtkCloudView;
 class PointCloudDisplayDialog;
 
 namespace Ui {
@@ -18,7 +18,7 @@ class PointCloudView;
 }
 
 // 3D 点云显示面板：点云画布（右键单击打开显示设置弹窗）+ 底部点数摘要。
-// 顶部不再放显示设置控件；布局在 PointCloudView.ui（Qt Designer），画布 PointCloudCanvas 自绘 OpenGL。
+// 顶部不再放显示设置控件；布局在 PointCloudView.ui（Qt Designer），画布为 VTK 后端 VtkCloudView。
 class FRAMEIMAGEVIEW_API PointCloudView : public QWidget
 {
     Q_OBJECT
@@ -40,7 +40,7 @@ public:
     void setShapes3D(const std::vector<Frame3DGraphicBase*>& editable,
                      const std::vector<Frame3DGraphicBase*>& results);
     void setEdit3DEnabled(bool on);
-    PointCloudCanvas* canvas() const;
+    VtkCloudView* canvas() const;
 
 private:
     void updateStats();
