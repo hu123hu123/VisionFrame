@@ -63,6 +63,9 @@ public:
     const GraphNodeData* findNode(const QString& id) const;
     GraphNodeData* findNode(const QString& id);
 
+    // 清理引用了「已不存在/已隐藏终端」的连线（终端变更后调用）；返回删掉的条数。
+    int dropDanglingEdges();
+
     // 查找指向某输入终端的唯一入边；不存在返回 nullptr。
     const GraphEdgeData* inputEdge(const QString& toNode, const QString& toPin) const;
 

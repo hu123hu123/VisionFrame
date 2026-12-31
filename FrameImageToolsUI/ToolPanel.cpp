@@ -73,57 +73,67 @@ ToolPanel::ToolPanel(FrameToolBase* tool, QWidget* parent)
         });
     }
 
-    // 终端页：添加 / 删除 / 重命名
+    // 终端页（VisionPro 风格）：名称 / 方向 / 类型 / 值 / 描述
     ui->m_terminalTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    ui->m_terminalTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    ui->m_terminalTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
 
+    // 添加终端：统一走 TerminalPicker（与节点右键、3D 面板同一个对话框）
     connect(ui->m_addTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !m_tool)
             return;
 
         const QString toolName = QString::fromStdString(m_tool->ToolName());
-        const QString pin = TerminalPicker::pick(this, toolName, m_host->allPorts());
-        if (pin.isEmpty())
+        TerminalPicker::Options opt;
+        opt.hint = QString::fromUtf8("选中一个当前隐藏的终端，把它显示到节点上。");
+        const TerminalPickResult res = TerminalPicker::pickEx(this, toolName, m_host->terminals(), opt);
+        if (res.kind == TerminalPickResult::Kind::Existing && !res.name.isEmpty())
+        {
+            m_host->setTerminalVisible(res.name.toStdString(), true);
+            notifyPortsChanged();
+        }
+        else if (res.kind == TerminalPickResult::Kind::None)
+        {
             return;
-
-        m_host->setPortRemoved(pin.toStdString(), false);
-        notifyPortsChanged();
+        }
     });
 
+    // 显示 / 隐藏：普通工具的终端只读，只能切换显示状态（终端本身仍在终端树里）
     connect(ui->m_delTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !ui->m_terminalTable)
             return;
         const int row = ui->m_terminalTable->currentRow();
-        if (row < 0)
-            return;
-        auto* item = ui->m_terminalTable->item(row, 0);
+        auto* item = row >= 0 ? ui->m_terminalTable->item(row, 0) : nullptr;
         if (!item)
             return;
-        const QString pin = item->data(Qt::UserRole).toString();
-        m_host->setPortRemoved(pin.toStdString(), true);
+        const QString key = item->data(Qt::UserRole).toString();
+        const bool visible = item->data(Qt::UserRole + 1).toBool();
+        if (key.isEmpty())
+            return;
+        m_host->setTerminalVisible(key.toStdString(), !visible);
         notifyPortsChanged();
     });
 
+    // 改显示名（终端名不变，连线/记录不断链）
     connect(ui->m_renameTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !ui->m_terminalTable)
             return;
         const int row = ui->m_terminalTable->currentRow();
-        if (row < 0)
-            return;
-        auto* item = ui->m_terminalTable->item(row, 0);
+        auto* item = row >= 0 ? ui->m_terminalTable->item(row, 0) : nullptr;
         if (!item)
             return;
 
-        const QString pin = item->data(Qt::UserRole).toString();
+        const QString key = item->data(Qt::UserRole).toString();
+        if (key.isEmpty())
+            return;
         bool ok = false;
-        const QString label = QInputDialog::getText(this, QString::fromUtf8("重命名终端"),
-            QString::fromUtf8("显示名（终端名 %1 不变）：").arg(pin),
+        const QString label = QInputDialog::getText(this, QString::fromUtf8("改显示名"),
+            QString::fromUtf8("显示名（终端名 %1 不变）：").arg(key),
             QLineEdit::Normal, item->text(), &ok);
         if (!ok || label.trimmed().isEmpty())
             return;
 
-        m_host->renamePort(pin.toStdString(), label.trimmed().toStdString());
-        refreshTerminalPage();
+        m_host->renameTerminal(key.toStdString(), label.trimmed().toStdString());
+        notifyPortsChanged();
     });
 }
 
@@ -247,11 +257,12 @@ void ToolPanel::refreshTerminalPage()
     if (!ui->m_terminalTable || !m_tool)
         return;
 
-    // 有宿主就以「生效终端」为准（含删减/追加/重命名）；没有宿主只能显示工具声明的
+    // 有宿主就以「全量终端」为准（含被隐藏的，隐藏项置灰）；
+    // 没有宿主（脱离流程预览）只能显示工具声明的
     std::vector<PortInfo> infos;
     if (m_host)
     {
-        infos = m_host->ports();
+        infos = m_host->terminals();
     }
     else
     {
@@ -260,11 +271,14 @@ void ToolPanel::refreshTerminalPage()
         for (const FTerminal& p : ports)
         {
             PortInfo info;
+            info.id = terminalKeyOf(p);
             info.name = p.name;
             info.label = p.name;
             info.type = static_cast<int>(p.type);
             info.isInput = p.isInput;
             info.optional = p.optional;
+            info.visible = true;
+            info.removed = false;
             infos.push_back(info);
         }
     }
@@ -274,35 +288,66 @@ void ToolPanel::refreshTerminalPage()
     for (int row = 0; row < static_cast<int>(infos.size()); ++row)
     {
         const PortInfo& info = infos[row];
+        const QString key = QString::fromStdString(info.id.empty() ? info.name : info.id);
+        const bool shown = info.visible && !info.removed;
 
-        NodeData data;
-        bool hasValue = false;
-        if (m_host)
-            hasValue = info.isInput ? m_host->fetchInput(info.name, &data)
-                                    : m_host->fetchOutput(info.name, &data);
-
-        // 第 0 列显示「显示名」，原始终端名挂在 UserRole 里
-        auto* nameItem = new QTableWidgetItem(QString::fromStdString(info.label));
+        // 第 0 列显示「显示名」，原始终端名挂在 UserRole，显示状态挂 UserRole+1
+        auto* nameItem = new QTableWidgetItem(QString::fromStdString(
+            info.label.empty() ? info.name : info.label));
         nameItem->setData(Qt::UserRole, QString::fromStdString(info.name));
+        nameItem->setData(Qt::UserRole + 1, shown);
         // VisionPro 风格全名，如 FormatTool.V2
         const QString fullName = m_tool
                                      ? QStringLiteral("%1.%2").arg(QString::fromStdString(m_tool->ToolName()),
                                                                    QString::fromStdString(info.name))
                                      : QString::fromStdString(info.name);
-        nameItem->setToolTip(fullName);
+        nameItem->setToolTip(QStringLiteral("%1（%2）").arg(
+            fullName, shown ? QString::fromUtf8("显示中") : QString::fromUtf8("已隐藏")));
         ui->m_terminalTable->setItem(row, 0, nameItem);
 
         ui->m_terminalTable->setItem(row, 1, new QTableWidgetItem(info.isInput ? QString::fromUtf8("输入")
-                                                                          : QString::fromUtf8("输出")));
+                                                                              : QString::fromUtf8("输出")));
         auto* typeItem = new QTableWidgetItem(pinTypeName(static_cast<PinType>(info.type)));
         typeItem->setForeground(terminalTypeColor(static_cast<PinType>(info.type)));
         ui->m_terminalTable->setItem(row, 2, typeItem);
 
+        // 值列：优先读记录（recordValue，Record 体系接入后生效），否则回落到当前输入/输出数据
+        QString valueText;
+        bool hasValue = false;
+        if (m_host)
+        {
+            const std::string rec = m_host->recordValue(key.toStdString());
+            if (!rec.empty())
+            {
+                valueText = QString::fromStdString(rec);
+                hasValue = true;
+            }
+            else
+            {
+                NodeData data;
+                hasValue = info.isInput ? m_host->fetchInput(info.name, &data)
+                                        : m_host->fetchOutput(info.name, &data);
+                if (hasValue)
+                    valueText = formatTerminalValue(data);
+            }
+        }
         auto* valueItem = new QTableWidgetItem(!m_host ? QStringLiteral("—")
-                                                       : (hasValue ? formatTerminalValue(data)
+                                                       : (hasValue ? valueText
                                                                    : QString::fromUtf8("（无值）")));
         valueItem->setForeground(hasValue ? QColor(0x1f, 0x7a, 0x3d) : QColor(0x88, 0x88, 0x88));
         ui->m_terminalTable->setItem(row, 3, valueItem);
+
+        auto* descItem = new QTableWidgetItem(QString::fromStdString(info.description));
+        ui->m_terminalTable->setItem(row, 4, descItem);
+
+        // 隐藏的终端：整行置灰（仍在表里，方便一键显示回来）
+        if (!shown)
+        {
+            for (int c = 0; c < 5; ++c)
+                if (QTableWidgetItem* cell = ui->m_terminalTable->item(row, c))
+                    if (c != 2) // 类型列保留配色
+                        cell->setForeground(QColor(0xa8, 0xa8, 0xa8));
+        }
     }
 
     // 终端增删/改名后记录列表同步（输入/输出图像终端就是记录）

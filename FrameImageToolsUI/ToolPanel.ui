@@ -190,17 +190,20 @@
                <item>
                 <widget class="QPushButton" name="m_delTermBtn">
                  <property name="toolTip">
-                  <string>从本节点上移除选中的终端</string>
+                  <string>切换选中终端在节点上的显示 / 隐藏（终端本身仍在终端树里）</string>
                  </property>
                  <property name="text">
-                  <string>删除</string>
+                  <string>显示/隐藏</string>
                  </property>
                 </widget>
                </item>
                <item>
                 <widget class="QPushButton" name="m_renameTermBtn">
+                 <property name="toolTip">
+                  <string>只改显示名，终端名不变（连线与记录不受影响）</string>
+                 </property>
                  <property name="text">
-                  <string>重命名</string>
+                  <string>改显示名</string>
                  </property>
                 </widget>
                </item>
@@ -234,7 +237,7 @@
                 <enum>QAbstractItemView::SelectRows</enum>
                </property>
                <property name="columnCount">
-                <number>4</number>
+                <number>5</number>
                </property>
                <property name="minimumSize">
                 <size>
@@ -247,7 +250,7 @@
                </attribute>
                <column>
                 <property name="text">
-                 <string>终端</string>
+                 <string>名称</string>
                 </property>
                </column>
                <column>
@@ -262,7 +265,12 @@
                </column>
                <column>
                 <property name="text">
-                 <string>当前值</string>
+                 <string>值</string>
+                </property>
+               </column>
+               <column>
+                <property name="text">
+                 <string>描述</string>
                 </property>
                </column>
               </widget>
@@ -273,7 +281,7 @@
                 <string notr="true">color:#666;</string>
                </property>
                <property name="text">
-                <string>终端就是节点上的具名出入口：工具有哪些终端由工具代码注册（GetTerminals），这里决定显示哪些。可以删除、重命名，删掉的用「添加终端」从终端树里挑回来。改动在关闭本对话框后生效到蓝图上。</string>
+                <string>终端就是节点上的具名出入口：工具有哪些终端由工具代码注册（GetTerminals），这里只决定显示哪些、叫什么显示名。普通工具的终端只读（不能新增/删除），要显示隐藏的终端点「添加终端」从终端树里挑回来。</string>
                </property>
                <property name="wordWrap">
                 <bool>true</bool>

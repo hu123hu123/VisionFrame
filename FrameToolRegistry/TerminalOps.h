@@ -49,7 +49,7 @@ struct TerminalOp
     TerminalOpKind kind{ TerminalOpKind::Show };
     std::string    id;            // 目标终端 id（与 name 二选一）
     std::string    name;          // 目标终端 name（新增时为新终端名）
-    std::string    text;          // 新显示名（Rename）/ 值文本（SetValue）
+    std::string    text;          // 新显示名（Rename）/ 说明（Add）/ 值文本（SetValue）
     int            type{ 0 };     // PinType（Add/SetType）
     bool           isInput{ true };
 };

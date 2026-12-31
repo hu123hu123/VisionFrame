@@ -10,6 +10,9 @@
 #include "TerminalPicker.h"  // 终端树（与插件共源码）
 #include "ToolBlockEditor.h" // ToolBlock 子图编辑器
 #include "Graph/ToolBlock.h"
+#include "Graph/NodeTerminals.h"   // NodeTerminalStore（终端操作落地）
+#include "Graph/PortConfig.h"      // isPortConfigEmpty / collectAllPorts
+#include "TerminalOps.h"           // TerminalOp / TerminalOps
 #include "ToolFactory.h"
 #include "ToolEditorFactory.h"   // 参数界面注册表 + IFrameToolEditor 抽象（界面程序集提供实现）
 #include "Display/ImageDisplayWidget.h"
@@ -19,7 +22,6 @@
 #include "Display/MultiDisplayWidget.h"
 #include <QActionGroup>
 #include "TaskStatusPanel.h"
-
 #include "TaskItem.h"
 #include "TaskController.h"
 #include "GlobalConfig.h"
@@ -49,6 +51,10 @@
 #include <QTimer>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QStatusBar>
+#include <QTableWidget>
 
 VisionFrame::VisionFrame(QWidget* parent)
     : QMainWindow(parent), ui(new Ui::VisionFrame)
@@ -652,19 +658,156 @@ QString pinTypeLabel(PinType t)
 
 } // namespace
 
+namespace {
+
+// 绑定候选 key 的分隔符：nodeId + \x1f + pinName
+const QChar kBindSep = QChar(0x1f);
+
+QString makeBindingKey(const QString& nodeId, const QString& pin)
+{
+    return nodeId + kBindSep + pin;
+}
+
+bool splitBindingKey(const QString& key, QString* nodeId, QString* pin)
+{
+    if (!key.contains(kBindSep))
+        return false;
+    if (nodeId)
+        *nodeId = key.section(kBindSep, 0, 0);
+    if (pin)
+        *pin = key.section(kBindSep, 1);
+    return true;
+}
+
+// ToolBlock 的子图里所有可绑定的终端（节点标题.终端名）
+QVector<QPair<QString, QString>> bindingCandidates(const TaskGraph& sub)
+{
+    QVector<QPair<QString, QString>> out;
+    for (const GraphNodeData& n : sub.nodes)
+    {
+        const QString title = n.title.isEmpty() ? n.id : n.title;
+        for (const FTerminal& t : nodeTerminals(n))
+        {
+            const QString pin = QString::fromStdString(t.name);
+            const QString label = QStringLiteral("%1.%2  (%3 · %4)")
+                                      .arg(title, pin, pinTypeLabel(t.type),
+                                           t.isInput ? QString::fromUtf8("输入") : QString::fromUtf8("输出"));
+            out.append(qMakePair(makeBindingKey(n.id, pin), label));
+        }
+    }
+    return out;
+}
+
+// 在 ToolBlock 上新建用户终端（统一走 TerminalPicker 的「新建」区）
+bool createBlockTerminal(QWidget* parent, TaskGraph& graph, const QString& nodeId,
+                         bool isInput, bool lockDirection)
+{
+    GraphNodeData* node = graph.findNode(nodeId);
+    if (!node || !node->subGraph)
+        return false;
+
+    const std::vector<PortInfo> all = collectAllPorts(*node);
+    TerminalPicker::Options opt;
+    opt.allowCreate = true;
+    opt.defaultIsInput = isInput;
+    opt.lockDirection = lockDirection;
+    opt.bindings = bindingCandidates(*node->subGraph);
+    opt.hint = QString::fromUtf8("新建的终端会出现在本 ToolBlock 的节点上；绑定指向子图里的某个终端。");
+
+    const QString title = node->title.isEmpty() ? nodeId : node->title;
+    const TerminalPickResult res = TerminalPicker::pickEx(parent, title, all, opt);
+    if (res.kind != TerminalPickResult::Kind::New || res.name.isEmpty())
+        return false;
+
+    NodeTerminalStore store(graph, nodeId.toStdString());
+    TerminalOp op;
+    op.kind = TerminalOpKind::Add;
+    op.name = res.name.toStdString();
+    op.type = res.type;
+    op.isInput = res.isInput;
+    op.text = res.description.toStdString();
+
+    std::string why;
+    if (!store.apply(op, &why))
+    {
+        QMessageBox::warning(parent, QString::fromUtf8("添加终端"),
+                             QString::fromUtf8("添加失败：%1").arg(QString::fromStdString(why)));
+        return false;
+    }
+
+    // 绑定（可选）：把 extraTerminals 里刚加的那条记上 binding
+    if (!res.bindingKey.isEmpty())
+    {
+        QString bNode, bPin;
+        if (splitBindingKey(res.bindingKey, &bNode, &bPin))
+        {
+            for (int i = node->portConfig.extraTerminals.size() - 1; i >= 0; --i)
+            {
+                if (node->portConfig.extraTerminals[i].name != res.name)
+                    continue;
+                node->portConfig.extraTerminals[i].bindingNodeId = bNode;
+                node->portConfig.extraTerminals[i].bindingPin = bPin;
+                break;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+void VisionFrame::onTerminalsChanged(const QString& nodeId)
+{
+    if (!m_currentTask)
+        return;
+
+    if (m_running)
+    {
+        // 运行中不改图结构：只提示，停止后再重建
+        statusBar()->showMessage(QString::fromUtf8("终端已修改：请停止运行后重建连线"), 6000);
+        VFL_WARN("app") << "终端已修改，停止运行后重建连线";
+        return;
+    }
+
+    const int dropped = m_currentTask->graph().dropDanglingEdges();
+    if (dropped > 0)
+        VFL_INFO("app") << "终端变更：清理失效连线 " << dropped << " 条";
+    if (m_editorScene)
+        m_editorScene->refreshNodePins(nodeId);
+    if (m_multiDisplay)
+        m_multiDisplay->refreshCombos();
+}
+
 void VisionFrame::onNodeContextMenu(const QString& nodeId, const QPoint& screenPos)
 {
     if (!m_currentTask || !m_editorScene)
         return;
 
     GraphNodeData* node = m_currentTask->graph().findNode(nodeId);
-    if (!node || !node->tool)
+    if (!node || (!node->tool && !node->subGraph))
         return;
 
+    const bool isBlock = node->subGraph != nullptr;
+
     QMenu menu(this);
-    QAction* editAct = menu.addAction(QString::fromUtf8("参数 / 终端..."));
-    QAction* addTermAct = menu.addAction(QString::fromUtf8("添加终端..."));
-    QAction* exportToolAct = menu.addAction(QString::fromUtf8("导出此工具..."));
+    QAction* editAct = menu.addAction(isBlock ? QString::fromUtf8("编辑子图...")
+                                              : QString::fromUtf8("参数 / 终端..."));
+    QAction* addInputAct = nullptr;
+    QAction* addOutputAct = nullptr;
+    QAction* addTermAct = nullptr;
+    QAction* manageAct = nullptr;
+    QAction* exportToolAct = nullptr;
+    if (isBlock)
+    {
+        addInputAct = menu.addAction(QString::fromUtf8("添加输入终端..."));
+        addOutputAct = menu.addAction(QString::fromUtf8("添加输出终端..."));
+        manageAct = menu.addAction(QString::fromUtf8("管理终端..."));
+    }
+    else
+    {
+        addTermAct = menu.addAction(QString::fromUtf8("添加终端..."));
+        exportToolAct = menu.addAction(QString::fromUtf8("导出此工具..."));
+    }
 
     QAction* resetAct = nullptr;
     const bool hasPortConfig = !isPortConfigEmpty(node->portConfig);
@@ -682,7 +825,7 @@ void VisionFrame::onNodeContextMenu(const QString& nodeId, const QPoint& screenP
     {
         onNodeEditRequested(nodeId);
     }
-    else if (chosen == exportToolAct)
+    else if (exportToolAct && chosen == exportToolAct)
     {
         const QString path = QFileDialog::getSaveFileName(this, QString::fromUtf8("导出工具"),
             (node->title.isEmpty() ? node->id : node->title) + QStringLiteral(".vftool"),
@@ -693,20 +836,262 @@ void VisionFrame::onNodeContextMenu(const QString& nodeId, const QPoint& screenP
             VFL_INFO("app") << "工具已导出: " << path.toStdString();
         return;
     }
-    else if (chosen == addTermAct)
+    else if (addTermAct && chosen == addTermAct)
     {
-        // 终端树：根节点为工具类名，已显示的终端置灰
+        // 终端树：根节点为工具类名、按类型分组，已显示的终端置灰
         const QString pin = TerminalPicker::pick(this, node->toolTypeId, collectAllPorts(*node));
         if (pin.isEmpty())
             return;
-        setNodeTerminalRemoved(*node, pin, false); // 取消隐藏
-        m_editorScene->refreshNodePins(nodeId);
+        NodeTerminalStore store(m_currentTask->graph(), nodeId.toStdString());
+        TerminalOp op;
+        op.kind = TerminalOpKind::Show;
+        op.id = pin.toStdString();
+        op.name = pin.toStdString();
+        std::string why;
+        if (!store.apply(op, &why))
+        {
+            QMessageBox::warning(this, QString::fromUtf8("添加终端"),
+                                 QString::fromUtf8("操作失败：%1").arg(QString::fromStdString(why)));
+            return;
+        }
+        onTerminalsChanged(nodeId);
+    }
+    else if (addInputAct && chosen == addInputAct)
+    {
+        if (createBlockTerminal(this, m_currentTask->graph(), nodeId, true, true))
+            onTerminalsChanged(nodeId);
+    }
+    else if (addOutputAct && chosen == addOutputAct)
+    {
+        if (createBlockTerminal(this, m_currentTask->graph(), nodeId, false, true))
+            onTerminalsChanged(nodeId);
+    }
+    else if (manageAct && chosen == manageAct)
+    {
+        // 终端管理：显示/隐藏、改显示名、改类型、绑定、删除（用户自定义终端）
+        TaskGraph& graph = m_currentTask->graph();
+        QDialog dlg(this);
+        dlg.setWindowTitle(QString::fromUtf8("管理终端 - %1").arg(node->title.isEmpty() ? nodeId : node->title));
+        dlg.resize(720, 380);
+
+        auto* lay = new QVBoxLayout(&dlg);
+        auto* table = new QTableWidget(&dlg);
+        table->setColumnCount(4);
+        table->setHorizontalHeaderLabels({ QString::fromUtf8("名称"), QString::fromUtf8("方向"),
+                                           QString::fromUtf8("类型"), QString::fromUtf8("来源/绑定") });
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+        lay->addWidget(table, 1);
+
+        auto* btns = new QHBoxLayout();
+        auto* visBtn = new QPushButton(QString::fromUtf8("显示/隐藏"), &dlg);
+        auto* renameBtn = new QPushButton(QString::fromUtf8("改显示名"), &dlg);
+        auto* typeBtn = new QPushButton(QString::fromUtf8("改类型"), &dlg);
+        auto* bindBtn = new QPushButton(QString::fromUtf8("绑定..."), &dlg);
+        auto* delBtn = new QPushButton(QString::fromUtf8("删除"), &dlg);
+        btns->addWidget(visBtn);
+        btns->addWidget(renameBtn);
+        btns->addWidget(typeBtn);
+        btns->addWidget(bindBtn);
+        btns->addWidget(delBtn);
+        btns->addStretch(1);
+        lay->addLayout(btns);
+
+        // 表格重建：列出全部终端（含隐藏），隐藏项置灰
+        std::function<void()> reload;
+        reload = [&]() {
+            GraphNodeData* cur = graph.findNode(nodeId);
+            if (!cur)
+            {
+                table->setRowCount(0);
+                return;
+            }
+            const std::vector<PortInfo> all = collectAllPorts(*cur);
+            table->setRowCount(static_cast<int>(all.size()));
+            for (int row = 0; row < static_cast<int>(all.size()); ++row)
+            {
+                const PortInfo& p = all[row];
+                auto* nameItem = new QTableWidgetItem(QString::fromStdString(
+                    p.label.empty() ? p.name : p.label));
+                nameItem->setData(Qt::UserRole, QString::fromStdString(p.name));
+                nameItem->setData(Qt::UserRole + 1, QString::fromStdString(p.owner));
+                nameItem->setData(Qt::UserRole + 2, p.visible);
+                if (!p.visible)
+                {
+                    QFont f = nameItem->font();
+                    f.setStrikeOut(true);
+                    nameItem->setFont(f);
+                }
+                table->setItem(row, 0, nameItem);
+                table->setItem(row, 1, new QTableWidgetItem(p.isInput ? QString::fromUtf8("输入")
+                                                                       : QString::fromUtf8("输出")));
+                table->setItem(row, 2, new QTableWidgetItem(pinTypeLabel(static_cast<PinType>(p.type))));
+
+                QString src = p.owner == "block" ? QString::fromUtf8("用户自定义")
+                                                 : QString::fromUtf8("自动推导");
+                if (p.owner == "block")
+                {
+                    for (const ExtraTerminal& e : cur->portConfig.extraTerminals)
+                        if (e.name == QString::fromStdString(p.name) && !e.bindingNodeId.isEmpty())
+                        {
+                            const GraphNodeData* bn = cur->subGraph
+                                                          ? cur->subGraph->findNode(e.bindingNodeId)
+                                                          : nullptr;
+                            const QString bt = bn && !bn->title.isEmpty() ? bn->title : e.bindingNodeId;
+                            src += QString::fromUtf8(" · 绑定 %1.%2").arg(bt, e.bindingPin);
+                            break;
+                        }
+                }
+                table->setItem(row, 3, new QTableWidgetItem(src));
+            }
+        };
+        reload();
+
+        auto selectedKey = [&]() -> QPair<QString, bool> {
+            const int row = table->currentRow();
+            const QTableWidgetItem* it = row >= 0 ? table->item(row, 0) : nullptr;
+            if (!it)
+                return qMakePair(QString(), false);
+            return qMakePair(it->data(Qt::UserRole).toString(),
+                             it->data(Qt::UserRole + 1).toString() == "block");
+        };
+        auto applyOp = [&](const TerminalOp& op) {
+            NodeTerminalStore store(graph, nodeId.toStdString());
+            std::string why;
+            if (!store.apply(op, &why))
+                QMessageBox::warning(&dlg, QString::fromUtf8("终端"),
+                                     QString::fromUtf8("操作失败：%1").arg(QString::fromStdString(why)));
+            reload();
+        };
+
+        connect(visBtn, &QPushButton::clicked, &dlg, [&]() {
+            const QPair<QString, bool> sel = selectedKey();
+            if (sel.first.isEmpty())
+                return;
+            // 取当前可见状态取反
+            GraphNodeData* cur = graph.findNode(nodeId);
+            bool visible = true;
+            if (cur)
+                for (const PortInfo& p : collectAllPorts(*cur))
+                    if (QString::fromStdString(p.name) == sel.first)
+                        visible = p.visible;
+            TerminalOp op;
+            op.kind = visible ? TerminalOpKind::Hide : TerminalOpKind::Show;
+            op.id = sel.first.toStdString();
+            op.name = sel.first.toStdString();
+            applyOp(op);
+        });
+        connect(renameBtn, &QPushButton::clicked, &dlg, [&]() {
+            const QPair<QString, bool> sel = selectedKey();
+            if (sel.first.isEmpty())
+                return;
+            bool ok = false;
+            const QString label = QInputDialog::getText(&dlg, QString::fromUtf8("改显示名"),
+                QString::fromUtf8("显示名（终端名 %1 不变）：").arg(sel.first), QLineEdit::Normal,
+                QString(), &ok);
+            if (!ok)
+                return;
+            TerminalOp op;
+            op.kind = TerminalOpKind::Rename;
+            op.id = sel.first.toStdString();
+            op.name = sel.first.toStdString();
+            op.text = label.trimmed().toStdString();
+            applyOp(op);
+        });
+        connect(typeBtn, &QPushButton::clicked, &dlg, [&]() {
+            const QPair<QString, bool> sel = selectedKey();
+            if (sel.first.isEmpty())
+                return;
+            if (!sel.second)
+            {
+                QMessageBox::information(&dlg, QString::fromUtf8("改类型"),
+                                         QString::fromUtf8("自动推导的终端类型由子图决定，不能改。"));
+                return;
+            }
+            const QStringList types = { QStringLiteral("Image"), QStringLiteral("PointCloud"),
+                                        QStringLiteral("Plane"), QStringLiteral("Bool"),
+                                        QStringLiteral("Int"), QStringLiteral("Double"),
+                                        QStringLiteral("String"), QStringLiteral("Any") };
+            bool ok = false;
+            const QString t = QInputDialog::getItem(&dlg, QString::fromUtf8("改类型"),
+                                                    QString::fromUtf8("终端类型："), types, 0, false, &ok);
+            if (!ok)
+                return;
+            TerminalOp op;
+            op.kind = TerminalOpKind::SetType;
+            op.id = sel.first.toStdString();
+            op.name = sel.first.toStdString();
+            op.type = types.indexOf(t);
+            applyOp(op);
+        });
+        connect(bindBtn, &QPushButton::clicked, &dlg, [&]() {
+            const QPair<QString, bool> sel = selectedKey();
+            if (sel.first.isEmpty())
+                return;
+            if (!sel.second)
+            {
+                QMessageBox::information(&dlg, QString::fromUtf8("绑定"),
+                                         QString::fromUtf8("只有用户自定义终端可以绑定到子图终端。"));
+                return;
+            }
+            GraphNodeData* cur = graph.findNode(nodeId);
+            if (!cur || !cur->subGraph)
+                return;
+            const QVector<QPair<QString, QString>> cand = bindingCandidates(*cur->subGraph);
+            if (cand.isEmpty())
+            {
+                QMessageBox::information(&dlg, QString::fromUtf8("绑定"),
+                                         QString::fromUtf8("子图里还没有可绑定的终端。"));
+                return;
+            }
+            QStringList labels;
+            labels << QString::fromUtf8("（不绑定）");
+            for (const auto& c : cand)
+                labels << c.second;
+            bool ok = false;
+            const QString pick = QInputDialog::getItem(&dlg, QString::fromUtf8("绑定"),
+                                                       QString::fromUtf8("绑定到子图终端："), labels, 0, false, &ok);
+            if (!ok)
+                return;
+            QString bNode, bPin;
+            if (labels.indexOf(pick) > 0)
+            {
+                const QString key = cand.at(labels.indexOf(pick) - 1).first;
+                splitBindingKey(key, &bNode, &bPin);
+            }
+            for (ExtraTerminal& e : cur->portConfig.extraTerminals)
+                if (e.name == sel.first)
+                {
+                    e.bindingNodeId = bNode;
+                    e.bindingPin = bPin;
+                    break;
+                }
+            reload();
+        });
+        connect(delBtn, &QPushButton::clicked, &dlg, [&]() {
+            const QPair<QString, bool> sel = selectedKey();
+            if (sel.first.isEmpty())
+                return;
+            TerminalOp op;
+            op.kind = TerminalOpKind::Remove;
+            op.id = sel.first.toStdString();
+            op.name = sel.first.toStdString();
+            applyOp(op);
+        });
+
+        dlg.exec();
+        onTerminalsChanged(nodeId);
     }
     else if (resetAct && chosen == resetAct)
     {
-        node->portConfig = PortConfig{};
-        normalizePortConfig(*node);              // 重建默认隐藏项（如调试图终端）
-        m_editorScene->refreshNodePins(nodeId);  // 终端恢复成工具声明的样子
+        NodeTerminalStore store(m_currentTask->graph(), nodeId.toStdString());
+        TerminalOp op;
+        op.kind = TerminalOpKind::Reset;
+        store.apply(op, nullptr);
+        onTerminalsChanged(nodeId);
     }
 }
 
@@ -757,6 +1142,10 @@ void VisionFrame::onNodeEditRequested(const QString& nodeId)
             // v4：把「能取上游图、能用当前参数执行一次」的服务交给面板。
             // host 与对话框同生命周期（栈上对象，exec() 返回后失效）。
             EditorToolHost host(m_currentTask, nodeId, editCopy);
+            // 终端集合变更：面板/终端树改完立刻同步蓝图引脚、失效连线与显示下拉
+            host.setTerminalsChangedCallback([this](const std::string& changedId) {
+                onTerminalsChanged(QString::fromStdString(changedId));
+            });
             editor->setHost(&host);
 
             QDialog dlg(this);

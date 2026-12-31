@@ -62,6 +62,43 @@ const GraphEdgeData* TaskGraph::inputEdge(const QString& toNode, const QString& 
     return nullptr;
 }
 
+int TaskGraph::dropDanglingEdges()
+{
+    int removed = 0;
+    for (int i = edges.size() - 1; i >= 0; --i)
+    {
+        const GraphEdgeData& e = edges.at(i);
+        const GraphNodeData* fn = findNode(e.fromNode);
+        const GraphNodeData* tn = findNode(e.toNode);
+        bool bad = (!fn || !tn);
+        if (!bad)
+        {
+            // 两端终端都必须仍存在且显示在节点上
+            bool hasFrom = false;
+            for (const FTerminal& t : nodeTerminals(*fn))
+                if (!t.isInput && QString::fromStdString(t.name) == e.fromPin)
+                {
+                    hasFrom = true;
+                    break;
+                }
+            bool hasTo = false;
+            for (const FTerminal& t : nodeTerminals(*tn))
+                if (t.isInput && QString::fromStdString(t.name) == e.toPin)
+                {
+                    hasTo = true;
+                    break;
+                }
+            bad = (!hasFrom || !hasTo);
+        }
+        if (bad)
+        {
+            edges.removeAt(i);
+            ++removed;
+        }
+    }
+    return removed;
+}
+
 static bool getPort(const GraphNodeData& n, const QString& name, bool isInput, FTerminal& out)
 {
     if (!n.tool)

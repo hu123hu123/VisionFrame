@@ -73,7 +73,7 @@ void NodeEditorScene::refreshNodePins(const QString& nodeId)
         return;
 
     GraphNodeData* node = m_graph->findNode(nodeId);
-    if (!node || !node->tool)
+    if (!node || (!node->tool && !node->subGraph))
         return;
 
     // 1) 按当前 GetTerminals() 清理引用了已消失终端的边

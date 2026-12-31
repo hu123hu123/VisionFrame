@@ -197,62 +197,185 @@ std::vector<PortInfo> EditorToolHost::allPorts() const
 
 bool EditorToolHost::setPortRemoved(const std::string& pinName, bool removed)
 {
-    GraphNodeData* n = node();
-    if (!n)
-        return false;
-    return setNodeTerminalRemoved(*n, QString::fromStdString(pinName), removed);
+    // 旧接口保留为 shim：等价于 setTerminalVisible(pinName, !removed)
+    return setTerminalVisible(pinName, !removed);
 }
 
 bool EditorToolHost::addExtraPort(const std::string& pinName, int pinType)
 {
-    GraphNodeData* n = node();
-    if (!n)
-        return false;
-
-    // 给了名字就按名字加（要查重），没给就自动取 D0/D1/...
-    if (pinName.empty())
-        return !addExtraTerminal(*n, pinType).isEmpty();
-
-    const QString name = QString::fromStdString(pinName);
-    for (const FTerminal& p : allNodeTerminals(*n))
-        if (QString::fromStdString(p.name) == name)
+    // 旧接口保留为 shim：转成 TerminalOp::Add（名称留空则自动取 D0/D1/...）
+    std::string name = pinName;
+    if (name.empty())
+    {
+        GraphNodeData* n = node();
+        if (!n)
             return false;
-
-    ExtraTerminal e;
-    e.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    e.name = name;
-    e.label = name;
-    e.type = pinType;
-    e.isInput = true;
-    n->portConfig.extraTerminals.append(e);
-    return true;
+        const QString auto1 = addExtraTerminal(*n, pinType);
+        if (auto1.isEmpty())
+            return false;
+        notifyTerminalsChanged();
+        return true;
+    }
+    return addTerminal(name, pinType, true, std::string(), nullptr);
 }
 
 bool EditorToolHost::renamePort(const std::string& pinName, const std::string& label)
 {
-    GraphNodeData* n = node();
-    if (!n)
-        return false;
-
-    const QString pin = QString::fromStdString(pinName);
-    const QString text = QString::fromStdString(label);
-
-    // 自定义终端：显示名存在终端本体上
-    for (ExtraTerminal& e : n->portConfig.extraTerminals)
-        if (e.name == pin || e.id == pin)
-        {
-            e.label = text;
-            if (!e.id.isEmpty())
-                n->portConfig.labels.insert(e.id, text);
-            return true;
-        }
-
-    n->portConfig.labels.insert(pin, text);
-    return true;
+    // 旧接口保留为 shim
+    return renameTerminal(pinName, label);
 }
 
 bool EditorToolHost::supportsCustomPorts() const
 {
-    // 所有工具都允许追加基础数据终端（用户可在终端页/右键菜单里加）
-    return node() != nullptr;
+    // 旧接口：等价 supportsUserTerminals()（只有 ToolBlock 允许自定义终端）
+    return supportsUserTerminals();
+}
+
+// =============================================================================
+// 终端模型 v2
+// =============================================================================
+
+std::vector<PortInfo> EditorToolHost::terminals() const
+{
+    GraphNodeData* n = node();
+    if (!n || (!n->tool && !n->subGraph))
+        return {};
+    return collectAllPorts(*n);
+}
+
+bool EditorToolHost::supportsUserTerminals() const
+{
+    GraphNodeData* n = node();
+    return n && n->subGraph != nullptr;
+}
+
+void EditorToolHost::setTerminalsChangedCallback(std::function<void(const std::string&)> cb)
+{
+    m_terminalsChangedCb = std::move(cb);
+}
+
+void EditorToolHost::notifyTerminalsChanged()
+{
+    // 终端集合变过：先通知旧回调（面板侧），再通知宿主注入的 terminalsChanged 回调
+    if (m_onTerminalsChanged)
+        m_onTerminalsChanged();
+    if (m_terminalsChangedCb)
+        m_terminalsChangedCb(m_nodeId.toStdString());
+}
+
+bool EditorToolHost::applyTerminalOp(const TerminalOp& op)
+{
+    m_terminalError.clear();
+    GraphNodeData* n = node();
+    if (!n)
+    {
+        m_terminalError = "节点不存在";
+        return false;
+    }
+    // 防呆：老工程/新节点可能还没归一化，操作前先补一次（幂等）
+    normalizePortConfig(*n);
+
+    NodeTerminalStore store(m_task->graph(), m_nodeId.toStdString());
+    std::string why;
+    if (!store.apply(op, &why))
+    {
+        m_terminalError = why.empty() ? std::string("终端操作失败") : why;
+        return false;
+    }
+    notifyTerminalsChanged();
+    return true;
+}
+
+bool EditorToolHost::setTerminalVisible(const std::string& idOrName, bool visible)
+{
+    TerminalOp op;
+    op.kind = visible ? TerminalOpKind::Show : TerminalOpKind::Hide;
+    op.id = idOrName;
+    op.name = idOrName;
+    return applyTerminalOp(op);
+}
+
+bool EditorToolHost::renameTerminal(const std::string& idOrName, const std::string& label)
+{
+    TerminalOp op;
+    op.kind = TerminalOpKind::Rename;
+    op.id = idOrName;
+    op.name = idOrName;
+    op.text = label;
+    return applyTerminalOp(op);
+}
+
+bool EditorToolHost::setTerminalType(const std::string& idOrName, int type)
+{
+    TerminalOp op;
+    op.kind = TerminalOpKind::SetType;
+    op.id = idOrName;
+    op.name = idOrName;
+    op.type = type;
+    return applyTerminalOp(op);
+}
+
+bool EditorToolHost::setTerminalValue(const std::string& idOrName, const std::string& text)
+{
+    TerminalOp op;
+    op.kind = TerminalOpKind::SetValue;
+    op.id = idOrName;
+    op.name = idOrName;
+    op.text = text;
+    return applyTerminalOp(op);
+}
+
+bool EditorToolHost::addTerminal(const std::string& name, int type, bool isInput,
+                                 const std::string& description, std::string* idOut)
+{
+    TerminalOp op;
+    op.kind = TerminalOpKind::Add;
+    op.name = name;
+    op.type = type;
+    op.isInput = isInput;
+    op.text = description;
+
+    m_terminalError.clear();
+    GraphNodeData* n = node();
+    if (!n)
+    {
+        m_terminalError = "节点不存在";
+        return false;
+    }
+    normalizePortConfig(*n);
+
+    NodeTerminalStore store(m_task->graph(), m_nodeId.toStdString());
+    std::string why;
+    TerminalRecord rec;
+    if (!TerminalOps::apply(store, op, &why))
+    {
+        m_terminalError = why.empty() ? std::string("新增终端失败") : why;
+        return false;
+    }
+    if (idOut)
+        *idOut = rec.id;
+    notifyTerminalsChanged();
+    return true;
+}
+
+bool EditorToolHost::removeTerminal(const std::string& idOrName)
+{
+    TerminalOp op;
+    op.kind = TerminalOpKind::Remove;
+    op.id = idOrName;
+    op.name = idOrName;
+    return applyTerminalOp(op);
+}
+
+std::string EditorToolHost::recordValue(const std::string& idOrName) const
+{
+    // Record 体系（批次 C）接入前：只有 ToolBlock 用户终端的常量值可读
+    GraphNodeData* n = node();
+    if (!n)
+        return std::string();
+    const QString key = QString::fromStdString(idOrName);
+    for (const ExtraTerminal& e : n->portConfig.extraTerminals)
+        if (e.id == key || e.name == key)
+            return e.value.toStdString();
+    return std::string();
 }

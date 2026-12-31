@@ -2080,7 +2080,7 @@ void PointCloudToolWidget::setupUnifiedLayout()
     m_mainPages->addWidget(m_resultPage);
     m_mainTabs->addTab(QString::fromUtf8("结果"));
 
-    // ---- 终端页（与 2D 面板一致：添加恢复 / 删除 / 重命名）----
+    // ---- 终端页（VisionPro 风格：名称 / 方向 / 类型 / 值 / 描述）----
     m_termPage = new QWidget(m_mainPages);
     auto* termLay = new QVBoxLayout(m_termPage);
     termLay->setContentsMargins(4, 6, 4, 4);
@@ -2088,8 +2088,11 @@ void PointCloudToolWidget::setupUnifiedLayout()
     auto* termBtns = new QHBoxLayout;
     termBtns->setSpacing(6);
     auto* addTermBtn = new QPushButton(QString::fromUtf8("添加终端"), m_termPage);
-    auto* delTermBtn = new QPushButton(QString::fromUtf8("删除"), m_termPage);
-    auto* renameTermBtn = new QPushButton(QString::fromUtf8("重命名"), m_termPage);
+    addTermBtn->setToolTip(QString::fromUtf8("从终端树里挑一个当前隐藏的终端显示到节点上"));
+    auto* delTermBtn = new QPushButton(QString::fromUtf8("显示/隐藏"), m_termPage);
+    delTermBtn->setToolTip(QString::fromUtf8("切换选中终端在节点上的显示 / 隐藏"));
+    auto* renameTermBtn = new QPushButton(QString::fromUtf8("改显示名"), m_termPage);
+    renameTermBtn->setToolTip(QString::fromUtf8("只改显示名，终端名不变（连线与记录不受影响）"));
     termBtns->addWidget(addTermBtn);
     termBtns->addWidget(delTermBtn);
     termBtns->addWidget(renameTermBtn);
@@ -2097,16 +2100,17 @@ void PointCloudToolWidget::setupUnifiedLayout()
     termLay->addLayout(termBtns);
 
     m_termTable = new QTableWidget(m_termPage);
-    m_termTable->setColumnCount(4);
-    m_termTable->setHorizontalHeaderLabels({ QString::fromUtf8("终端"), QString::fromUtf8("方向"),
-                                             QString::fromUtf8("类型"), QString::fromUtf8("值") });
+    m_termTable->setColumnCount(5);
+    m_termTable->setHorizontalHeaderLabels({ QString::fromUtf8("名称"), QString::fromUtf8("方向"),
+                                             QString::fromUtf8("类型"), QString::fromUtf8("值"),
+                                             QString::fromUtf8("描述") });
     m_termTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_termTable->setAlternatingRowColors(true);
     m_termTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_termTable->setSelectionMode(QAbstractItemView::SingleSelection);
     m_termTable->verticalHeader()->setVisible(false);
     m_termTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_termTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    m_termTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
     termLay->addWidget(m_termTable, 1);
     m_mainPages->addWidget(m_termPage);
     m_mainTabs->addTab(QString::fromUtf8("终端"));
@@ -2146,19 +2150,21 @@ void PointCloudToolWidget::setupUnifiedLayout()
     if (ui->m_cloudView && ui->m_cloudView->canvas())
         ui->m_cloudView->canvas()->setShowResult3D(m_showResultCheck->isChecked());
 
-    // 终端页按钮：添加（恢复被删/隐藏终端）/ 删除 / 重命名
+    // 终端页按钮：添加（从终端树挑隐藏终端）/ 显示-隐藏 / 改显示名
     // 添加终端统一走 TerminalPicker（与 2D 面板、节点右键菜单同一个终端树对话框）。
     connect(addTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !m_tool)
             return;
-        std::vector<PortInfo> all = m_host->allPorts();
+        std::vector<PortInfo> all = m_host->terminals();
         if (all.empty())
             return;
         const QString toolName = QString::fromStdString(m_tool->ToolName());
-        const QString pin = TerminalPicker::pick(this, toolName, all);
-        if (pin.isEmpty())
+        TerminalPicker::Options opt;
+        opt.hint = QString::fromUtf8("选中一个当前隐藏的终端，把它显示到节点上。");
+        const TerminalPickResult res = TerminalPicker::pickEx(this, toolName, all, opt);
+        if (res.kind != TerminalPickResult::Kind::Existing || res.name.isEmpty())
             return;
-        m_host->setPortRemoved(pin.toStdString(), false);
+        m_host->setTerminalVisible(res.name.toStdString(), true);
         notifyPortsChanged();
     });
     connect(delTermBtn, &QPushButton::clicked, this, [this]() {
@@ -2169,9 +2175,10 @@ void PointCloudToolWidget::setupUnifiedLayout()
         if (!item)
             return;
         const QString pin = item->data(Qt::UserRole).toString();
+        const bool visible = item->data(Qt::UserRole + 1).toBool();
         if (pin.isEmpty())
             return;
-        m_host->setPortRemoved(pin.toStdString(), true);
+        m_host->setTerminalVisible(pin.toStdString(), !visible);
         notifyPortsChanged();
     });
     connect(renameTermBtn, &QPushButton::clicked, this, [this]() {
@@ -2186,12 +2193,12 @@ void PointCloudToolWidget::setupUnifiedLayout()
             return;
         bool ok = false;
         const QString label = QInputDialog::getText(
-            this, QString::fromUtf8("重命名终端"),
+            this, QString::fromUtf8("改显示名"),
             QString::fromUtf8("显示名（终端名 %1 不变）：").arg(pin),
             QLineEdit::Normal, item->text(), &ok);
         if (!ok || label.trimmed().isEmpty())
             return;
-        m_host->renamePort(pin.toStdString(), label.trimmed().toStdString());
+        m_host->renameTerminal(pin.toStdString(), label.trimmed().toStdString());
         notifyPortsChanged();
     });
 
@@ -2212,9 +2219,10 @@ void PointCloudToolWidget::refreshTerminalPage()
     if (!m_termTable || !m_tool)
         return;
 
+    // 全量终端（含隐藏项，隐藏行置灰），与 2D 面板一致
     std::vector<PortInfo> infos;
     if (m_host)
-        infos = m_host->ports();
+        infos = m_host->terminals();
     if (infos.empty())
     {
         std::vector<FTerminal> ports;
@@ -2222,11 +2230,14 @@ void PointCloudToolWidget::refreshTerminalPage()
         for (const FTerminal& p : ports)
         {
             PortInfo info;
+            info.id = terminalKeyOf(p);
             info.name = p.name;
             info.label = p.name;
             info.type = static_cast<int>(p.type);
             info.isInput = p.isInput;
             info.optional = p.optional;
+            info.visible = true;
+            info.removed = false;
             infos.push_back(info);
         }
     }
@@ -2235,26 +2246,60 @@ void PointCloudToolWidget::refreshTerminalPage()
     for (int row = 0; row < static_cast<int>(infos.size()); ++row)
     {
         const PortInfo& info = infos[row];
-        NodeData data;
-        bool hasValue = false;
-        if (m_host)
-            hasValue = info.isInput ? m_host->fetchInput(info.name, &data)
-                                    : m_host->fetchOutput(info.name, &data);
+        const QString key = QString::fromStdString(info.id.empty() ? info.name : info.id);
+        const bool shown = info.visible && !info.removed;
 
-        auto* nameItem = new QTableWidgetItem(QString::fromStdString(info.label.empty() ? info.name : info.label));
+        auto* nameItem = new QTableWidgetItem(QString::fromStdString(
+            info.label.empty() ? info.name : info.label));
         nameItem->setData(Qt::UserRole, QString::fromStdString(info.name));
-        nameItem->setToolTip(QStringLiteral("%1.%2").arg(QString::fromStdString(m_tool->ToolName()),
-                                                         QString::fromStdString(info.name)));
+        nameItem->setData(Qt::UserRole + 1, shown);
+        nameItem->setToolTip(QStringLiteral("%1.%2（%3）")
+                                 .arg(QString::fromStdString(m_tool->ToolName()),
+                                      QString::fromStdString(info.name),
+                                      shown ? QString::fromUtf8("显示中") : QString::fromUtf8("已隐藏")));
         m_termTable->setItem(row, 0, nameItem);
         m_termTable->setItem(row, 1, new QTableWidgetItem(info.isInput ? QString::fromUtf8("输入")
                                                                           : QString::fromUtf8("输出")));
         auto* typeItem = new QTableWidgetItem(regPinTypeName(static_cast<PinType>(info.type)));
         typeItem->setForeground(regPinTypeColor(static_cast<PinType>(info.type)));
         m_termTable->setItem(row, 2, typeItem);
-        auto* valItem = new QTableWidgetItem(
-            !m_host ? QStringLiteral("—") : (hasValue ? regFormatValue(data) : QString::fromUtf8("（无值）")));
+
+        // 值列：优先取记录值（Record 接入后），否则回落到当前输入/输出缓存
+        QString valueText;
+        bool hasValue = false;
+        if (m_host)
+        {
+            const std::string rec = m_host->recordValue(key.toStdString());
+            if (!rec.empty())
+            {
+                valueText = QString::fromStdString(rec);
+                hasValue = true;
+            }
+            else
+            {
+                NodeData data;
+                hasValue = info.isInput ? m_host->fetchInput(info.name, &data)
+                                        : m_host->fetchOutput(info.name, &data);
+                if (hasValue)
+                    valueText = regFormatValue(data);
+            }
+        }
+        auto* valItem = new QTableWidgetItem(!m_host
+                                                 ? QStringLiteral("—")
+                                                 : (hasValue ? valueText
+                                                             : QString::fromUtf8("（无值）")));
         valItem->setForeground(hasValue ? QColor(0x1f, 0x7a, 0x3d) : QColor(0x88, 0x88, 0x88));
         m_termTable->setItem(row, 3, valItem);
+
+        m_termTable->setItem(row, 4, new QTableWidgetItem(QString::fromStdString(info.description)));
+
+        if (!shown)
+        {
+            for (int c = 0; c < 5; ++c)
+                if (QTableWidgetItem* cell = m_termTable->item(row, c))
+                    if (c != 2)
+                        cell->setForeground(QColor(0xa8, 0xa8, 0xa8));
+        }
     }
 }
 

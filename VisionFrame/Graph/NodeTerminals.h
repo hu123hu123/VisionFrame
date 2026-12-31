@@ -4,8 +4,10 @@
 #include <vector>
 
 #include "FrameToolBase.h"
+#include "TerminalOps.h" // ITerminalStore / TerminalOp / TerminalRecord
 
 struct GraphNodeData;
+class TaskGraph;
 
 // -----------------------------------------------------------------------------
 // 节点终端合成（终端模型 v2，架构 §1.5）。
@@ -24,3 +26,28 @@ std::vector<FTerminal> allNodeTerminals(const GraphNodeData& node);
 
 // 生效终端（= allNodeTerminals 过滤掉隐藏项）。等价于旧的 nodeTerminals()。
 std::vector<FTerminal> buildNodeTerminals(const GraphNodeData& node);
+
+// -----------------------------------------------------------------------------
+// 宿主侧的 ITerminalStore 实现：把 TerminalOp 落到 GraphNodeData/PortConfig。
+// 面板、终端树、节点右键三处入口都经它改终端（经 TerminalOps::apply 校验）。
+// -----------------------------------------------------------------------------
+class NodeTerminalStore : public ITerminalStore
+{
+public:
+    NodeTerminalStore(TaskGraph& graph, const std::string& nodeId);
+
+    std::vector<TerminalRecord> terminals() const override;
+    bool supportsUserTerminals() const override;
+    bool applyRaw(const TerminalOp& op, TerminalRecord* out, std::string* why) override;
+    std::string nodeId() const override { return m_nodeId; }
+
+    // 便捷入口：校验 + 落地（等价于 TerminalOps::apply(*this, op, why)）
+    bool apply(const TerminalOp& op, std::string* why = nullptr);
+
+    // 当前节点指针（nullptr = 节点已不存在）
+    GraphNodeData* node() const;
+
+private:
+    TaskGraph*  m_graph{ nullptr };
+    std::string m_nodeId;
+};

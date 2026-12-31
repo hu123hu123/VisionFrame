@@ -66,6 +66,9 @@ private:
     QVector<TaskItem*> allTasks() const;
     void updateWindowTitle();
     QString uniqueTaskName(const QString& base) const;
+    // 终端集合变更（TerminalOps 落地后回调）：重建节点引脚、清失效连线、刷新显示下拉。
+    // 运行中只提示「停止后重建连线」，不动图结构。
+    void onTerminalsChanged(const QString& nodeId);
 
     Ui::VisionFrame* ui{ nullptr };
     NodeEditorScene*  m_editorScene{ nullptr };
