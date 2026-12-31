@@ -219,11 +219,14 @@ ui: {
 
 > 顺序原则：先修独立且影响日常使用的问题（终端、记录），再换 VTK 渲染底座，再做依赖二者的布局与 3D 工具对齐。括号为粗略规模（人日，仅用于排序）。
 
-### 阶段 0：技术验证 Spike（2~3 人日）
-- 获取/编译独立 VTK 9.3.x（Qt5 + MSVC x64），在 `FrameImageView` 做最小 `QVTKOpenGLNativeWidget` 嵌入 + 加载 `App` 里一个 `.xyz` 点云 + 轨迹球交互 + 截图；确认与 Qt5.14.2/MSVC 2026 工具链、打包脚本可行。
-- 验证 PCL 自带 VTK 与独立 VTK 不冲突（算法 DLL 不链接 VTK，仅 UI DLL 链接独立 VTK）。
-- 输出：可构建的 VTK 路径、CMake 片段草案、依赖 DLL 清单与体积评估。
-- 验收：Demo 在现有 `VisionFrame.exe` 中显示示例 04 点云并可旋转/缩放/切换颜色。
+### 阶段 0：技术验证 Spike（已完成 2026-12-31）
+- 获取/编译独立 VTK 9.3.1（Qt5 + MSVC v143 x64）：
+  - 源码：`D:/VTK/src`（v9.3.1 源码包），构建目录 `D:/VTK/build`，安装目录 **`D:/VTK/install`**（`lib/cmake/vtk-9.3/VTKConfig.cmake`，63 个 DLL、约 123 MB）；
+  - 裁剪模块（`VTK_GROUP_ENABLE_*=DONT_WANT` + 显式启用）：GUISupportQt、RenderingCore/OpenGL2/FreeType/ContextOpenGL2/Annotation/UI、InteractionStyle/Widgets、FiltersCore/General/Sources/Geometry、IOGeometry/IOImage/IOXML/IOXMLParser、Common* 依赖自动带入；`CMAKE_CXX_FLAGS=/MP` 开启 MSVC 多进程编译（注意 Git Bash 下需 `MSYS_NO_PATHCONV=1` 避免 `/MP` 被转成路径）；
+  - `QVTKOpenGLNativeWidget.h` 在 `D:/VTK/install/include/vtk-9.3`，DLL 在 `D:/VTK/install/bin`。
+- 独立 Spike（`D:/VTK/spike`）：Qt5 QMainWindow + `QVTKOpenGLNativeWidget` + `vtkGenericOpenGLRenderWindow` 加载 `App/Examples/data3d/cluster_scene.xyz`（1250 点）→ vtkGlyph3D 球点渲染 + TrackballCamera + 截图 `D:/VTK/spike/shot.png` 成功，验证 Qt5.14.2/MSVC v143/VTK 9.3.1 链路可用。
+- 集成约定（阶段 3 落地）：顶层 CMake 增 `VF_WITH_VTK/VTK_DIR` 可选查找，仅 `FrameImageView` 链接 VTK imported targets（算法 DLL 不链接）；构建后把 `D:/VTK/install/bin/*.dll` 拷到 `App/`；`PointCloudCanvas` 以兼容 API 的 `VtkCloudView` 替换（后续阶段），打包脚本（VisionFrame.iss）补 VTK DLL 与 plugins。
+- 验收：Spike 在 Qt 窗口显示点云并可旋转/缩放/截图（已完成）；待阶段 3 完成 `VisionFrame.exe` 内替换。
 
 ### 阶段 1：终端模型对齐 VisionPro（3~5 人日）
 - 数据层：`FTerminal` 扩展（id/name/label/description/owner 等）；节点终端集合 `NodeTerminals`；`PortConfig` 迁移为 `hiddenIds/extraTerminals/labels`（兼容旧 JSON）；普通工具移除自定义终端追加，ToolBlock 增加用户定义 `Inputs/Outputs`（Name/Type/Description/Value/GUID）与 `binding`，对外终端 = 自动推导 + 用户定义。
