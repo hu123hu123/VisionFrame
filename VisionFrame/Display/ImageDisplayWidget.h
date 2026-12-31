@@ -38,6 +38,8 @@ public:
     // IRecordListener：记录更新/清库时刷新下拉与画面
     void recordUpdated(const std::string& path) override;
     void storeReset() override;
+    // 会话级当前记录变化（面板/其它显示改选）→ 高亮同一 path
+    void currentPathChanged(const std::string& path) override;
 
     // ---- ROI 编辑联动（配合 FrameToolBase 的 getRoiRect/setRoiRect 契约）----
     // 把显示选择切到 nodeId 的指定输入终端来源（上游节点输出）。成功返回 true。

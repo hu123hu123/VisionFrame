@@ -29,6 +29,13 @@ ImageDisplayWidget::ImageDisplayWidget(QWidget* parent)
 
     connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
         this, [this](int) { onRecordChanged(); });
+    // 用户手动改选 → 写会话级当前记录（3D 面板/其它显示卡随之高亮同一 path）
+    connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::activated),
+        this, [this](int) {
+            const QString path = recordPath();
+            if (!path.isEmpty())
+                RecordStore::instance().setCurrentPath(path.toStdString());
+        });
 
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &ImageDisplayWidget::reloadPixmap);
@@ -127,6 +134,15 @@ void ImageDisplayWidget::storeReset()
 {
     m_lastRevision = RecordStore::instance().revision();
     rebuildRecordCombo();
+}
+
+void ImageDisplayWidget::currentPathChanged(const std::string& path)
+{
+    // 别处（3D 面板 / 其它显示卡）改选了记录 → 本卡跟着高亮同一 path
+    const QString want = QString::fromStdString(path);
+    if (want.isEmpty() || want == recordPath())
+        return;
+    setRecordPath(want);
 }
 
 void ImageDisplayWidget::onRecordChanged()

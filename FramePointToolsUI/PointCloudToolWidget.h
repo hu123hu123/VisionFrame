@@ -9,6 +9,7 @@
 #include "ToolEditorFactory.h"
 #include "ToolEditorHost.h"
 #include "PointCloud.h"
+#include "RecordStore.h" // IRecordListener（记录刷新/会话级当前记录同步）
 
 class FrameToolBase;
 class GraphicPropertyPage;
@@ -36,7 +37,7 @@ class PointCloudToolWidget;
 // 左参数栏（QStackedWidget 按工具类型切到对应参数页 + 底部输出摘要），右显示窗口
 // （点云视图 / 图像视图二选一），最底通栏说明条。同一套面板按 typeId 注册给
 // FramePointTools 的全部工具，避免为每个工具各维护一份表单。
-class PointCloudToolWidget : public QWidget, public IFrameToolEditor
+class PointCloudToolWidget : public QWidget, public IFrameToolEditor, public IRecordListener
 {
     Q_OBJECT
 public:
@@ -46,6 +47,11 @@ public:
     QWidget* widget() override { return this; }
     void setHost(IToolEditorHost* host) override;
     void setReadOnly(bool readOnly) override;
+
+    // IRecordListener（批次 D）：记录刷新 / 清库 / 会话级当前记录变化
+    void recordUpdated(const std::string& path) override;
+    void storeReset() override;
+    void currentPathChanged(const std::string& path) override;
     // 终端集合被面板改过（增/删/显示隐藏/重命名），宿主关闭对话框后据此重建节点终端
     bool takePortsChanged() override
     {
@@ -208,6 +214,8 @@ private:
     void refreshResultTable();
     void refreshTerminalPage();
     void notifyPortsChanged();
+    // 记录下拉当前项的记录路径（块.节点.终端）；无则空
+    QString currentRecordPath() const;
 
     Ui::PointCloudToolWidget* ui{ nullptr };
     FrameToolBase*            m_tool{ nullptr };

@@ -82,6 +82,8 @@ public:
     virtual void recordUpdated(const std::string& path) = 0;
     // 整库清空/重建（切工程、切图）
     virtual void storeReset() = 0;
+    // 会话级「当前记录」变了（主显示与面板两处选中互相同步）；默认空实现，老监听器不受影响
+    virtual void currentPathChanged(const std::string& /*path*/) {}
 
 protected:
     IRecordListener() = default;
@@ -127,6 +129,13 @@ public:
     // 结构修订号：节点记录增删/清空时自增（值刷新不变），界面据此避免每帧重建下拉
     uint64_t revision() const { return m_revision; }
 
+    // ---- 会话级「当前记录」----
+    // 主显示窗口与工具面板各有一份记录下拉；任一处用户改选就写这里，
+    // 另一处收到 currentPathChanged 后高亮同一 path（同 path 即同 FRecordPtr）。
+    // 不进工程、不落盘（工程级布局是批次 E 的事）。
+    std::string currentPath() const { return m_currentPath; }
+    void setCurrentPath(const std::string& path);
+
     // ---- 监听 ----
     void addListener(IRecordListener* listener);
     void removeListener(IRecordListener* listener);
@@ -148,6 +157,7 @@ private:
     std::map<std::string, FRecordPtr> m_byPath;    // path → 记录
     std::vector<IRecordListener*>     m_listeners;
     PayloadIdentityFn                 m_identityFn{ nullptr };
+    std::string                       m_currentPath;
     uint64_t                          m_version{ 0 };
     uint64_t                          m_revision{ 0 };
 };

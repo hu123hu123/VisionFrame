@@ -121,7 +121,13 @@ PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
             updateDisplay();
         });
     connect(ui->m_recordCombo, QOverload<int>::of(&QComboBox::activated),
-        this, [this](int) { m_recordUserChosen = true; });
+        this, [this](int) {
+            m_recordUserChosen = true;
+            // 会话级当前记录：主显示窗口随之高亮同一 path（同 path 即同 FRecordPtr）
+            const QString path = currentRecordPath();
+            if (!path.isEmpty())
+                RecordStore::instance().setCurrentPath(path.toStdString());
+        });
 
     // VisionPro 风格外观：经典灰页签/属性页 + 底部说明条（参数页内边距与行距收紧）
     vfskin::install(this, ui->m_help,
@@ -156,11 +162,60 @@ PointCloudToolWidget::PointCloudToolWidget(FrameToolBase* tool, QWidget* parent)
     updateOutlierEnable();
     updateDynEnable();
     setupUnifiedLayout();
+
+    // 记录库监听：预览提交/回滚、运行刷新时同步本面板显示
+    RecordStore::instance().addListener(this);
 }
 
 PointCloudToolWidget::~PointCloudToolWidget()
 {
+    RecordStore::instance().removeListener(this);
     delete ui;
+}
+
+QString PointCloudToolWidget::currentRecordPath() const
+{
+    if (!ui->m_recordCombo)
+        return QString();
+    const int idx = ui->m_recordCombo->currentIndex();
+    if (idx < 0)
+        return QString();
+    return ui->m_recordCombo->itemData(idx, Qt::UserRole + 2).toString();
+}
+
+void PointCloudToolWidget::recordUpdated(const std::string& path)
+{
+    // 只有「当前显示的这条记录」被刷新才重画（其余与本面板无关）
+    if (QString::fromStdString(path) == currentRecordPath())
+        updateDisplay();
+}
+
+void PointCloudToolWidget::storeReset()
+{
+    if (!m_host || !m_tool)
+        return;
+    updateDisplay();
+}
+
+void PointCloudToolWidget::currentPathChanged(const std::string& path)
+{
+    // 主显示 / 其它处改选了记录 → 本面板高亮同一 path（同 path 即同 FRecordPtr）
+    if (!ui->m_recordCombo)
+        return;
+    const QString want = QString::fromStdString(path);
+    if (want.isEmpty() || want == currentRecordPath())
+        return;
+    for (int i = 0; i < ui->m_recordCombo->count(); ++i)
+    {
+        if (ui->m_recordCombo->itemData(i, Qt::UserRole + 2).toString() != want)
+            continue;
+        m_recordUserChosen = true;
+        ui->m_recordCombo->blockSignals(true);
+        ui->m_recordCombo->setCurrentIndex(i);
+        ui->m_recordCombo->blockSignals(false);
+        updateDisplay();
+        return;
+    }
 }
 
 PointCloudToolWidget::Kind PointCloudToolWidget::kindOf(const std::string& toolName)

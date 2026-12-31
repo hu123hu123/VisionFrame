@@ -371,6 +371,18 @@ void RecordStore::addListener(IRecordListener* listener)
         m_listeners.push_back(listener);
 }
 
+void RecordStore::setCurrentPath(const std::string& path)
+{
+    if (m_currentPath == path)
+        return;
+    m_currentPath = path;
+
+    const std::vector<IRecordListener*> listeners = m_listeners;
+    for (IRecordListener* l : listeners)
+        if (l)
+            l->currentPathChanged(m_currentPath);
+}
+
 void RecordStore::removeListener(IRecordListener* listener)
 {
     m_listeners.erase(std::remove(m_listeners.begin(), m_listeners.end(), listener),
