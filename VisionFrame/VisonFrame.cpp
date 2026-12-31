@@ -21,6 +21,7 @@
 #include "Log/LogPanelWidget.h"
 #include "BlockTerminalPanel.h"
 #include "Display/MultiDisplayWidget.h"
+#include "Display/UiPrefs.h" // 会话级界面偏好（批次 E）
 #include <QActionGroup>
 #include "TaskStatusPanel.h"
 #include "TaskItem.h"
@@ -52,8 +53,10 @@
 #include <QTimer>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QScreen>
 #include <QStatusBar>
 #include <QTableWidget>
 
@@ -68,6 +71,12 @@ VisionFrame::VisionFrame(QWidget* parent)
         if (const auto* m = std::any_cast<cv::Mat>(&data))
             return (m && !m->empty()) ? static_cast<const void*>(m->data) : nullptr;
         return nullptr;
+    });
+
+    // 会话级界面偏好（批次 E）：把当前工程会话的偏好对象交给 VtkCloudView，
+    // 它的 displayPrefs() 就转发到这里（FrameImageView 因此不需要依赖 VisionFrame）。
+    VtkCloudView::setDisplayPrefsProvider([]() -> VtkCloudView::DisplayPrefs* {
+        return &UiPrefs::current().cloudDefaults();
     });
 
     // centralwidget 仅用于让 Designer 具备合法落点、稳定 dock 布局（规避点击 DockWidget 闪退），
@@ -1161,13 +1170,28 @@ void VisionFrame::onNodeEditRequested(const QString& nodeId)
             dlg.setWindowTitle(node->title);
             if (const ToolEntry* entry = ToolFactory::instance().find(node->toolTypeId.toStdString()))
                 dlg.setWindowIcon(ToolIcons::icon(QString::fromStdString(entry->icon), 24));
-            dlg.resize(980, 720);
+            // 对话框尺寸/位置记忆（UiPrefs，随工程 ui.toolDialogs 保存）
+            const QJsonObject savedDlg = UiPrefs::current().toolDialog(node->toolTypeId);
+            dlg.resize(savedDlg.contains("w") ? qMax(480, savedDlg.value("w").toInt())
+                                              : 980,
+                       savedDlg.contains("h") ? qMax(360, savedDlg.value("h").toInt())
+                                              : 720);
+            if (savedDlg.contains("x") && savedDlg.contains("y"))
+            {
+                const QPoint pos(savedDlg.value("x").toInt(), savedDlg.value("y").toInt());
+                // 只在窗口落点仍可见时恢复位置（换显示器后别把对话框丢到屏幕外）
+                if (QGuiApplication::screenAt(pos + QPoint(24, 24)))
+                    dlg.move(pos);
+            }
             auto* lay = new QVBoxLayout(&dlg);
             lay->addWidget(w); // 容器接管控件（编辑器即控件，随对话框销毁）
             auto* closeBtn = new QPushButton(QString::fromUtf8("关闭"), &dlg);
             lay->addWidget(closeBtn);
             connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
             dlg.exec();
+
+            // 记住对话框尺寸/位置（下次打开同一工具回到原位）
+            UiPrefs::current().setToolDialog(node->toolTypeId, dlg.frameGeometry());
 
             // 试运行记录：关闭/确定 → 提交为 LastRun；取消（Esc/关窗）→ 回滚到进入前快照
             if (dlg.result() == QDialog::Accepted)
@@ -1353,6 +1377,14 @@ void VisionFrame::onNewProject()
     TaskController::instance().ClearAllTasks();
     applyMode(true);
     RecordStore::instance().clear(); // 记录随工程切换整体清空
+    if (m_multiDisplay)
+        m_multiDisplay->clearTaskCache(); // 任务已删除：清掉显示区缓存的 TaskItem*
+
+    // 新建工程：会话偏好恢复默认，显示区回到 1 窗 1 列（架构 §3.4）
+    UiPrefs::current().reset();
+    VtkCloudView::applyDisplayPrefs(UiPrefs::current().cloudDefaults());
+    if (m_multiDisplay)
+        m_multiDisplay->restore(QJsonObject());
 
     addTaskInternal(uniqueTaskName(QStringLiteral("Block")));
     m_projectFilePath.clear();
@@ -1390,12 +1422,21 @@ bool VisionFrame::openProjectFile(const QString& path)
     applyMode(true);
     m_editorScene->setGraph(nullptr);
     RecordStore::instance().clear(); // 记录随工程切换整体清空
+    // loadProject 会 delete 旧任务；先清掉显示区缓存的 TaskItem*（否则恢复卡片时会用悬空指针）
+    if (m_multiDisplay)
+        m_multiDisplay->clearTaskCache();
 
     if (!ProjectConfig::instance().loadProject(path))
         return false;
 
-    // 恢复工程保存的界面设置（窗口布局 + 3D 显示偏好）；旧工程无 ui 字段则保持当前界面
-    applyUiState(ProjectConfig::instance().uiState());
+    // 打开工程的界面恢复顺序（架构 §3.4）：
+    //   ① 先布局：会话偏好（新画布取当前工程值）+ 显示卡片（列数/绑定/相机）
+    //   ② 后窗口：主窗口 geometry/state + 工具对话框尺寸位置
+    const QJsonObject uiState = ProjectConfig::instance().uiState();
+    UiPrefs::current().fromJson(uiState);
+    if (m_multiDisplay)
+        m_multiDisplay->restore(uiState.value("displays").toObject()); // 空 → 1 窗 1 列
+    applyUiState(uiState);
 
     m_projectFilePath = path;
     ProjectConfig::instance().setProjectName(QFileInfo(path).completeBaseName());
@@ -1414,19 +1455,27 @@ bool VisionFrame::openProjectFile(const QString& path)
 
 QJsonObject VisionFrame::collectUiState() const
 {
+    // ui v2（架构 §3.1）：主窗口 + 多显示卡片布局 + 点云默认偏好 + 工具对话框尺寸位置
     QJsonObject ui;
-    ui["windowGeometry"] = QString::fromLatin1(saveGeometry().toBase64());
-    ui["windowState"] = QString::fromLatin1(saveState().toBase64());
-    const VtkCloudView::DisplayPrefs& p = VtkCloudView::displayPrefs();
-    QJsonObject d;
-    d["colorMode"] = p.colorMode;
-    d["colorLow"] = p.colorLow;
-    d["colorHigh"] = p.colorHigh;
-    d["displayMode"] = p.displayMode;
-    d["lodThreshold"] = p.lodThreshold;
-    d["pointSize"] = p.pointSize;
-    d["showResult3D"] = p.showResult3D;
-    ui["pointCloud"] = d;
+    ui["version"] = 2;
+
+    QJsonObject mw;
+    mw["geometry"] = QString::fromLatin1(saveGeometry().toBase64());
+    mw["state"] = QString::fromLatin1(saveState().toBase64());
+    ui["mainWindow"] = mw;
+    // 兼容字段：老版本宿主/人工排查仍可读（v2 读取以 mainWindow 为准）
+    ui["windowGeometry"] = mw.value("geometry");
+    ui["windowState"] = mw.value("state");
+
+    if (m_multiDisplay)
+        ui["displays"] = m_multiDisplay->serialize();
+
+    const QJsonObject prefs = UiPrefs::current().toJson();
+    ui["pointCloudDefaults"] = prefs.value("pointCloudDefaults");
+    if (prefs.contains("toolDialogs"))
+        ui["toolDialogs"] = prefs.value("toolDialogs");
+    // 兼容字段：旧版只认 ui.pointCloud
+    ui["pointCloud"] = prefs.value("pointCloudDefaults");
     return ui;
 }
 
@@ -1434,25 +1483,24 @@ void VisionFrame::applyUiState(const QJsonObject& ui)
 {
     if (ui.isEmpty())
         return;
-    const QByteArray geo = QByteArray::fromBase64(ui.value("windowGeometry").toString().toLatin1());
+
+    // 主窗口：v2 读 mainWindow{geometry,state}；旧工程回落 windowGeometry/windowState
+    const QJsonObject mw = ui.value("mainWindow").toObject();
+    QByteArray geo = QByteArray::fromBase64(mw.value("geometry").toString().toLatin1());
+    if (geo.isEmpty())
+        geo = QByteArray::fromBase64(ui.value("windowGeometry").toString().toLatin1());
     if (!geo.isEmpty())
         restoreGeometry(geo);
-    const QByteArray state = QByteArray::fromBase64(ui.value("windowState").toString().toLatin1());
+    QByteArray state = QByteArray::fromBase64(mw.value("state").toString().toLatin1());
+    if (state.isEmpty())
+        state = QByteArray::fromBase64(ui.value("windowState").toString().toLatin1());
     if (!state.isEmpty())
         restoreState(state);
-    const QJsonObject d = ui.value("pointCloud").toObject();
-    if (!d.isEmpty())
-    {
-        VtkCloudView::DisplayPrefs p = VtkCloudView::displayPrefs();
-        p.colorMode = d.value("colorMode").toInt(p.colorMode);
-        p.colorLow = d.value("colorLow").toDouble(p.colorLow);
-        p.colorHigh = d.value("colorHigh").toDouble(p.colorHigh);
-        p.displayMode = d.value("displayMode").toInt(p.displayMode);
-        p.lodThreshold = static_cast<float>(d.value("lodThreshold").toDouble(p.lodThreshold));
-        p.pointSize = d.value("pointSize").toInt(p.pointSize);
-        p.showResult3D = d.value("showResult3D").toBool(p.showResult3D);
-        VtkCloudView::applyDisplayPrefs(p);
-    }
+
+    // 点云默认偏好：v2 读 pointCloudDefaults，旧工程回落 pointCloud；
+    // 同时合并 toolDialogs（UiPrefs 内部处理），然后广播给已有画布。
+    UiPrefs::current().fromJson(ui);
+    VtkCloudView::applyDisplayPrefs(UiPrefs::current().cloudDefaults());
 }
 
 void VisionFrame::onSaveProject()

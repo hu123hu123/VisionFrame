@@ -284,10 +284,27 @@ void VtkCloudView::updatePresentation()
     m_impl->cloudActor->GetProperty()->SetOpacity(cloudOpacity);
 }
 
+namespace {
+
+// 会话级偏好提供者（由宿主注入；为空 = 用本 DLL 的进程级默认值）
+VtkCloudView::DisplayPrefsProvider g_prefsProvider = nullptr;
+
+} // namespace
+
+void VtkCloudView::setDisplayPrefsProvider(DisplayPrefsProvider provider)
+{
+    g_prefsProvider = provider;
+}
+
 VtkCloudView::DisplayPrefs& VtkCloudView::displayPrefs()
 {
-    static DisplayPrefs prefs;
-    return prefs;
+    if (g_prefsProvider)
+    {
+        if (DisplayPrefs* session = g_prefsProvider())
+            return *session;
+    }
+    static DisplayPrefs fallback; // 未注册提供者：进程级默认（老行为）
+    return fallback;
 }
 
 void VtkCloudView::applyDisplayPrefs(const DisplayPrefs& prefs)

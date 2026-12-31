@@ -6,9 +6,11 @@
 #include "PointCloudView.h"
 #include "PointCloud.h"
 #include "RecordStore.h"
+#include "VtkCloudView.h" // 相机状态 / 本卡点云显示偏好（批次 E）
 #include "TaskItem.h"
 
 #include <QComboBox>
+#include <QJsonArray>
 #include <QSet>
 #include <QToolButton>
 #include <QTimer>
@@ -94,7 +96,11 @@ TaskItem* ImageDisplayWidget::currentTask() const
 QString ImageDisplayWidget::recordPath() const
 {
     const int i = ui->m_recordCombo->currentIndex();
-    return i >= 0 ? ui->m_recordCombo->itemData(i, RolePath).toString() : QString();
+    const QString path = i >= 0 ? ui->m_recordCombo->itemData(i, RolePath).toString() : QString();
+    if (!path.isEmpty())
+        return path;
+    // 下拉里还没这条（工程刚恢复、任务列表未同步）：保留待绑定的路径，别丢卡片绑定
+    return m_wantPath;
 }
 
 bool ImageDisplayWidget::setRecordPath(const QString& path)
@@ -111,10 +117,123 @@ bool ImageDisplayWidget::setRecordPath(const QString& path)
             ui->m_recordCombo->setCurrentIndex(i);
             ui->m_recordCombo->blockSignals(false);
         }
+        m_wantPath.clear();
         reloadPixmap();
         return true;
     }
+    // 下拉里暂时没有这条（工程刚恢复、任务列表还没同步）：先记住，重建下拉时补选
+    m_wantPath = path;
     return false;
+}
+
+void ImageDisplayWidget::setKind(const QString& kind)
+{
+    m_kind = kind;
+    // 没数据时也停在对应视图（点云卡不会先闪一下空白图像页）
+    if (m_kind == QLatin1String("cloud"))
+    {
+        if (ui->m_viewStack->currentWidget() != ui->m_cloudView)
+            ui->m_viewStack->setCurrentWidget(ui->m_cloudView);
+    }
+    else if (m_kind == QLatin1String("image"))
+    {
+        if (ui->m_viewStack->currentWidget() != ui->m_view)
+            ui->m_viewStack->setCurrentWidget(ui->m_view);
+    }
+}
+
+QJsonObject ImageDisplayWidget::cameraState() const
+{
+    QJsonObject cam;
+    VtkCloudView* canvas = ui->m_cloudView ? ui->m_cloudView->canvas() : nullptr;
+    if (!canvas)
+        return cam;
+
+    const VtkCloudView::CameraState cs = canvas->cameraState();
+    auto arr3 = [](const double* v) {
+        QJsonArray a;
+        a.append(v[0]);
+        a.append(v[1]);
+        a.append(v[2]);
+        return a;
+    };
+    cam["position"] = arr3(cs.pos);
+    cam["target"] = arr3(cs.focal);
+    cam["up"] = arr3(cs.up);
+    cam["viewAngle"] = cs.viewAngle;
+    return cam;
+}
+
+void ImageDisplayWidget::restoreCamera(const QJsonObject& cam)
+{
+    VtkCloudView* canvas = ui->m_cloudView ? ui->m_cloudView->canvas() : nullptr;
+    if (!canvas || cam.isEmpty())
+        return;
+
+    auto read3 = [&cam](const char* key, double* out) -> bool {
+        const QJsonArray a = cam.value(key).toArray();
+        if (a.size() < 3)
+            return false;
+        for (int i = 0; i < 3; ++i)
+            out[i] = a.at(i).toDouble(out[i]);
+        return true;
+    };
+
+    VtkCloudView::CameraState cs = canvas->cameraState();
+    read3("position", cs.pos);
+    read3("target", cs.focal);
+    read3("up", cs.up);
+    cs.viewAngle = cam.value("viewAngle").toDouble(cs.viewAngle);
+    canvas->setCameraState(cs);
+}
+
+QJsonObject ImageDisplayWidget::cloudState() const
+{
+    QJsonObject o;
+    VtkCloudView* canvas = ui->m_cloudView ? ui->m_cloudView->canvas() : nullptr;
+    if (canvas)
+    {
+        o["colorMode"] = canvas->colorMode();
+        o["colorLow"] = canvas->colorLow();
+        o["colorHigh"] = canvas->colorHigh();
+        o["displayMode"] = canvas->displayMode();
+        o["lodThreshold"] = static_cast<double>(canvas->lodThreshold());
+        o["pointSize"] = canvas->pointSize();
+        o["showResult3D"] = canvas->showResult3D();
+        return o;
+    }
+    // 画布还没建：用会话默认偏好（与 displayPrefs() 一致）
+    const VtkCloudView::DisplayPrefs& p = VtkCloudView::displayPrefs();
+    o["colorMode"] = p.colorMode;
+    o["colorLow"] = p.colorLow;
+    o["colorHigh"] = p.colorHigh;
+    o["displayMode"] = p.displayMode;
+    o["lodThreshold"] = static_cast<double>(p.lodThreshold);
+    o["pointSize"] = p.pointSize;
+    o["showResult3D"] = p.showResult3D;
+    return o;
+}
+
+void ImageDisplayWidget::restoreCloudState(const QJsonObject& state)
+{
+    VtkCloudView* canvas = ui->m_cloudView ? ui->m_cloudView->canvas() : nullptr;
+    if (!canvas || state.isEmpty())
+        return; // 画布还没建时保持会话默认值（pointCloudDefaults 已定）
+
+    if (state.contains("colorMode"))
+        canvas->setColorMode(state.value("colorMode").toInt(canvas->colorMode()));
+    if (state.contains("displayMode"))
+        canvas->setDisplayMode(state.value("displayMode").toInt(canvas->displayMode()));
+    if (state.contains("lodThreshold"))
+        canvas->setLodThreshold(static_cast<float>(
+            state.value("lodThreshold").toDouble(canvas->lodThreshold())));
+    if (state.contains("pointSize"))
+        canvas->setPointSize(state.value("pointSize").toInt(canvas->pointSize()));
+    if (state.contains("colorLow") || state.contains("colorHigh"))
+        canvas->setColorRange(state.value("colorLow").toDouble(canvas->colorLow()),
+                              state.value("colorHigh").toDouble(canvas->colorHigh()));
+    if (state.contains("showResult3D"))
+        canvas->setShowResult3D(state.value("showResult3D").toBool(canvas->showResult3D()));
 }
 
 void ImageDisplayWidget::recordUpdated(const std::string& /*path*/)
@@ -264,10 +383,11 @@ void ImageDisplayWidget::rebuildRecordCombo(TaskItem* preferTask)
             }
     }
     // 节点/终端找不到时按记录路径兜（卡片绑定 setRecordPath 之后不丢选择）
-    if (pick < 0 && !prevPath.isEmpty())
+    const QString wantPath = m_wantPath.isEmpty() ? prevPath : m_wantPath;
+    if (pick < 0 && !wantPath.isEmpty())
     {
         for (int i = 0; i < ui->m_recordCombo->count(); ++i)
-            if (ui->m_recordCombo->itemData(i, RolePath).toString() == prevPath)
+            if (ui->m_recordCombo->itemData(i, RolePath).toString() == wantPath)
             {
                 pick = i;
                 break;
@@ -278,6 +398,10 @@ void ImageDisplayWidget::rebuildRecordCombo(TaskItem* preferTask)
     if (pick >= 0)
         ui->m_recordCombo->setCurrentIndex(pick);
     ui->m_recordCombo->blockSignals(false);
+    // 期望的记录路径已经落到某一项上 → 清掉待补标志
+    if (!m_wantPath.isEmpty() && pick >= 0
+        && ui->m_recordCombo->itemData(pick, RolePath).toString() == m_wantPath)
+        m_wantPath.clear();
     reloadPixmap();
 }
 
@@ -356,9 +480,14 @@ void ImageDisplayWidget::reloadPixmap()
     }
     else
     {
-        if (ui->m_viewStack->currentWidget() != ui->m_view)
-            ui->m_viewStack->setCurrentWidget(ui->m_view);
-        ui->m_view->setImage(img);
+        // 无点云数据：kind=="cloud" 的卡片仍停在 3D 画布（工程恢复后不闪回图像页）
+        const bool stayCloud = m_kind == QLatin1String("cloud");
+        QWidget* want = stayCloud ? static_cast<QWidget*>(ui->m_cloudView)
+                                  : static_cast<QWidget*>(ui->m_view);
+        if (ui->m_viewStack->currentWidget() != want)
+            ui->m_viewStack->setCurrentWidget(want);
+        if (!stayCloud)
+            ui->m_view->setImage(img);
     }
 
     if (m_roiTool && sizeChanged)

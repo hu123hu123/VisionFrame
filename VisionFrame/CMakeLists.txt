@@ -44,6 +44,7 @@ add_executable(VisionFrame WIN32
     icons.qrc                             # 工具图标（:/vf/icons/*.svg）
     Display/ImageDisplayWidget.cpp Display/ImageDisplayWidget.h
     Display/MultiDisplayWidget.cpp Display/MultiDisplayWidget.h
+    Display/UiPrefs.cpp Display/UiPrefs.h
     Display/MultiDisplayWidget.ui
     Display/DisplayCard.ui
     Display/ImageDisplayWidget.ui

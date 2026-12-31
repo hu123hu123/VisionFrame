@@ -55,6 +55,12 @@ public:
     static DisplayPrefs& displayPrefs();
     static void applyDisplayPrefs(const DisplayPrefs& prefs);
 
+    // 会话级偏好提供者（架构 D5）：宿主（VisionFrame）在启动时注入「当前工程会话」的偏好对象，
+    // displayPrefs() 就转发给它；未注入（如 --headless、单测、插件独立运行）时回落到
+    // 本 DLL 内的进程级默认值。FrameImageView 因此不需要知道 VisionFrame 的存在。
+    using DisplayPrefsProvider = DisplayPrefs* (*)();
+    static void setDisplayPrefsProvider(DisplayPrefsProvider provider);
+
     explicit VtkCloudView(QWidget* parent = nullptr);
     ~VtkCloudView() override;
 

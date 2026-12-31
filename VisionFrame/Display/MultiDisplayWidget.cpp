@@ -4,9 +4,11 @@
 
 #include "ImageDisplayWidget.h"
 
+#include <QEvent>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
@@ -19,7 +21,7 @@ MultiDisplayWidget::MultiDisplayWidget(QWidget* parent)
 {
     ui->setupUi(this);
 
-    addDisplay(); // 默认给一个窗口
+    addDisplay(); // 启动时先给一个窗口（打开工程后会由 restore() 重建）
 }
 
 MultiDisplayWidget::~MultiDisplayWidget()
@@ -32,13 +34,15 @@ ImageDisplayWidget* MultiDisplayWidget::primaryDisplay() const
     return m_displays.isEmpty() ? nullptr : m_displays.first();
 }
 
-void MultiDisplayWidget::addDisplay()
+void MultiDisplayWidget::addDisplay(const QString& recordPath, const QString& kind)
 {
     auto* card = new QFrame;
     Ui::DisplayCard cardUi;
     cardUi.setupUi(card);
 
     ImageDisplayWidget* display = cardUi.m_display;
+    if (!kind.isEmpty())
+        display->setKind(kind);
 
     // 新窗口立刻拿到当前的块列表，否则「块 → 节点 → 终端」三级下拉全是空的，
     // 新加的显示窗口根本没法选东西（要等下一次切换块才有人调 refreshTasks）。
@@ -53,6 +57,100 @@ void MultiDisplayWidget::addDisplay()
 
     connect(cardUi.m_closeBtn, &QToolButton::clicked, this, [this, card]() { removeDisplay(card); });
 
+    // 点击卡片 = 设为当前活动卡（工程保存 active 用）
+    display->installEventFilter(this);
+
+    if (!recordPath.isEmpty())
+        display->setRecordPath(recordPath); // 下拉还没这条时由卡片记住、重建时补选
+
+    relayout();
+}
+
+void MultiDisplayWidget::removeDisplayAt(int index)
+{
+    if (index < 0 || index >= m_cards.size())
+        return;
+    removeDisplay(m_cards.at(index));
+}
+
+void MultiDisplayWidget::clearDisplays()
+{
+    while (!m_cards.isEmpty())
+    {
+        QWidget* card = m_cards.takeLast();
+        m_displays.removeLast();
+        ui->m_gridLayout->removeWidget(card);
+        card->setParent(nullptr);
+        card->deleteLater();
+    }
+    m_active = 0;
+}
+
+void MultiDisplayWidget::setActiveIndex(int index)
+{
+    m_active = qBound(0, index, qMax(0, m_displays.size() - 1));
+}
+
+bool MultiDisplayWidget::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event && event->type() == QEvent::MouseButtonPress)
+    {
+        const int idx = m_displays.indexOf(qobject_cast<ImageDisplayWidget*>(watched));
+        if (idx >= 0)
+            m_active = idx;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+QJsonObject MultiDisplayWidget::serialize() const
+{
+    QJsonObject o;
+    o["columns"] = m_cols;
+    o["active"] = qBound(0, m_active, qMax(0, m_displays.size() - 1));
+
+    QJsonArray cards;
+    for (ImageDisplayWidget* d : m_displays)
+    {
+        if (!d)
+            continue;
+        QJsonObject c;
+        c["recordPath"] = d->recordPath();
+        c["kind"] = d->kind();
+        c["camera"] = d->cameraState();
+        c["cloud"] = d->cloudState();
+        cards.append(c);
+    }
+    o["cards"] = cards;
+    return o;
+}
+
+void MultiDisplayWidget::restore(const QJsonObject& displays)
+{
+    clearDisplays();
+
+    const QJsonArray cards = displays.value("cards").toArray();
+    for (const QJsonValue& v : cards)
+    {
+        const QJsonObject c = v.toObject();
+        addDisplay(c.value("recordPath").toString(), c.value("kind").toString());
+        ImageDisplayWidget* d = m_displays.isEmpty() ? nullptr : m_displays.last();
+        if (!d)
+            continue;
+        d->restoreCloudState(c.value("cloud").toObject());
+        d->restoreCamera(c.value("camera").toObject());
+    }
+
+    if (m_displays.isEmpty())
+    {
+        // 老工程没有 displays 字段：回落 1 窗 1 列
+        m_cols = 1;
+        addDisplay();
+        setActiveIndex(0);
+        return;
+    }
+
+    m_cols = qBound(1, displays.value("columns").toInt(1), 3);
+    setActiveIndex(displays.value("active").toInt(0));
     relayout();
 }
 
@@ -136,6 +234,12 @@ void MultiDisplayWidget::refreshTasks(const QVector<TaskItem*>& tasks, TaskItem*
     for (ImageDisplayWidget* d : m_displays)
         if (d)
             d->refreshTasks(tasks, current);
+}
+
+void MultiDisplayWidget::clearTaskCache()
+{
+    m_tasks.clear();
+    m_current = nullptr;
 }
 
 void MultiDisplayWidget::refreshCombos()

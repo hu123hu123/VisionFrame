@@ -4,6 +4,7 @@
 #include <QVector>
 #include <QSize>
 #include <QRectF>
+#include <QJsonObject>
 #include <QMetaObject>
 #include "FrameToolBase.h"
 #include "RecordStore.h" // IRecordListener（记录更新回调）
@@ -34,6 +35,19 @@ public:
     bool setRecordPath(const QString& path);
     // 当前显示的记录路径（下拉项 data；无则空）
     QString recordPath() const;
+
+    // ---- 卡片状态（批次 E：工程级布局）----
+    // kind：""=自动按记录类型切 | "image" | "cloud"
+    void setKind(const QString& kind);
+    QString kind() const { return m_kind; }
+
+    // 相机状态（点云卡）：{"position":[x,y,z],"target":[x,y,z],"up":[x,y,z],"viewAngle":f}
+    QJsonObject cameraState() const;
+    void restoreCamera(const QJsonObject& cam);
+
+    // 本卡的点云显示偏好（colorMode/colorLow/colorHigh/displayMode/lodThreshold/pointSize/showResult3D）
+    QJsonObject cloudState() const;
+    void restoreCloudState(const QJsonObject& state);
 
     // IRecordListener：记录更新/清库时刷新下拉与画面
     void recordUpdated(const std::string& path) override;
@@ -82,4 +96,9 @@ private:
     QString   m_lastPath;
     uint64_t  m_lastVersion{ 0 };
     uint64_t  m_lastRevision{ 0 }; // RecordStore 结构修订号（变了才重建下拉）
+
+    // 卡片种类（""=自动 | "image" | "cloud"）：工程恢复时先定好，没数据也能停在对应视图
+    QString   m_kind;
+    // 期望的记录路径：下拉里还没有这条（工程刚开、任务列表未同步）时先记住，重建下拉时补选
+    QString   m_wantPath;
 };
