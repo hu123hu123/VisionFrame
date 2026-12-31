@@ -14,15 +14,18 @@
 // 输入：Input(PointCloud，运行时数据 InputVisionData)；
 //       TrainVisionData(PointCloud，可选，默认隐藏；训练视觉数据，未接且未"抓取"时用 trainVisionDataPath 文件)。
 // 输出（对齐 Result）：Output(PointCloud，匹配到的训练模型点集，对应 GetVisionData())；
-//   Score/Coverage/Clutter(Double)、ID(Int，恒 0)、PoseX/Y/Z(m)、Rx/Ry/Rz(°，GetPose() 分解)、
+//   Score/Coverage/Clutter(Double)、ID(Int，恒 0=最佳实例)、PoseX/Y/Z(m)、Rx/Ry/Rz(°，GetPose() 分解)、
 //   Accepted(Bool，接受阈值/角度区域/位置约束/超时判定)。
+//   多实例（numberToFind>1）追加：Count(Int) 与 Result{i}.ID/Score/Coverage/Clutter/PoseX..Rz
+//   （i=1..N，ID 从 0 递增且唯一，Result1 即最佳实例；NumberToFind==1 时不声明这些终端、输出键不变）。
 // 参数（对齐 Cog3DPatMaxPattern / Cog3DPatMaxRunParams）：
 //   训练：trainFromInput（抓取训练视觉数据：TrainVisionData 引用 Input）、trainRegionShape
 //     {Box=0,WholeTrainImage=1}、TrainRegion 为可编辑 Box 图形、Origin(x/y/z m + rx/ry/rz °,
 //     模型 Pattern Space → 训练数据空间)、Granularity(m)/GranularityAutoSelect/GranularityFineFraction、
 //     TrainTimeout(ms，默认 6000)/TrainTimeoutEnabled、Trained(只读状态，Train()/Untrain())、
 //     trainVisionDataPath（文件路径备选）；
-//   运行：numberToFind（点云算法当前只输出最优 1 个结果）、acceptThreshold、clutterMultiplier、
+//   运行：numberToFind（>1 时按「取最佳位姿 → 剔除已匹配区（模板包围球半径×1.2）→ 复用 FPFH
+//     缓存重跑」迭代，直到 N/未达 acceptThreshold/timeoutMs，位姿差去重，上限 8）、acceptThreshold、clutterMultiplier、
 //     timeout(ms)/timeoutEnabled、locationConstraintMode{Origin=0,BoundingBoxCorners=1,None=2}、
 //     saveTrainedVisionDataInResults、runMode{SearchImage=0,RefineStartPose=1}、
 //     scoreMode{CoverageAndClutter=0,Coverage=1,ApproximateCoverage=2}、
@@ -37,9 +40,9 @@
 //     运行时用 FPFH + SampleConsensusPrerejective + ICP 在实测点云中定位模型；
 //   - Granularity → 降采样体素边长/法线/FPFH/对应点距离（法线=2×粒度、FPFH=4×粒度、对应距离=4×粒度），
 //     GranularityAutoSelect=true 时按模型包围盒对角线/150 自动选取；
-//     GranularityFineFraction → 粗配准内点比例阈值；NumberToFind>1 暂不输出多实例。
+//     GranularityFineFraction → 粗配准内点比例阈值；NumberToFind>1 走上面的迭代剔除。
 //   - Origin：Pattern Space→训练空间；报告位姿 = (实测→训练)⁻¹ × Origin（Pattern Space→实测空间）。
-//   - xyzOverlap 用于多结果体积重叠去重（单结果下仅保存）。
+//   - xyzOverlap 仅保存（多实例去重用固定阈值：位姿中心距 <0.5×模板包围球半径 且 姿态差 <5°）。
 class PointCloudRegistrationTool : public PointCloudToolBase
 {
 public:

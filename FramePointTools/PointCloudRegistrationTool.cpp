@@ -26,6 +26,10 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kDeg2Rad = kPi / 180.0;
 constexpr double kRad2Deg = 180.0 / kPi;
 
+// 多实例上限（与文档 Phase 5 的「结果去重，上限 8」一致）：超过的 NumberToFind 按 8 处理，
+// 否则终端/记录键数量与搜索耗时都会失控。
+constexpr int kMaxInstances = 8;
+
 PclXYZ::Ptr voxelDown(const PclXYZ::Ptr& in, float leaf)
 {
     PclXYZ::Ptr out(new PclXYZ);
@@ -194,6 +198,30 @@ void PointCloudRegistrationTool::GetTerminals(std::vector<FTerminal>& ports) con
         t.type = PinType::Bool;
         t.isInput = false;
         ports.push_back(t);
+    }
+
+    // 多实例（NumberToFind>1）：Count + Result{i}.ID/Score/Coverage/Clutter/PoseX..Rz。
+    // 默认隐藏（不占节点引脚），结果页与记录树按名取值即可；NumberToFind==1 时一个都不声明，
+    // 保证单实例工程的输出键集合与旧版本一致。
+    const int n = std::min(m_numberToFind, kMaxInstances);
+    if (n > 1)
+    {
+        auto add = [&ports](const std::string& name, PinType type) {
+            FTerminal t;
+            t.name = name;
+            t.type = type;
+            t.isInput = false;
+            t.visibleByDefault = false;
+            ports.push_back(t);
+        };
+        add("Count", PinType::Int);
+        for (int i = 1; i <= n; ++i)
+        {
+            const std::string p = "Result" + std::to_string(i) + ".";
+            add(p + "ID", PinType::Int);
+            for (const char* f : { "Score", "Coverage", "Clutter", "PoseX", "PoseY", "PoseZ", "Rx", "Ry", "Rz" })
+                add(p + f, PinType::Double);
+        }
     }
 }
 
@@ -393,116 +421,320 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
             return ToolResult::ToolError;
         }
 
-        // ---- 4) 配准：RefineStartPose 从 StartPose 细化；否则 FPFH 粗配准 + ICP ----
-        Eigen::Matrix4f init = Eigen::Matrix4f::Identity();
-        bool coarseOk = false;
-        const bool refineMode = (m_runMode == RunRefineStartPose);
-        if (refineMode)
+        // ---- 4) 单实例配准 ----
+        // T: Runtime→Training、Tinv: Training→Runtime、Pose = Pattern→Runtime = Tinv * Origin。
+        // 抽成 lambda：多实例时只换「未被剔除的源点集」，模型侧的降采样/法线/FPFH 只算一次。
+        struct Instance
         {
-            const Eigen::Matrix4f S = poseFromXyzRpy(m_startPose);   // Pattern → Runtime
-            init = O.inverse() * S.inverse();                         // Runtime → Training
-            coarseOk = true;
-        }
-        else
-        {
-            pcl::SampleConsensusPrerejective<pcl::PointXYZ, pcl::PointXYZ, pcl::FPFHSignature33> align;
-            align.setInputSource(srcDS);
-            align.setSourceFeatures(srcFpfh);
-            align.setInputTarget(tgtDS);
-            align.setTargetFeatures(tgtFpfh);
-            align.setMaximumIterations(3000);
-            align.setNumberOfSamples(3);
-            align.setCorrespondenceRandomness(5);
-            align.setSimilarityThreshold(0.9f);
-            align.setMaxCorrespondenceDistance(static_cast<float>(maxCorrDist));
-            align.setInlierFraction(static_cast<float>(std::clamp(m_granularityFineFraction, 0.05, 1.0)));
-            pcl::PointCloud<pcl::PointXYZ> aligned;
-            align.align(aligned);
-            coarseOk = align.hasConverged();
-            if (coarseOk)
-                init = align.getFinalTransformation();
-        }
-
-        Eigen::Matrix4f T = init;
-        bool icpOk = false;
-        {
-            pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
-            icp.setInputSource(srcDS);
-            icp.setInputTarget(tgtDS);
-            icp.setMaxCorrespondenceDistance(static_cast<float>(maxCorrDist));
-            icp.setMaximumIterations(50);
-            icp.setTransformationEpsilon(1e-8);
-            icp.setEuclideanFitnessEpsilon(1e-6);
-            pcl::PointCloud<pcl::PointXYZ> finalDS;
-            icp.align(finalDS, init);
-            icpOk = icp.hasConverged();
-            if (icpOk)
-                T = icp.getFinalTransformation();
-        }
-        const bool converged = coarseOk || icpOk;
-
-        // T：Runtime → Training；Tinv：Training → Runtime
-        const Eigen::Matrix4f Tinv = T.inverse();
-        // Pose = Pattern → Runtime = Tinv * Origin
-        const Eigen::Matrix4f pose = Tinv * O;
-        const Eigen::Matrix3f Rpose = pose.block<3, 3>(0, 0);
-        double rxDeg = 0.0, ryDeg = 0.0, rzDeg = 0.0;
-        rotationToRpyDeg(Rpose, rxDeg, ryDeg, rzDeg);
-        const double poseX = static_cast<double>(pose(0, 3));
-        const double poseY = static_cast<double>(pose(1, 3));
-        const double poseZ = static_cast<double>(pose(2, 3));
-
-        // ---- 5) 评分：Coverage / Clutter / Score ----
+            Eigen::Matrix4f Tinv{ Eigen::Matrix4f::Identity() };
+            bool            converged{ false };
+            double          score{ 0.0 }, coverage{ 0.0 }, clutter{ 0.0 };
+            double          poseX{ 0.0 }, poseY{ 0.0 }, poseZ{ 0.0 };
+            double          rxDeg{ 0.0 }, ryDeg{ 0.0 }, rzDeg{ 0.0 };
+            Eigen::Matrix3f Rpose{ Eigen::Matrix3f::Identity() };
+            bool            accepted{ false };
+            std::string     note;
+        };
+        const bool   refineMode = (m_runMode == RunRefineStartPose);
         const double dist = maxCorrDist;
-        pcl::search::KdTree<pcl::PointXYZ> treeAlignedDS, treeTgtDS;
-        PclXYZ::Ptr alignedDS(new PclXYZ);
-        pcl::transformPointCloud(*srcDS, *alignedDS, T);
-        treeAlignedDS.setInputCloud(alignedDS);
-        treeTgtDS.setInputCloud(tgtDS);
-        const double coverageBase = matchRatio(tgtDS, treeAlignedDS, dist);
-        const double clutter = 1.0 - matchRatio(alignedDS, treeTgtDS, dist);
-        double coverage = coverageBase;
-        double score = 0.0;
-        if (m_scoreMode == ScoreCoverage)
-        {
-            score = coverage;
-        }
-        else if (m_scoreMode == ScoreApproximateCoverage)
-        {
-            coverage = matchRatio(tgtDS, treeAlignedDS, dist * 2.0);
-            score = coverage;
-        }
-        else
-        {
-            score = coverage - m_clutterMultiplier * clutter;
-        }
-        score = std::clamp(score, 0.0, 1.0);
-        coverage = std::clamp(coverage, 0.0, 1.0);
-        const double clutterOut = std::clamp(clutter, 0.0, 1.0);
 
-        // ---- 6) 结果边界框 + 结果图形 ----
-        if (m_resultBox && tbox)
+        auto matchOne = [&](const PclXYZ::Ptr& src,
+                            const pcl::PointCloud<pcl::FPFHSignature33>::Ptr& srcFeat,
+                            Instance& r)
         {
-            const double s[3] = { tbox->getNumber("sizeX"), tbox->getNumber("sizeY"), tbox->getNumber("sizeZ") };
-            const Eigen::Vector3f c(static_cast<float>(tbox->getNumber("centerX")),
-                                    static_cast<float>(tbox->getNumber("centerY")),
-                                    static_cast<float>(tbox->getNumber("centerZ")));
+            Eigen::Matrix4f init = Eigen::Matrix4f::Identity();
+            bool coarseOk = false;
+            if (refineMode)
+            {
+                const Eigen::Matrix4f S = poseFromXyzRpy(m_startPose);   // Pattern → Runtime
+                init = O.inverse() * S.inverse();                         // Runtime → Training
+                coarseOk = true;
+            }
+            else
+            {
+                pcl::SampleConsensusPrerejective<pcl::PointXYZ, pcl::PointXYZ, pcl::FPFHSignature33> align;
+                align.setInputSource(src);
+                align.setSourceFeatures(srcFeat);
+                align.setInputTarget(tgtDS);
+                align.setTargetFeatures(tgtFpfh);
+                align.setMaximumIterations(3000);
+                align.setNumberOfSamples(3);
+                align.setCorrespondenceRandomness(5);
+                align.setSimilarityThreshold(0.9f);
+                align.setMaxCorrespondenceDistance(static_cast<float>(maxCorrDist));
+                align.setInlierFraction(static_cast<float>(std::clamp(m_granularityFineFraction, 0.05, 1.0)));
+                pcl::PointCloud<pcl::PointXYZ> aligned;
+                align.align(aligned);
+                coarseOk = align.hasConverged();
+                if (coarseOk)
+                    init = align.getFinalTransformation();
+            }
+
+            Eigen::Matrix4f T = init;
+            bool icpOk = false;
+            {
+                pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
+                icp.setInputSource(src);
+                icp.setInputTarget(tgtDS);
+                icp.setMaxCorrespondenceDistance(static_cast<float>(maxCorrDist));
+                icp.setMaximumIterations(50);
+                icp.setTransformationEpsilon(1e-8);
+                icp.setEuclideanFitnessEpsilon(1e-6);
+                pcl::PointCloud<pcl::PointXYZ> finalDS;
+                icp.align(finalDS, init);
+                icpOk = icp.hasConverged();
+                if (icpOk)
+                    T = icp.getFinalTransformation();
+            }
+            r.converged = coarseOk || icpOk;
+            r.Tinv = T.inverse();
+            const Eigen::Matrix4f pose = r.Tinv * O;   // Pattern → Runtime
+            r.Rpose = pose.block<3, 3>(0, 0);
+            rotationToRpyDeg(r.Rpose, r.rxDeg, r.ryDeg, r.rzDeg);
+            r.poseX = static_cast<double>(pose(0, 3));
+            r.poseY = static_cast<double>(pose(1, 3));
+            r.poseZ = static_cast<double>(pose(2, 3));
+
+            // 评分：Coverage / Clutter / Score（clutter 只影响默认模式，Coverage* 模式下仍回报）
+            pcl::search::KdTree<pcl::PointXYZ> treeAligned, treeTgt;
+            PclXYZ::Ptr alignedSrc(new PclXYZ);
+            pcl::transformPointCloud(*src, *alignedSrc, T);
+            treeAligned.setInputCloud(alignedSrc);
+            treeTgt.setInputCloud(tgtDS);
+            const double coverageBase = matchRatio(tgtDS, treeAligned, dist);
+            const double clutter = 1.0 - matchRatio(alignedSrc, treeTgt, dist);
+            double coverage = coverageBase;
+            double score = 0.0;
+            if (m_scoreMode == ScoreCoverage)
+            {
+                score = coverage;
+            }
+            else if (m_scoreMode == ScoreApproximateCoverage)
+            {
+                coverage = matchRatio(tgtDS, treeAligned, dist * 2.0);
+                score = coverage;
+            }
+            else
+            {
+                score = coverage - m_clutterMultiplier * clutter;
+            }
+            r.score = std::clamp(score, 0.0, 1.0);
+            r.coverage = std::clamp(coverage, 0.0, 1.0);
+            r.clutter = std::clamp(clutter, 0.0, 1.0);
+        };
+
+        // 结果边界框：训练框按某实例的 Tinv 变到运行时空间（图形显示与位置约束判定共用）
+        auto fillResultBox = [&](Frame3DGraphicBox& box, const Eigen::Matrix4f& Tinv)
+        {
+            const Frame3DGraphicBox* tb = tbox;
+            if (!tb)
+                return;
+            const double s[3] = { tb->getNumber("sizeX"), tb->getNumber("sizeY"), tb->getNumber("sizeZ") };
+            const Eigen::Vector3f c(static_cast<float>(tb->getNumber("centerX")),
+                                    static_cast<float>(tb->getNumber("centerY")),
+                                    static_cast<float>(tb->getNumber("centerZ")));
             const Eigen::Vector3f cw = Tinv.block<3, 3>(0, 0) * c + Tinv.block<3, 1>(0, 3);
-            const Eigen::AngleAxisf brx(static_cast<float>(tbox->getNumber("rx") * kDeg2Rad), Eigen::Vector3f::UnitX());
-            const Eigen::AngleAxisf bry(static_cast<float>(tbox->getNumber("ry") * kDeg2Rad), Eigen::Vector3f::UnitY());
-            const Eigen::AngleAxisf brz(static_cast<float>(tbox->getNumber("rz") * kDeg2Rad), Eigen::Vector3f::UnitZ());
+            const Eigen::AngleAxisf brx(static_cast<float>(tb->getNumber("rx") * kDeg2Rad), Eigen::Vector3f::UnitX());
+            const Eigen::AngleAxisf bry(static_cast<float>(tb->getNumber("ry") * kDeg2Rad), Eigen::Vector3f::UnitY());
+            const Eigen::AngleAxisf brz(static_cast<float>(tb->getNumber("rz") * kDeg2Rad), Eigen::Vector3f::UnitZ());
             const Eigen::Matrix3f Rb = (brz * bry * brx).toRotationMatrix();
             double brxDeg = 0, bryDeg = 0, brzDeg = 0;
             rotationToRpyDeg(Tinv.block<3, 3>(0, 0) * Rb, brxDeg, bryDeg, brzDeg);
-            m_resultBox->setNumber("centerX", static_cast<double>(cw.x()));
-            m_resultBox->setNumber("centerY", static_cast<double>(cw.y()));
-            m_resultBox->setNumber("centerZ", static_cast<double>(cw.z()));
-            m_resultBox->setNumber("sizeX", s[0]);
-            m_resultBox->setNumber("sizeY", s[1]);
-            m_resultBox->setNumber("sizeZ", s[2]);
-            m_resultBox->setNumber("rx", brxDeg);
-            m_resultBox->setNumber("ry", bryDeg);
-            m_resultBox->setNumber("rz", brzDeg);
+            box.setNumber("centerX", static_cast<double>(cw.x()));
+            box.setNumber("centerY", static_cast<double>(cw.y()));
+            box.setNumber("centerZ", static_cast<double>(cw.z()));
+            box.setNumber("sizeX", s[0]);
+            box.setNumber("sizeY", s[1]);
+            box.setNumber("sizeZ", s[2]);
+            box.setNumber("rx", brxDeg);
+            box.setNumber("ry", bryDeg);
+            box.setNumber("rz", brzDeg);
+        };
+
+        // 接受判定：收敛 + Score + 角度区域 + 搜索区域位置约束 + 超时（note 带回拒绝原因）
+        auto evaluateAccept = [&](Instance& r) -> bool
+        {
+            bool accepted = r.converged;
+            std::string note;
+            if (!accepted)
+                note = "配准未收敛";
+            if (accepted && r.score < m_acceptThreshold)
+            {
+                accepted = false;
+                note = "Score 低于接受阈值";
+            }
+            if (accepted)
+            {
+                // 角度区域（弧度，与 VP API 一致）
+                double ang[3] = { r.rxDeg * kDeg2Rad, r.ryDeg * kDeg2Rad, r.rzDeg * kDeg2Rad };
+                if (m_zoneDecomp == EulerZYZMovingAxes)
+                {
+                    const double b = std::acos(std::clamp(static_cast<double>(r.Rpose(2, 2)), -1.0, 1.0));
+                    const double a = std::atan2(static_cast<double>(r.Rpose(1, 2)), static_cast<double>(r.Rpose(0, 2)));
+                    const double cc = std::atan2(static_cast<double>(r.Rpose(2, 1)), -static_cast<double>(r.Rpose(2, 0)));
+                    ang[0] = a; ang[1] = b; ang[2] = cc;
+                }
+                for (int i = 0; i < 3 && accepted; ++i)
+                {
+                    const double lo = m_zoneLow[i] - m_zoneOverlap[i];
+                    const double hi = m_zoneHigh[i] + m_zoneOverlap[i];
+                    if (ang[i] < lo - 1e-9 || ang[i] > hi + 1e-9)
+                    {
+                        accepted = false;
+                        char buf[160];
+                        std::snprintf(buf, sizeof(buf), "角度超出区域（第 %d 轴 %.2f° 不在 [%.2f°, %.2f°]）",
+                                      i + 1, ang[i] * kRad2Deg, lo * kRad2Deg, hi * kRad2Deg);
+                        note = buf;
+                    }
+                }
+            }
+            if (accepted && m_locationMode != ConstraintNone && m_searchRegionShape == SearchBox && m_searchBox)
+            {
+                const auto* sbox = static_cast<const Frame3DGraphicBox*>(m_searchBox.get());
+                if (sbox)
+                {
+                    if (m_locationMode == ConstraintOrigin)
+                    {
+                        if (!inSearchBox(sbox, r.poseX, r.poseY, r.poseZ))
+                        {
+                            accepted = false;
+                            note = "结果原点在搜索区域外";
+                        }
+                    }
+                    else if (m_locationMode == ConstraintBoundingBoxCorners)
+                    {
+                        Frame3DGraphicBox rbox;
+                        fillResultBox(rbox, r.Tinv);
+                        const std::vector<double> cs = rbox.corners();
+                        for (size_t k = 0; k + 2 < cs.size(); k += 3)
+                        {
+                            if (!inSearchBox(sbox, cs[k], cs[k + 1], cs[k + 2]))
+                            {
+                                accepted = false;
+                                note = "结果边界框角点在搜索区域外";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (accepted && m_timeoutEnabled && m_timeoutMs > 0.0 && elapsedMs() > m_timeoutMs)
+            {
+                accepted = false;
+                char buf[128];
+                std::snprintf(buf, sizeof(buf), "搜索超时（%.0f ms > %.0f ms）", elapsedMs(), m_timeoutMs);
+                note = buf;
+            }
+            r.note = note;
+            return accepted;
+        };
+
+        // ---- 5) 多实例（阶段 5 对齐 3D PatMax）----
+        // 取最佳位姿 → 按模板包围球半径×1.2 剔除已匹配区 → 复用 FPFH 缓存重跑粗/精配准，
+        // 直到 N / 未达 acceptThreshold / timeoutMs；位姿差去重，上限 kMaxInstances。
+        // NumberToFind==1 只跑一轮且源点集与旧实现完全一致（输出键也不变，示例 09 不回归）。
+        const int wantCount = std::max(1, std::min(m_numberToFind, kMaxInstances));
+
+        // 模板包围球（全量模型点）：剔除已匹配区与位姿去重都以它为尺度
+        double mc[3] = { 0.0, 0.0, 0.0 };
+        for (size_t i = 0; i < tgtFull->size(); ++i)
+        {
+            mc[0] += tgtFull->points[i].x;
+            mc[1] += tgtFull->points[i].y;
+            mc[2] += tgtFull->points[i].z;
+        }
+        for (int k = 0; k < 3; ++k)
+            mc[k] /= static_cast<double>(tgtFull->size());
+        double sphereR = 0.0;
+        for (size_t i = 0; i < tgtFull->size(); ++i)
+        {
+            const double dx = static_cast<double>(tgtFull->points[i].x) - mc[0];
+            const double dy = static_cast<double>(tgtFull->points[i].y) - mc[1];
+            const double dz = static_cast<double>(tgtFull->points[i].z) - mc[2];
+            sphereR = std::max(sphereR, std::sqrt(dx * dx + dy * dy + dz * dz));
+        }
+        if (!(sphereR > 0.0))
+            sphereR = maxCorrDist;   // 退化模型（所有点重合）时用对应点距离兜底
+
+        std::vector<char> keep(srcDS->size(), 1);
+        std::vector<Instance> found;
+        for (int iter = 0; iter < wantCount; ++iter)
+        {
+            if (iter > 0 && m_timeoutEnabled && m_timeoutMs > 0.0 && elapsedMs() > m_timeoutMs)
+                break;
+
+            // 当前未剔除的源点集 + 对应特征（第一轮 = 全量）
+            PclXYZ::Ptr srcSub(new PclXYZ);
+            pcl::PointCloud<pcl::FPFHSignature33>::Ptr featSub(new pcl::PointCloud<pcl::FPFHSignature33>);
+            srcSub->reserve(srcDS->size());
+            featSub->reserve(srcDS->size());
+            for (size_t i = 0; i < srcDS->size(); ++i)
+            {
+                if (!keep[i])
+                    continue;
+                srcSub->push_back(srcDS->points[i]);
+                featSub->push_back(srcFpfh->points[i]);
+            }
+            if (srcSub->size() < 10)
+                break;
+
+            Instance r;
+            matchOne(srcSub, featSub, r);
+            r.accepted = evaluateAccept(r);
+            if (iter > 0)
+            {
+                // 后续实例必须达接受阈值（首个结果无论接受与否都要回报，与单实例时代一致）
+                if (!r.accepted)
+                    break;
+                // 位姿几乎重合的视为同一实例（Tinv 的中心点位移 + 旋转角差）
+                bool dup = false;
+                for (const Instance& f : found)
+                {
+                    const double dx = r.poseX - f.poseX, dy = r.poseY - f.poseY, dz = r.poseZ - f.poseZ;
+                    const Eigen::Matrix3f dR = f.Rpose.transpose() * r.Rpose;
+                    const double cosA = std::clamp(static_cast<double>(dR.trace() - 1.0f) * 0.5, -1.0, 1.0);
+                    const double dAng = std::acos(cosA) * kRad2Deg;
+                    if (std::sqrt(dx * dx + dy * dy + dz * dz) < 0.5 * sphereR && dAng < 5.0)
+                    {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (dup)
+                    break;
+            }
+            found.push_back(r);
+            if (static_cast<int>(found.size()) >= wantCount)
+                break;
+
+            // 剔除本轮已匹配区：模板包围球中心随 Tinv 落到运行时空间，半径放大 1.2 倍
+            const Eigen::Matrix4f& Ti = r.Tinv;
+            const double cxw = Ti(0, 0) * mc[0] + Ti(0, 1) * mc[1] + Ti(0, 2) * mc[2] + Ti(0, 3);
+            const double cyw = Ti(1, 0) * mc[0] + Ti(1, 1) * mc[1] + Ti(1, 2) * mc[2] + Ti(1, 3);
+            const double czw = Ti(2, 0) * mc[0] + Ti(2, 1) * mc[1] + Ti(2, 2) * mc[2] + Ti(2, 3);
+            const double excludeR2 = (1.2 * sphereR) * (1.2 * sphereR);
+            for (size_t i = 0; i < srcDS->size(); ++i)
+            {
+                if (!keep[i])
+                    continue;
+                const double dx = static_cast<double>(srcDS->points[i].x) - cxw;
+                const double dy = static_cast<double>(srcDS->points[i].y) - cyw;
+                const double dz = static_cast<double>(srcDS->points[i].z) - czw;
+                if (dx * dx + dy * dy + dz * dz <= excludeR2)
+                    keep[i] = 0;
+            }
+        }
+        if (found.empty())
+        {
+            m_lastError = "配准未收敛（可减小 Granularity 或改用 RefineStartPose 重试）";
+            return ToolResult::ToolError;
+        }
+        const Instance& best = found.front();
+
+        // ---- 6) 结果图形（按最佳实例）：边界框 + 位姿轴 + 位姿标签 ----
+        if (m_resultBox && tbox)
+        {
+            fillResultBox(*m_resultBox, best.Tinv);
             m_resultBox->visible = m_showBoundingBox;
             m_resultBox->readOnly = true;
         }
@@ -513,10 +745,10 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
                                            + (tbox ? tbox->getNumber("sizeY") : 0.1) * (tbox ? tbox->getNumber("sizeY") : 0.1)
                                            + (tbox ? tbox->getNumber("sizeZ") : 0.1) * (tbox ? tbox->getNumber("sizeZ") : 0.1));
             const double len = std::max(0.005, 0.3 * boxDiag);
-            const Eigen::Vector3f p0(static_cast<float>(poseX), static_cast<float>(poseY), static_cast<float>(poseZ));
+            const Eigen::Vector3f p0(static_cast<float>(best.poseX), static_cast<float>(best.poseY), static_cast<float>(best.poseZ));
             for (int k = 0; k < 3; ++k)
             {
-                const Eigen::Vector3f d = Rpose.col(k);
+                const Eigen::Vector3f d = best.Rpose.col(k);
                 m_axes[k]->setNumber("x1", p0.x());
                 m_axes[k]->setNumber("y1", p0.y());
                 m_axes[k]->setNumber("z1", p0.z());
@@ -528,95 +760,24 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
             }
             if (m_poseLabel)
             {
-                m_poseLabel->setNumber("centerX", poseX);
-                m_poseLabel->setNumber("centerY", poseY);
-                m_poseLabel->setNumber("centerZ", poseZ);
+                m_poseLabel->setNumber("centerX", best.poseX);
+                m_poseLabel->setNumber("centerY", best.poseY);
+                m_poseLabel->setNumber("centerZ", best.poseZ);
                 char buf[240];
                 std::snprintf(buf, sizeof(buf), "ID 0  Score %.3f  (%.3f, %.3f, %.3f)  RPY (%.1f, %.1f, %.1f)",
-                              score, poseX, poseY, poseZ, rxDeg, ryDeg, rzDeg);
+                              best.score, best.poseX, best.poseY, best.poseZ, best.rxDeg, best.ryDeg, best.rzDeg);
                 m_poseLabel->setString("text", buf);
                 m_poseLabel->visible = true;
                 m_poseLabel->readOnly = true;
             }
         }
 
-        // ---- 7) 接受判定：收敛 + Score + 角度区域 + 搜索区域位置约束 + 超时 ----
-        bool accepted = converged;
-        std::string note;
-        if (!accepted)
-            note = "配准未收敛";
-        if (accepted && score < m_acceptThreshold)
-        {
-            accepted = false;
-            note = "Score 低于接受阈值";
-        }
-        if (accepted)
-        {
-            // 角度区域（弧度，与 VP API 一致）
-            double ang[3] = { rxDeg * kDeg2Rad, ryDeg * kDeg2Rad, rzDeg * kDeg2Rad };
-            if (m_zoneDecomp == EulerZYZMovingAxes)
-            {
-                const double b = std::acos(std::clamp(static_cast<double>(Rpose(2, 2)), -1.0, 1.0));
-                const double a = std::atan2(static_cast<double>(Rpose(1, 2)), static_cast<double>(Rpose(0, 2)));
-                const double cc = std::atan2(static_cast<double>(Rpose(2, 1)), -static_cast<double>(Rpose(2, 0)));
-                ang[0] = a; ang[1] = b; ang[2] = cc;
-            }
-            for (int i = 0; i < 3 && accepted; ++i)
-            {
-                const double lo = m_zoneLow[i] - m_zoneOverlap[i];
-                const double hi = m_zoneHigh[i] + m_zoneOverlap[i];
-                if (ang[i] < lo - 1e-9 || ang[i] > hi + 1e-9)
-                {
-                    accepted = false;
-                    char buf[160];
-                    std::snprintf(buf, sizeof(buf), "角度超出区域（第 %d 轴 %.2f° 不在 [%.2f°, %.2f°]）",
-                                  i + 1, ang[i] * kRad2Deg, lo * kRad2Deg, hi * kRad2Deg);
-                    note = buf;
-                }
-            }
-        }
-        if (accepted && m_locationMode != ConstraintNone && m_searchRegionShape == SearchBox && m_searchBox)
-        {
-            const auto* sbox = static_cast<const Frame3DGraphicBox*>(m_searchBox.get());
-            if (sbox)
-            {
-                if (m_locationMode == ConstraintOrigin)
-                {
-                    if (!inSearchBox(sbox, poseX, poseY, poseZ))
-                    {
-                        accepted = false;
-                        note = "结果原点在搜索区域外";
-                    }
-                }
-                else if (m_locationMode == ConstraintBoundingBoxCorners && m_resultBox)
-                {
-                    const auto* rbox = static_cast<const Frame3DGraphicBox*>(m_resultBox.get());
-                    const std::vector<double> cs = rbox->corners();
-                    for (size_t k = 0; k + 2 < cs.size(); k += 3)
-                    {
-                        if (!inSearchBox(sbox, cs[k], cs[k + 1], cs[k + 2]))
-                        {
-                            accepted = false;
-                            note = "结果边界框角点在搜索区域外";
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        if (accepted && m_timeoutEnabled && m_timeoutMs > 0.0 && elapsedMs() > m_timeoutMs)
-        {
-            accepted = false;
-            char buf[128];
-            std::snprintf(buf, sizeof(buf), "搜索超时（%.0f ms > %.0f ms）", elapsedMs(), m_timeoutMs);
-            note = buf;
-        }
-        m_acceptNote = note;
+        m_acceptNote = best.note;
 
-        // ---- 8) 输出 ----
+        // ---- 7) 输出：ID/Score/... 始终为最佳实例；NumberToFind>1 时追加 Count 与 Result{i}.* ----
         // Output：匹配到的训练模型点集（对应 Result.GetVisionData()），位于运行时空间
         PclXYZ::Ptr outModelPcl(new PclXYZ);
-        pcl::transformPointCloud(*tgtFull, *outModelPcl, Tinv);
+        pcl::transformPointCloud(*tgtFull, *outModelPcl, best.Tinv);
         FPointCloudPtr matchedModel;
         if (m_saveTrainedVisionData)
             matchedModel = cloudutil::fromPcl(*outModelPcl);
@@ -624,20 +785,40 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
             matchedModel = std::make_shared<FPointCloud>();
 
         out["Output"] = matchedModel;
-        out["Score"] = score;
-        out["Coverage"] = coverage;
-        out["Clutter"] = clutterOut;
+        out["Score"] = best.score;
+        out["Coverage"] = best.coverage;
+        out["Clutter"] = best.clutter;
         out["ID"] = 0;
-        out["PoseX"] = poseX;
-        out["PoseY"] = poseY;
-        out["PoseZ"] = poseZ;
-        out["Rx"] = rxDeg;
-        out["Ry"] = ryDeg;
-        out["Rz"] = rzDeg;
-        out["Accepted"] = accepted;
+        out["PoseX"] = best.poseX;
+        out["PoseY"] = best.poseY;
+        out["PoseZ"] = best.poseZ;
+        out["Rx"] = best.rxDeg;
+        out["Ry"] = best.ryDeg;
+        out["Rz"] = best.rzDeg;
+        out["Accepted"] = best.accepted;
+
+        if (m_numberToFind > 1)
+        {
+            out["Count"] = static_cast<int>(found.size());
+            for (size_t i = 0; i < found.size(); ++i)
+            {
+                const Instance& r = found[i];
+                const std::string p = "Result" + std::to_string(i + 1) + ".";
+                out[p + "ID"] = static_cast<int>(i);   // ID 从 0 起递增，唯一
+                out[p + "Score"] = r.score;
+                out[p + "Coverage"] = r.coverage;
+                out[p + "Clutter"] = r.clutter;
+                out[p + "PoseX"] = r.poseX;
+                out[p + "PoseY"] = r.poseY;
+                out[p + "PoseZ"] = r.poseZ;
+                out[p + "Rx"] = r.rxDeg;
+                out[p + "Ry"] = r.ryDeg;
+                out[p + "Rz"] = r.rzDeg;
+            }
+        }
 
         m_hasResult = true;
-        if (!converged)
+        if (!best.converged)
             m_lastError = "配准未收敛（可减小 Granularity 或改用 RefineStartPose 重试）";
         return ToolResult::ToolOk;
     }
