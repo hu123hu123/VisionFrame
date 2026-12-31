@@ -2077,13 +2077,23 @@ void PointCloudToolWidget::setupUnifiedLayout()
                 gl->insertWidget(0, m_graphicBox, 1);
             m_graphicBox->show();
         }
-        else
-        {
-            setLay->addWidget(m_graphicBox, 0);
-        }
     }
     m_mainPages->addWidget(m_settingsPage);
     m_mainTabs->addTab(QString::fromUtf8("设置"));
+
+    // 其余（非 VP 页签）3D 工具：图形属性单独成「图形」页签 → 设置/图形/结果/终端，
+    // 与 5 主工具的「各自 VP 页签 + 图形子页签」结构对齐（21 个工具一个骨架）。
+    if (m_graphicBox && !(m_vpGraphicTab && m_vpGraphicTab->layout()))
+    {
+        QWidget* graphicPage = new QWidget(m_mainPages);
+        auto* gLay = new QVBoxLayout(graphicPage);
+        gLay->setContentsMargins(6, 6, 6, 6);
+        gLay->setSpacing(4);
+        gLay->addWidget(m_graphicBox, 1);
+        m_graphicBox->show();
+        m_mainPages->addWidget(graphicPage);
+        m_mainTabs->addTab(QString::fromUtf8("图形"));
+    }
 
     // ---- 结果页：上半通用输出结果表 / 模板匹配 9 列位姿表 + 输出摘要，
     //      下半 3D 预览（输出点云 + 结果图形，仅当有 3D 数据时显示）----
@@ -2206,9 +2216,11 @@ void PointCloudToolWidget::setupUnifiedLayout()
     }
     connect(m_mainTabs, &QTabBar::currentChanged, m_mainPages, &QStackedWidget::setCurrentIndex);
     connect(m_mainTabs, &QTabBar::currentChanged, this, [this](int idx) {
-        if (idx == 1)
+        // 用页指针判定而非下标：「图形」页签只在非 VP 页签的工具上存在，下标会错位
+        QWidget* page = m_mainPages->widget(idx);
+        if (page == m_resultPage)
             refreshResultTable();
-        else if (idx == 2)
+        else if (page == m_termPage)
             refreshTerminalPage();
     });
     m_mainTabs->setCurrentIndex(0); // 默认停在「设置」

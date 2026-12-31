@@ -282,6 +282,22 @@ ui: {
   - 验证：全量 Release 构建通过；headless 示例 05/06/07 输出正确（05 平面 rms≈0.00010、高度 Hmin≈-0.0004/Hmax≈0.0304、体积≈0.000196；06 截面 rmse≈0.00007/topU≈0.0580；07 位姿≈(0.0294,-0.0095,0.0047) rz≈17.6° score=1.0、比对 maxdev=0.0042/meandev=0.0007）。
   - 未完成：3D PatMax 多实例结果（`NumberToFind>1` 仍只输出 1 个结果）、`ExtractCornerV2` 精确算法、range image 区域/掩膜与 `PixelCountsDiagImage` 诊断图、Record 键名体系与 VTK 渲染（阶段 2/3 依赖）。
 
+- **进度（2026-12-31，批次 F，契约 v9）**：阶段 5 的「3D 对齐收口」部分完成——
+  - **3D PatMax 多实例（`NumberToFind>1`）已完成**：`PointCloudRegistrationTool` 外层按「取最佳位姿 → 剔除已匹配区（模板包围球中心随 `Tinv` 落到运行时空间，半径×1.2）→ 复用模型侧 FPFH 缓存重跑粗/精配准」迭代，终止条件 = N / 未达 `acceptThreshold` / `timeoutMs`；位姿去重（中心距 <0.5×球半径 且 姿态差 <5°），上限 8。`ID/Score/Coverage/Clutter/PoseX..Rz/Accepted` 仍为最佳实例；`NumberToFind>1` 时追加 `Count`(Int) 与 `Result{i}.ID/Score/Coverage/Clutter/PoseX..Rz`（i=1..N，ID 从 0 递增、唯一）。**`NumberToFind==1` 时终端集合与输出键不变**（示例 09 回归：位姿 (0.0290,-0.0098,0.0047)、rz 17.56°、score 1.0）。多实例用一次性工程验证：两实例 `Count=2`、两实例 `PoseX` 相差 0.1497 m（应为 +0.15 平移）、`Score2=1.0`。
+  - **3D 面板骨架统一已完成**：`PointCloudToolWidget` 非 VP 页签的 3D 工具由「图形属性塞在设置页」改为独立顶层「图形」页签 → 21 个 3D 工具统一「设置 / 图形 / 结果 / 终端」四页签（5 主工具保留各自 VP 页签结构 + 图形子页签）；顶部「显示结果」开关写 `cloudDefaults.showResult3D`；记录下拉/值列读 `RecordStore`；内嵌显示为 `VtkCloudView`，无自绘画布。页签切换改按页指针判定（「图形」页只存在于部分工具，下标会错位）。
+  - **记录键 / 图形键核对结论（未改名，需架构决策）**：VP 记录键与现有终端名存在差异，见下表。改终端名会同时打断 `.vfproj` 的 `fromPin/toPin` 与界面取值 path（示例里 `Input` 被 21 条边引用、`NumUsedPixels` 被 2 条引用），本轮按「不得破坏 headless 输出与现有 UI 取值路径」保守处理，未改名、未加重复终端；`CombinedGraphics` / `TrainImage` / `TrainRegion` 属记录与图形体系（RecordStore 目前只承载 `NodeData`，不含图形记录），需与「图形记录类型」一并设计。
+
+    | 主工具 | 架构要求的记录键 | 现状 | 差异 |
+    |---|---|---|---|
+    | PlaneEstimator | `LastRun.InputImage` / `LastRun.Plane` / `LastRun.CombinedGraphics` | 输入终端 `Input`、输出 `Plane` | 缺 `InputImage` 命名与 `CombinedGraphics` |
+    | HeightCalculator | `LastRun.BasePlane` / `LastRun.Result` / `LastRun.CombinedGraphics` | `BasePlane` ✓；结果拆成 `Minimum/Maximum/…` 终端 | 缺聚合 `Result` 与 `CombinedGraphics` |
+    | VolumeCalculator | `LastRun.BasePlane` / `LastRun.UsedPixels` / `LastRun.Result` | `BasePlane` ✓、`Volume`、`Num*Pixels`、`Output` | 缺 `UsedPixels`(掩膜/被用像素) 与 `Result` |
+    | CrossSection | `LastRun.OutputProfile` / `LastRun.CombinedGraphics` | `Output`/`Profile`/`CuttingPlane` + 算子终端 | 缺 `OutputProfile` 命名与 `CombinedGraphics` |
+    | 3D PatMax | `Current.TrainImage` / `Current.TrainRegion` / `LastRun.InputImage` / `LastRun.CombinedGraphics` | 输入 `Input`/`TrainVisionData`、输出 `Output`/`Score`… | 缺 `Current.TrainImage/TrainRegion` 与 `CombinedGraphics` |
+
+    图形键（`0=采样点 1=区域 2=结果平面`、`0=训练框 1=搜索框 2~4=位姿轴+标签 5=边界框`）在现有契约里分「可编辑图形 / 只读结果图形」两个列表（`get3DGraphicBase` / `get3DResultGraphicBase`），3D PatMax 已按 0=训练框 1=搜索框、0~2=位姿轴 3=标签 4=结果框实现；平面估计器缺少「采样点」图形类型（需新增点集图形），`CombinedGraphics` 记录亦未建模。
+  - **仍留待后续**：P1-02~P1-07（`RangeToPointCloudTool`/`PointCloudToRangeTool` 转换工具、3D 工具深度图输入 `InputImage`+`ColorImage`、`FCoordinateSpaceTree` 空间树、深度图 2D/3D 显示、深度文件回放、UI 界面优化）；P2-01~P2-05（逻辑工具补齐、3D 视窗增强、拼接/重渲染参数、精度补齐（`ExtractCornerV2`/`PixelCountsDiagImage`）、文档与测试资产）；以及上表的记录键/图形键改名（需先定迁移方案）。
+
 ### 阶段 5B：深度图（Range）数据底座与 3D 相机接入（7~12 人日，依赖阶段 2，可与阶段 4/5 并行）
 - `FRangeImage`（2D 深度栅格 16U/32F + 对齐灰度/彩色图 + `xScale/yScale/zScale` + 无效值/坐标系/内参）+ `PinType::RangeImage`（契约版本 +1）；`RangeToPointCloudTool` / `PointCloudToRangeTool`，`DepthToCloudTool` 并入 `FRangeImage`。
 - 3D 工具以深度图为默认输入：平面估计、高度、体积、截面、3D 模板匹配直接按像素栅格/邻域/掩膜计算（Z 连续性、行/列剖面、ROI 掩膜天然 2D）；需要 PCL 的算法经 `toPointCloud()` 适配；点云输入继续兼容。
@@ -290,6 +306,7 @@ ui: {
 - 采集插件：`IFrame3DSource`（深度图 + 对齐 2D 图 + 时间戳/编码器）+ 通用 GenTL/GenDC 后端 + 至少 1 家目标 3D 相机 SDK 适配（独立插件 DLL，按实际选型）；先做单相机连续/软触发取帧。
 - 验收：深度图驱动平面/高度/体积/截面/3D 模板匹配得到与点云路径一致的结果；2D/3D 视窗显示正常（含对齐彩色）；回放源 + 至少一款真实 3D 相机可连续取帧进入检测链路；现有 21 个点云工具回归通过。
 - 后续专项（阶段 7，按需）：多相机标定/拼接（Stitch）、手眼标定、3D 位移传感器编码器拼接/场标定；空间树最小内核 `FCoordinateSpaceTree` 随阶段 5B 一起落地（见 §2.8），编辑 UI 与标定产生空间节点后置。
+- **进度（2026-12-31，批次 F，契约 v9）**：只落了**数据层**——`FarmeToolBase/RangeImage.h`（`FRangeImage`：depth float32/米/NaN=无效、`ScaleOffset`/`Pinhole` 两种坐标模型 + `xScale/yScale/xOffset/yOffset`/`fx/fy/cx/cy`、`zScale/zOffset/invalidRaw`、`coordinateSpace/hasPose/rotation/translation`、`timestamp/frameId/encoder`，以及 `toPointCloud`（未标定→`false` + 原因）/`fromPointCloud`（ScaleOffset 投影 + `MinZ/FarthestZ/MeanZ` 同像素竞争））、`PinType::RangeImage`（末尾追加，`FRangeImagePtr` 载荷）、`tests/RangeImageTest.cpp` 23 项断言（未标定失败并给原因、尺度往返 0 误差、NaN 像素往返仍为 NaN、三种竞争策略、Pinhole 换算、`static_assert` 既有 PinType 取值不变）全部通过。**未做**：`RangeToPointCloudTool`/`PointCloudToRangeTool`、`DepthToCloudTool` 改造、3D 工具 `InputImage`(RangeImage) 输入、深度图 2D/3D 显示、深度文件回放与 sidecar、`FCoordinateSpaceTree`、3D 相机采集插件（见 P1-02~P1-06）。
 
 ### 阶段 6：兼容、测试与文档（2~3 人日）
 - 旧工具 JSON 参数兼容读取、旧 `.vfproj` 的 `ui` 缺省兼容；示例工程更新（3D 工具已按用户决定直接切换 VP 参数口径，不保留旧键兼容）。
