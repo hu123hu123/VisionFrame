@@ -1,0 +1,56 @@
+%% VisionFrame 增量架构时序图（3 条：终端变更 / 试运行记录 / 工程布局恢复）
+sequenceDiagram
+autonumber
+%% ---------- 1. 终端变更（三入口同一路径） ----------
+participant UI as TerminalPicker / 面板终端页 / 节点右键
+participant Host as EditorToolHost
+participant Store as NodeTerminalStore
+participant Ops as TerminalOps
+participant VF as VisionFrame
+participant Scene as NodeEditorScene
+participant RS as RecordStore
+
+UI->>Host: setTerminalVisible(id,false) / renameTerminal(id,label) / addTerminal(rec)
+Host->>Store: 同一 ITerminalStore 调用
+Store->>Ops: apply(TerminalOp)
+Ops->>Ops: 校验（标识符合法/唯一，普通工具只读）
+Ops-->>Store: 改 PortConfig(hiddenIds/labels) 或 extraTerminals
+Store-->>Host: 成功 → terminalsChanged(nodeId) 回调
+Host->>VF: onTerminalsChanged(nodeId)
+alt 运行中 (m_running)
+  VF-->>UI: 状态栏提示"终端已改，停止后重建连线"
+else 空闲
+  VF->>Store: NodeTerminals::rebuild(nodeId)
+  VF->>Scene: TaskGraph::dropDanglingEdges + refreshNodePins(nodeId)
+  VF->>RS: 刷新关联记录列表 / 显示下拉
+  VF-->>UI: refreshTerminalPage()
+end
+
+%% ---------- 2. 试运行记录（preview 同引用 + 提交/回滚） ----------
+note over UI,RS: 阶段 2：面板「执行」→ 主显示即时可见同一 FRecordPtr
+UI->>Host: 打开对话框（快照 snapshot = RecordStore::nodeRecord(nodeId)）
+UI->>Host: runOnce()
+Host->>Store: collectInputs()（取上游 FRecordPtr，不深拷）
+Host->>Host: editTool->execute(in,out)
+Host->>RS: nodeRan(nodeId, title, InputRef..., OutputNew..., outputByReference, preview=true)
+RS-->>VF: recordUpdated(path) → 主显示按同 path 刷新（同一指针）
+alt 对话框确定
+  UI->>Host: commit
+  Host->>RS: commit(nodeId)（preview → LastRun）
+else 对话框取消 / 关闭
+  UI->>Host: rollback
+  Host->>RS: restore(nodeId)（回滚快照）
+end
+
+%% ---------- 3. 工程打开：先布局后窗口 ----------
+participant PC as ProjectConfig
+participant Prefs as UiPrefs
+participant MD as MultiDisplayWidget
+UI->>VF: openProjectFile(path)
+VF->>PC: loadProject(path)（含 ui v2）
+PC-->>VF: uiState()
+VF->>Prefs: fromJson(ui.pointCloudDefaults)
+VF->>MD: restore(ui.displays)（clear → 逐卡建卡片/列数/绑定/相机）
+VF->>MD: refreshTasks(tasks, current) → 下拉来自 RecordStore::list()
+VF->>VF: applyUiState(ui)（restoreGeometry/State + toolDialogs）
+VF-->>UI: 布局与窗口状态就绪（老工程缺字段 → 1 窗 1 列默认）

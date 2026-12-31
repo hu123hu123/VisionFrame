@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <map>
 #include <vector>
@@ -20,14 +21,21 @@
 // 线程约定：所有方法都在 GUI 线程调用；宿主内部自行加锁读取执行结果缓存。
 // =============================================================================
 // 终端（终端）信息，供参数面板的「终端」页展示与编辑。
+//
+// v9（终端模型 v2）原地扩展：新增 id / description / visible / owner，
+// 旧字段（name/label/type/isInput/optional/removed）全部保留，老面板代码不受影响。
 struct PortInfo
 {
-    std::string name;      // 终端名（连线/执行用的 key）
-    std::string label;     // 显示名（重命名后）
-    int         type{ 0 }; // PinType
+    std::string id;              // 稳定键（工具终端 == name；ToolBlock 用户终端 == GUID）
+    std::string name;            // 终端名（连线/执行用的 key）
+    std::string label;           // 显示名（重命名后）
+    std::string description;     // 终端说明
+    int         type{ 0 };       // PinType
     bool        isInput{ true };
     bool        optional{ false };
-    bool        removed{ false }; // 被用户删除（不在生效终端里）
+    bool        removed{ false }; // 被用户隐藏（不在生效终端里）——等价于 !visible
+    bool        visible{ true };  // 当前是否显示在节点上
+    std::string owner{ "tool" };  // "tool"（工具声明/容器推导，只读）| "block"（用户自定义，可增删改）
 };
 
 class FRAMETOOLREGISTRY_API IToolEditorHost
@@ -61,13 +69,13 @@ public:
 
     // ---- 终端（= 终端）编辑：以下默认实现都不支持，旧宿主不受影响 ----
 
-    // 生效的终端列表（工具声明 + 用户删减/追加）。
+    // 生效的终端列表（工具声明 + 用户自定义，已过滤隐藏项）。
     virtual std::vector<PortInfo> ports() const { return {}; }
 
-    // 工具声明的全量终端，removed 标记该项是否被用户删掉（用于“恢复”菜单）。
+    // 全量终端（含被隐藏项，removed 标记是否隐藏），用于终端树「添加终端」。
     virtual std::vector<PortInfo> allPorts() const { return {}; }
 
-    // 删除 / 恢复一个既有终端。
+    // 删除 / 恢复一个既有终端（旧契约，等价于 setTerminalVisible(name, !removed)）。
     virtual bool setPortRemoved(const std::string& /*pinName*/, bool /*removed*/) { return false; }
 
     // 追加一个基础数据类型的终端（仅 supportsCustomPorts() 为真的工具可用）。
@@ -76,8 +84,44 @@ public:
     // 重命名终端（只改显示名，终端名不变）。
     virtual bool renamePort(const std::string& /*pinName*/, const std::string& /*label*/) { return false; }
 
-    // 该工具是否允许追加基础数据终端（现在所有工具都允许，接口保留以便将来收紧）。
+    // 该工具是否允许追加基础数据终端（旧契约：等价 supportsUserTerminals()）。
     virtual bool supportsCustomPorts() const { return true; }
+
+    // ---- 终端模型 v2（带默认实现，旧宿主/旧面板不受影响） ----
+
+    // 全量终端（id/visible/description/owner 都填好）。
+    // 默认回落到 allPorts()，老宿主也能用。
+    virtual std::vector<PortInfo> terminals() const { return allPorts(); }
+
+    // 是否支持用户自定义终端（只有 ToolBlock 为真：可 Add/Remove/SetType）。
+    virtual bool supportsUserTerminals() const { return false; }
+
+    // 注册「终端集合已变」回调：宿主用它把变更广播到蓝图节点/显示下拉。
+    // 回调参数是节点 id。
+    virtual void setTerminalsChangedCallback(std::function<void(const std::string&)> /*cb*/) {}
+
+    // 终端操作统一入口（终端页 / 终端树 / 节点右键都走这里）。
+    // idOrName：终端稳定键（id）或终端名（name），两者都可定位。
+    virtual bool setTerminalVisible(const std::string& /*idOrName*/, bool /*visible*/) { return false; }
+    virtual bool renameTerminal(const std::string& /*idOrName*/, const std::string& /*label*/) { return false; }
+    virtual bool setTerminalType(const std::string& /*idOrName*/, int /*type*/) { return false; }
+    virtual bool setTerminalValue(const std::string& /*idOrName*/, const std::string& /*text*/) { return false; }
+
+    // 新增用户自定义终端；成功时 idOut 回填新终端的 id。仅 supportsUserTerminals() 为真可用。
+    virtual bool addTerminal(const std::string& /*name*/, int /*type*/, bool /*isInput*/,
+                             const std::string& /*description*/, std::string* /*idOut*/)
+    {
+        return false;
+    }
+
+    // 删除用户自定义终端（工具声明/容器推导的终端只能隐藏，不能删）。
+    virtual bool removeTerminal(const std::string& /*idOrName*/) { return false; }
+
+    // 终端页「值」列：取该终端当前记录的值文本（Record 未接入时返回空串）。
+    virtual std::string recordValue(const std::string& /*idOrName*/) const { return std::string(); }
+
+    // 最近一次终端操作失败原因（供面板提示）。
+    virtual std::string lastTerminalError() const { return std::string(); }
 
 protected:
     IToolEditorHost() = default;

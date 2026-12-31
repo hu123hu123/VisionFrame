@@ -393,6 +393,7 @@ VisionFrame::VisionFrame(QWidget* parent)
                     n.title = imported->taskName();
                     n.pos = scenePos;
                     n.subGraph = std::make_shared<TaskGraph>(imported->graph());
+                    normalizePortConfig(n); // 容器终端配置归一化（v2）
                     g.nodes.append(n);
                     delete imported; // 只借它的图
                 }
@@ -626,6 +627,7 @@ void VisionFrame::addToolBlockAt(const QPointF& scenePos)
     n.title = QStringLiteral("ToolBlock");
     n.pos = scenePos;
     n.subGraph = std::make_shared<TaskGraph>(); // 空子图，双击进去搭
+    normalizePortConfig(n);                     // 容器终端配置归一化（v2）
     g.nodes.append(n);
     m_editorScene->rebuild();
 }
@@ -665,9 +667,7 @@ void VisionFrame::onNodeContextMenu(const QString& nodeId, const QPoint& screenP
     QAction* exportToolAct = menu.addAction(QString::fromUtf8("导出此工具..."));
 
     QAction* resetAct = nullptr;
-    const bool hasPortConfig = !node->portConfig.removed.isEmpty()
-                               || !node->portConfig.extra.isEmpty()
-                               || !node->portConfig.labels.isEmpty();
+    const bool hasPortConfig = !isPortConfigEmpty(node->portConfig);
     if (hasPortConfig)
     {
         menu.addSeparator();
@@ -699,13 +699,14 @@ void VisionFrame::onNodeContextMenu(const QString& nodeId, const QPoint& screenP
         const QString pin = TerminalPicker::pick(this, node->toolTypeId, collectAllPorts(*node));
         if (pin.isEmpty())
             return;
-        node->portConfig.removed.removeAll(pin);
+        setNodeTerminalRemoved(*node, pin, false); // 取消隐藏
         m_editorScene->refreshNodePins(nodeId);
     }
     else if (resetAct && chosen == resetAct)
     {
         node->portConfig = PortConfig{};
-        m_editorScene->refreshNodePins(nodeId); // 终端恢复成工具声明的样子
+        normalizePortConfig(*node);              // 重建默认隐藏项（如调试图终端）
+        m_editorScene->refreshNodePins(nodeId);  // 终端恢复成工具声明的样子
     }
 }
 

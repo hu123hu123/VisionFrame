@@ -25,6 +25,7 @@ add_executable(VisionFrame WIN32
     Graph/TaskGraph.cpp Graph/TaskGraph.h
     Graph/PortConfig.cpp Graph/PortConfig.h
     Graph/ToolBlock.cpp Graph/ToolBlock.h
+    Graph/NodeTerminals.cpp Graph/NodeTerminals.h
     ToolBlockEditor.cpp ToolBlockEditor.h ToolBlockEditor.ui
     BlockTerminalPanel.cpp BlockTerminalPanel.h BlockTerminalPanel.ui
     # 终端树：与界面程序集共源码（不链接其 DLL），两边行为一致

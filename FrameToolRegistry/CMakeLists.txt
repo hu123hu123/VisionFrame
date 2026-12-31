@@ -9,6 +9,8 @@ add_library(FrameToolRegistry SHARED
     AppPath.cpp  AppPath.h
     ToolEditorFactory.cpp  ToolEditorFactory.h
     ToolEditorHost.cpp  ToolEditorHost.h
+    # 终端操作单一入口（终端模型 v2）：校验 + 委托宿主 store，仅用 std
+    TerminalOps.cpp  TerminalOps.h
 )
 
 target_compile_definitions(FrameToolRegistry PRIVATE FRAMETOOLREGISTRY_EXPORTS)

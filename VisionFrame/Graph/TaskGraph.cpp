@@ -193,38 +193,9 @@ QJsonObject TaskGraph::toJson() const
         o["title"] = n.title;
         o["x"] = n.pos.x();
         o["y"] = n.pos.y();
-        // 终端布局调整（删减/追加/重命名），空配置不写
-        if (!n.portConfig.removed.isEmpty() || !n.portConfig.added.isEmpty()
-            || !n.portConfig.extra.isEmpty() || !n.portConfig.labels.isEmpty())
-        {
-            QJsonObject pc;
-            if (!n.portConfig.removed.isEmpty())
-                pc["removed"] = QJsonArray::fromStringList(n.portConfig.removed);
-            if (!n.portConfig.added.isEmpty())
-                pc["added"] = QJsonArray::fromStringList(n.portConfig.added);
-            if (!n.portConfig.extra.isEmpty())
-            {
-                QJsonArray ea2;
-                for (const ExtraPort& e : n.portConfig.extra)
-                {
-                    QJsonObject eo;
-                    eo["name"] = e.name;
-                    eo["label"] = e.label;
-                    eo["type"] = e.type;
-                    eo["isInput"] = e.isInput;
-                    ea2.append(eo);
-                }
-                pc["extra"] = ea2;
-            }
-            if (!n.portConfig.labels.isEmpty())
-            {
-                QJsonObject lo;
-                for (auto it = n.portConfig.labels.constBegin(); it != n.portConfig.labels.constEnd(); ++it)
-                    lo[it.key()] = it.value();
-                pc["labels"] = lo;
-            }
-            o["portConfig"] = pc;
-        }
+        // 终端布局调整（v2：hiddenIds/extraTerminals/labels），空配置不写
+        if (!isPortConfigEmpty(n.portConfig))
+            o["portConfig"] = portConfigToJson(n.portConfig);
 
         // ToolBlock：递归保存子图
         if (n.subGraph)
@@ -280,32 +251,7 @@ void TaskGraph::fromJson(const QJsonObject& obj, const std::function<FrameToolBa
 
         const QJsonObject pc = o["portConfig"].toObject();
         if (!pc.isEmpty())
-        {
-            const QJsonArray ra = pc["removed"].toArray();
-            for (const auto& rv : ra)
-                n.portConfig.removed.append(rv.toString());
-
-            const QJsonArray aa = pc["added"].toArray();
-            for (const auto& av : aa)
-                n.portConfig.added.append(av.toString());
-
-            const QJsonArray ea2 = pc["extra"].toArray();
-            for (const auto& ev : ea2)
-            {
-                const QJsonObject eo = ev.toObject();
-                ExtraPort e;
-                e.name = eo["name"].toString();
-                e.label = eo["label"].toString();
-                e.type = eo["type"].toInt(static_cast<int>(PinType::Double));
-                e.isInput = eo["isInput"].toBool(true);
-                if (!e.name.isEmpty())
-                    n.portConfig.extra.append(e);
-            }
-
-            const QJsonObject lo = pc["labels"].toObject();
-            for (auto it2 = lo.constBegin(); it2 != lo.constEnd(); ++it2)
-                n.portConfig.labels.insert(it2.key(), it2.value().toString());
-        }
+            portConfigFromJson(pc, n.portConfig); // v2 直读；v1（removed/added/extra/labels）先暂存
         // ToolBlock：递归还原子图（此时 tool 仍为空）
         const QJsonObject sub = o["subGraph"].toObject();
         if (!sub.isEmpty())
@@ -317,6 +263,8 @@ void TaskGraph::fromJson(const QJsonObject& obj, const std::function<FrameToolBa
         {
             n.tool.reset(factory(n.toolTypeId));
         }
+        // 终端模型 v2：工具/子图就位后一次性归一化（v1 迁移 + 默认隐藏终端进 hiddenIds）
+        normalizePortConfig(n);
         QJsonObject po = o["params"].toObject();
         if (!po.isEmpty() && n.tool)
         {

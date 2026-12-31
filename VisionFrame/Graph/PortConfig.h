@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -10,54 +11,91 @@
 #include "FrameToolBase.h"
 
 // -----------------------------------------------------------------------------
-// 终端（= 终端）的用户级配置。
+// 终端（= 终端）的用户级配置 —— v2（终端模型 v2，架构 D2）。
 //
 // 工具本身用 GetTerminals() 声明它有哪些终端；这里记录用户在终端页上做的调整：
-//   - removed：删掉不用的既有终端（例如某工具 6 个输入只接 2 个）
-//   - extra：追加的终端（仅数据处理类工具允许，且只能选基础数据类型）
-//   - labels：重命名（只改显示名，终端名仍是连线/执行的 key）
+//   - hiddenIds：不显示在节点上的终端（按稳定键 id 记）
+//   - extraTerminals：用户在 ToolBlock 上自定义的输入/输出（仅容器可用）
+//   - labels：改显示名（id -> 显示名；终端 name 不变，所以连线/记录不断链）
+//
+// 可见性统一为：visible = !hiddenIds.contains(id)。
+// 默认隐藏的终端（visibleByDefault=false）在 normalizePortConfig() 时一次性补进
+// hiddenIds，之后所有判断只看 hiddenIds —— 语义单一、幂等。
 //
 // 配置挂在 GraphNodeData 上而不是工具上：同一工具在不同节点可以有不同终端布局。
 // -----------------------------------------------------------------------------
 
-struct ExtraPort
+// 用户自定义终端（仅 ToolBlock 容器节点会产生）。
+// id 为 GUID 稳定键（改名/改显示名都不变），name 是连线与执行的 key。
+struct ExtraTerminal
 {
-    QString name;             // 终端名（唯一，连线与执行都用它）
-    QString label;            // 显示名
-    int     type{ 3 };        // PinType；3 = Double（基础数据类型）
+    QString id;             // 稳定键（GUID）
+    QString name;           // 标识名（唯一，连线/执行都用它）
+    QString label;          // 显示名
+    QString description;    // 说明
+    int     type{ 3 };      // PinType；3 = Double
     bool    isInput{ true };
+    QString value;          // 常量值文本（终端页「值」列，占位；后续接 RecordStore）
+    QString bindingNodeId;  // 绑定子图内的节点（binding.nodeId）
+    QString bindingPin;     // 绑定到该节点的终端名（binding.pin）
 };
 
 struct PortConfig
 {
-    QStringList             removed; // 默认显示、被用户删掉的终端
-    QStringList             added;   // 默认隐藏、被用户加回来的终端
-    QVector<ExtraPort>      extra;   // 历史字段（旧工程兼容），当前 UI 不再产生
-    QHash<QString, QString> labels;  // 重命名：终端名 -> 显示名
+    QStringList                hiddenIds;       // 隐藏的终端 id
+    QVector<ExtraTerminal>     extraTerminals;  // 用户自定义终端（仅 ToolBlock）
+    QHash<QString, QString>    labels;          // id -> 显示名
+
+    // 是否已完成「默认隐藏项 → hiddenIds」的归一化（由 normalizePortConfig 置位；
+    // 读 v2 工程时直接为 true，避免把用户手动显示的终端又藏回去）。
+    bool                       normalized{ false };
+
+    // 迁移暂存：从 v1 工程读出的 removed/added（由 normalizePortConfig 一次性转换后清空，
+    // 不参与 v2 写盘）。仅用于「旧工程打开后状态一致」。
+    QStringList legacyRemoved;
+    QStringList legacyAdded;
 };
-
-// 工具声明的终端 + 用户配置 → 实际生效（显示在节点上）的终端列表。
-// 规则（对应 VisionPro 的 Terminal Visibility + 手动覆盖）：
-//   默认可见的终端：不在 removed 里才显示
-//   默认隐藏的终端：在 added 里才显示
-std::vector<FTerminal> effectivePorts(FrameToolBase* tool, const PortConfig& cfg);
-
-// 某个终端当前是否显示
-bool isTerminalShown(const FTerminal& t, const PortConfig& cfg);
-
-// 终端的显示名：有重命名用重命名，否则用终端名
-QString portDisplayName(const QString& pinName, const PortConfig& cfg);
 
 struct GraphNodeData;
 struct PortInfo;
 
+// 终端的稳定键（id 为空的历史工具按 name 兜底）
+QString terminalKey(const FTerminal& t);
+
+// 某个终端当前是否显示在节点上：visible = !hiddenIds.contains(id)
+bool isTerminalShown(const FTerminal& t, const PortConfig& cfg);
+
+// 工具声明的终端 + 用户配置 → 实际生效（显示在节点上）的终端列表（不含自定义终端，
+// 自定义终端由 NodeTerminals 合成）。保留给仍按「工具 + 配置」查询的调用点。
+std::vector<FTerminal> effectivePorts(FrameToolBase* tool, const PortConfig& cfg);
+
+// 终端的显示名：有重命名用重命名，否则用终端名
+QString portDisplayName(const QString& id, const PortConfig& cfg);
+QString portDisplayName(const FTerminal& t, const PortConfig& cfg);
+
+// 归一化（幂等）：
+//   1) 把 v1 的 legacyRemoved/legacyAdded 映射成 hiddenIds 并清空暂存字段；
+//   2) 给缺 id 的自定义终端补 GUID、给缺 label 的补 name；
+//   3) 把 visibleByDefault=false 的终端补进 hiddenIds（一次定型）。
+void normalizePortConfig(GraphNodeData& node);
+
+// v1 → v2 迁移（removed/added → hiddenIds，extra 原样搬运并生成 GUID，labels 按 name→id 重键）。
+void migratePortConfigV1(const QJsonObject& pc, GraphNodeData& node);
+
+// JSON 读写（一律写 v2；v1/无版本按迁移规则读）。
+QJsonObject portConfigToJson(const PortConfig& cfg);
+void portConfigFromJson(const QJsonObject& pc, PortConfig& cfg);
+
+// 配置是否为空（决定 toJson 是否写 portConfig 字段）
+bool isPortConfigEmpty(const PortConfig& cfg);
+
 // 追加一个基础数据终端，自动取不冲突的名字（D0/D1/...）；返回新终端名，失败返回空
 QString addExtraTerminal(GraphNodeData& node, int pinType);
 
-// 删除 / 恢复一个终端：
-//   - 工具自带的终端 → 记进 removed，之后可恢复
-//   - 手动追加的终端 → 直接从 extra 移除（它本来就是手动加的，删了就是没了）
+// 删除 / 恢复一个终端（旧接口，等价于 setTerminalVisible）：
+//   - 用户自定义终端 → 隐藏记录在 hiddenIds；容器专用
+//   - 工具自带的终端 → 只能隐藏（记进 hiddenIds）
 bool setNodeTerminalRemoved(GraphNodeData& node, const QString& pinName, bool removed);
 
-// 收集该节点的全量终端（工具声明 + 追加），removed 标记哪些当前没显示
+// 收集该节点的全量终端（工具声明/容器推导 + 用户自定义），removed 标记哪些当前被隐藏
 std::vector<PortInfo> collectAllPorts(const GraphNodeData& node);

@@ -1,0 +1,148 @@
+classDiagram
+%% VisionFrame 增量架构：终端 / Record / 布局 类图（对应 doc/arch-update-remaining.md）
+class FTerminal {
+  +string id
+  +string name
+  +string label
+  +string description
+  +PinType type
+  +bool isInput
+  +bool optional
+  +bool visibleByDefault
+  +string owner
+}
+class PortConfig {
+  +QStringList hiddenIds
+  +QVector~ExtraTerminal~ extraTerminals
+  +QHash~QString,QString~ labels
+}
+class ExtraTerminal {
+  +QString id
+  +QString name
+  +QString label
+  +QString description
+  +int type
+  +bool isInput
+  +BlockBinding binding
+}
+class GraphNodeData {
+  +QString id
+  +QString toolTypeId
+  +QString title
+  +shared_ptr~FrameToolBase~ tool
+  +PortConfig portConfig
+  +shared_ptr~TaskGraph~ subGraph
+}
+class ITerminalStore {
+  <<interface>>
+  +terminals() vector~TerminalRecord~
+  +supportsUserTerminals() bool
+  +applyRaw(TerminalOp, TerminalRecord*, string*) bool
+  +nodeId() string
+}
+class TerminalOps {
+  +apply(ITerminalStore&, TerminalOp, string*) bool
+  +validIdentifier(string) bool
+}
+class NodeTerminalStore {
+  -GraphNodeData* m_node
+  -TaskGraph* m_graph
+  +terminals() vector~TerminalRecord~
+  +supportsUserTerminals() bool
+  +applyRaw(TerminalOp, TerminalRecord*, string*) bool
+}
+class IToolEditorHost {
+  <<interface>>
+  +fetchInput(pin, NodeData*) bool
+  +runOnce() ToolResult
+  +terminals() vector~PortInfo~
+  +setTerminalVisible(id, bool) bool
+  +renameTerminal(id, label) bool
+  +addTerminal(TerminalRecord) bool
+  +removeTerminal(id) bool
+  +setTerminalValue(id, text) bool
+  +recordValue(id) string
+  +setTerminalsChangedCallback(fn)
+}
+class EditorToolHost {
+  -TaskItem* m_task
+  -QString m_nodeId
+  -FrameToolBase* m_editTool
+  -FRecordPtr m_snapshot
+  +runOnce() ToolResult
+  +commitOrRollback(bool ok)
+}
+class FRecord {
+  +string key
+  +string path
+  +PinType type
+  +RecordUsage usage
+  +NodeData value
+  +vector~FRecordPtr~ children
+  +uint64 version
+  +bool preview
+}
+class RecordStore {
+  -map~string,FRecordPtr~ m_byNode
+  -vector~IRecordListener*~ m_listeners
+  +instance() RecordStore&
+  +nodeRan(nodeId, title, inputs, outputs, byRef, preview) void
+  +commit(nodeId) void
+  +restore(nodeId) void
+  +nodeRecord(nodeId) FRecordPtr
+  +find(path) FRecordPtr
+  +list() vector~FRecordPtr~
+  +clear() void
+  +addListener(IRecordListener*)
+}
+class TaskItem {
+  +graph() TaskGraph&
+  +runNodeOnce(nodeId, inputs, outputs) ToolResult
+  +takePendingRecords() vector~NodeRecordPatch~
+}
+class UiPrefs {
+  +current() UiPrefs&
+  +cloudDefaults() DisplayPrefs&
+  +toolDialog(typeId) QJsonObject
+  +toJson() QJsonObject
+  +fromJson(QJsonObject)
+}
+class MultiDisplayWidget {
+  +addDisplay(recordPath, kind)
+  +removeDisplayAt(idx)
+  +clearDisplays()
+  +setColumns(cols)
+  +serialize() QJsonObject
+  +restore(QJsonObject)
+}
+class ImageDisplayWidget {
+  +setRecordPath(path)
+  +recordPath() QString
+  +cameraState() CameraState
+  +restoreCamera(CameraState)
+}
+class VisionFrame {
+  +collectUiState() QJsonObject
+  +applyUiState(QJsonObject)
+  +onTerminalsChanged(nodeId)
+  +onHighlightTick()
+  +openProjectFile(path) bool
+}
+
+VisionFrame *-- MultiDisplayWidget
+MultiDisplayWidget *-- ImageDisplayWidget
+ImageDisplayWidget --> RecordStore : 下拉读 list()
+GraphNodeData *-- PortConfig
+PortConfig *-- ExtraTerminal
+NodeTerminalStore ..|> ITerminalStore
+NodeTerminalStore --> GraphNodeData
+TerminalOps ..> ITerminalStore : 校验+委托
+EditorToolHost ..|> IToolEditorHost
+EditorToolHost --> TerminalOps : 终端编辑
+EditorToolHost --> RecordStore : preview 写同一 store
+EditorToolHost --> FRecord : snapshot/restore
+TaskItem ..> RecordStore : pending drain → nodeRan
+RecordStore *-- FRecord
+VisionFrame --> RecordStore : 关联列表/下拉刷新
+VisionFrame *-- UiPrefs
+UiPrefs ..> MultiDisplayWidget : 布局/偏好

@@ -1,6 +1,9 @@
 #include "EditorToolHost.h"
 
+#include <QUuid>
+
 #include "TaskItem.h"
+#include "Graph/NodeTerminals.h"
 #include "Graph/ToolBlock.h"
 #include "ToolFactory.h"
 #include "Graph/TaskGraph.h"
@@ -35,7 +38,8 @@ std::map<std::string, NodeData> EditorToolHost::collectInputs(bool* complete)
         return inputs;
     }
 
-    const std::vector<FTerminal> ports = effectivePorts(m_editTool, node->portConfig);
+    // 终端集合统一由 NodeTerminals 产出（工具声明 + 用户自定义，已过滤隐藏项）
+    const std::vector<FTerminal> ports = nodeTerminals(*node);
 
     for (const FTerminal& p : ports)
     {
@@ -162,18 +166,22 @@ std::vector<PortInfo> EditorToolHost::ports() const
 {
     std::vector<PortInfo> out;
     GraphNodeData* n = node();
-    if (!n || !n->tool)
+    if (!n || (!n->tool && !n->subGraph))
         return out;
 
     for (const FTerminal& p : nodeTerminals(*n))
     {
         PortInfo info;
+        info.id = terminalKeyOf(p);
         info.name = p.name;
-        info.label = portDisplayName(QString::fromStdString(p.name), n->portConfig).toStdString();
+        info.label = portDisplayName(p, n->portConfig).toStdString();
+        info.description = p.description;
         info.type = static_cast<int>(p.type);
         info.isInput = p.isInput;
         info.optional = p.optional;
         info.removed = false;
+        info.visible = true;
+        info.owner = p.owner.empty() ? std::string("tool") : p.owner;
         out.push_back(info);
     }
     return out;
@@ -181,39 +189,10 @@ std::vector<PortInfo> EditorToolHost::ports() const
 
 std::vector<PortInfo> EditorToolHost::allPorts() const
 {
-    std::vector<PortInfo> out;
     GraphNodeData* n = node();
-    if (!n || !n->tool)
-        return out;
-
-    // 工具声明的全量终端，标注哪些被删了
-    std::vector<FTerminal> base;
-    n->tool->GetTerminals(base);
-    for (const FTerminal& p : base)
-    {
-        PortInfo info;
-        info.name = p.name;
-        info.label = portDisplayName(QString::fromStdString(p.name), n->portConfig).toStdString();
-        info.type = static_cast<int>(p.type);
-        info.isInput = p.isInput;
-        info.optional = p.optional;
-        info.removed = !isTerminalShown(p, n->portConfig);
-        out.push_back(info);
-    }
-
-    // 追加的自定义终端
-    for (const ExtraPort& e : n->portConfig.extra)
-    {
-        PortInfo info;
-        info.name = e.name.toStdString();
-        info.label = portDisplayName(e.name, n->portConfig).toStdString();
-        info.type = e.type;
-        info.isInput = e.isInput;
-        info.optional = true;
-        info.removed = false;
-        out.push_back(info);
-    }
-    return out;
+    if (!n)
+        return {};
+    return collectAllPorts(*n);
 }
 
 bool EditorToolHost::setPortRemoved(const std::string& pinName, bool removed)
@@ -227,7 +206,7 @@ bool EditorToolHost::setPortRemoved(const std::string& pinName, bool removed)
 bool EditorToolHost::addExtraPort(const std::string& pinName, int pinType)
 {
     GraphNodeData* n = node();
-    if (!n || !n->tool)
+    if (!n)
         return false;
 
     // 给了名字就按名字加（要查重），没给就自动取 D0/D1/...
@@ -235,21 +214,17 @@ bool EditorToolHost::addExtraPort(const std::string& pinName, int pinType)
         return !addExtraTerminal(*n, pinType).isEmpty();
 
     const QString name = QString::fromStdString(pinName);
-    std::vector<FTerminal> base;
-    n->tool->GetTerminals(base);
-    for (const FTerminal& p : base)
+    for (const FTerminal& p : allNodeTerminals(*n))
         if (QString::fromStdString(p.name) == name)
             return false;
-    for (const ExtraPort& e : n->portConfig.extra)
-        if (e.name == name)
-            return false;
 
-    ExtraPort e;
+    ExtraTerminal e;
+    e.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     e.name = name;
     e.label = name;
     e.type = pinType;
     e.isInput = true;
-    n->portConfig.extra.append(e);
+    n->portConfig.extraTerminals.append(e);
     return true;
 }
 
@@ -260,16 +235,19 @@ bool EditorToolHost::renamePort(const std::string& pinName, const std::string& l
         return false;
 
     const QString pin = QString::fromStdString(pinName);
+    const QString text = QString::fromStdString(label);
 
-    // 自定义终端直接改 label
-    for (ExtraPort& e : n->portConfig.extra)
-        if (e.name == pin)
+    // 自定义终端：显示名存在终端本体上
+    for (ExtraTerminal& e : n->portConfig.extraTerminals)
+        if (e.name == pin || e.id == pin)
         {
-            e.label = QString::fromStdString(label);
+            e.label = text;
+            if (!e.id.isEmpty())
+                n->portConfig.labels.insert(e.id, text);
             return true;
         }
 
-    n->portConfig.labels.insert(pin, QString::fromStdString(label));
+    n->portConfig.labels.insert(pin, text);
     return true;
 }
 

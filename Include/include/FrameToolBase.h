@@ -32,16 +32,33 @@ enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud, Plane };
 
 // 终端描述：工具通过 GetTerminals() 声明它对外暴露哪些终端。
 // 终端就是蓝图节点上的具名出入口，输入终端接收上游数据，输出终端产出结果。
+//
+// 字段约定（v9, 终端模型 v2）：
+//   - id   稳定键：工具声明的终端 id == name（name 不可改）；ToolBlock 用户自定义终端为 GUID。
+//          连线、PortConfig、记录 path 仍按 name 引用，因此「改显示名只改 label」不会断链。
+//   - name 标识名（连线/执行的 key），创建后不可改。
+//   - label 显示名（可改），为空时界面回落到 name。
+//   - owner "tool"=工具声明 / 容器自动推导（只读）；"block"=用户在 ToolBlock 上自定义的终端（可增删改类型）。
 struct FTerminal
 {
+	std::string id;               // 稳定键（见上）
 	std::string name;             // 终端名（连线与执行都用它做 key）
+	std::string label;            // 显示名（空 = 用 name）
+	std::string description;      // 终端说明（终端页「描述」列）
 	PinType     type = PinType::Any;
 	bool        isInput = true;   // true=输入终端, false=输出终端
 	bool        optional = false; // 输入终端是否可缺省
 	// 默认是否显示在蓝图节点上（对应 VisionPro 的 Terminal Visibility = Always / Never）。
 	// 工具可以把自己认为不常看的终端（调试图、中间量）设为 false，用户再按需从终端树加回来。
 	bool        visibleByDefault = true;
+	std::string owner = "tool";   // "tool" | "block"（见上）
 };
+
+// 终端的稳定键：id 为空的历史工具按 name 兜底（普通工具终端 id == name）。
+inline std::string terminalKeyOf(const FTerminal& t)
+{
+	return t.id.empty() ? t.name : t.id;
+}
 
 // 终端数据：声明为 Image 的终端其 std::any 内为 cv::Mat。
 using NodeData = std::any;

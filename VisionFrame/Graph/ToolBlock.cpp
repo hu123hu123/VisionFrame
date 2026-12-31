@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "Graph/NodeTerminals.h"
+
 bool isToolBlock(const GraphNodeData& node)
 {
     return node.subGraph != nullptr;
@@ -62,6 +64,9 @@ Derived derive(const TaskGraph& g)
             bt.optional = true; // 容器对外终端一律可缺省
             bt.visibleByDefault = true;
             bt.name = uniqueName(QStringLiteral("%1.%2").arg(title, pin), usedNames).toStdString();
+            bt.id = bt.name;      // 容器终端的稳定键 = 对外终端名（唯一）
+            bt.label.clear();     // 显示名由容器的 portConfig.labels 决定，不继承子节点改名
+            bt.owner = "tool";    // 推导出来的终端只读：只能隐藏/改名，不能删/改类型
 
             BlockPortBinding b;
             b.terminalName = bt.name;
@@ -78,6 +83,13 @@ Derived derive(const TaskGraph& g)
 
 } // namespace
 
+std::vector<FTerminal> blockPortsAll(const GraphNodeData& block)
+{
+    if (!block.subGraph)
+        return {};
+    return derive(*block.subGraph).ports;
+}
+
 std::vector<FTerminal> blockPorts(const GraphNodeData& block)
 {
     if (!block.subGraph)
@@ -86,7 +98,7 @@ std::vector<FTerminal> blockPorts(const GraphNodeData& block)
     if (d.ports.empty())
         return d.ports;
 
-    // 用户删掉的（复用 portConfig.removed）
+    // 用户隐藏的（hiddenIds）
     d.ports.erase(std::remove_if(d.ports.begin(), d.ports.end(), [&block](const FTerminal& t) {
                       return !isTerminalShown(t, block.portConfig);
                   }),
@@ -131,7 +143,6 @@ std::vector<BlockPortBinding> graphPortBindings(const TaskGraph& graph)
 
 std::vector<FTerminal> nodeTerminals(const GraphNodeData& node)
 {
-    if (isToolBlock(node))
-        return blockPorts(node);
-    return effectivePorts(node.tool.get(), node.portConfig);
+    // 统一走 NodeTerminals：普通工具 + 容器自动推导 + 用户自定义终端
+    return buildNodeTerminals(node);
 }

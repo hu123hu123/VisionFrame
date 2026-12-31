@@ -201,6 +201,7 @@ void ToolBlockEditorDialog::addNode(const QString& typeId)
         n.title = QStringLiteral("ToolBlock");
         n.pos = pos;
         n.subGraph = std::make_shared<TaskGraph>();
+        normalizePortConfig(n);
         m_graph->nodes.append(n);
         m_scene->rebuild();
         m_changed = true;

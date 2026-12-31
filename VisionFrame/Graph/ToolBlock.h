@@ -23,6 +23,10 @@ constexpr const char* kToolBlockTypeId = "__ToolBlock";
 
 bool isToolBlock(const GraphNodeData& node);
 
+// 容器对外终端的全量候选（未按可见性过滤）：由子图推导出来的输入/输出，
+// 不包含用户自定义终端（那部分在 NodeTerminals 里合成）。
+std::vector<FTerminal> blockPortsAll(const GraphNodeData& block);
+
 // 容器对外终端（已按 portConfig 过滤），不含"节点未接"的判断细节
 std::vector<FTerminal> blockPorts(const GraphNodeData& block);
 
