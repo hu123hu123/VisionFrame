@@ -230,7 +230,7 @@ QJsonObject TaskGraph::toJson() const
         o["title"] = n.title;
         o["x"] = n.pos.x();
         o["y"] = n.pos.y();
-        // 终端布局调整（v2：hiddenIds/extraTerminals/labels），空配置不写
+        // 终端布局调整（v2：hiddenIds/shownIds/extraTerminals/labels），空配置不写
         if (!isPortConfigEmpty(n.portConfig))
             o["portConfig"] = portConfigToJson(n.portConfig);
 
@@ -300,7 +300,7 @@ void TaskGraph::fromJson(const QJsonObject& obj, const std::function<FrameToolBa
         {
             n.tool.reset(factory(n.toolTypeId));
         }
-        // 终端模型 v2：工具/子图就位后一次性归一化（v1 迁移 + 默认隐藏终端进 hiddenIds）
+        // 终端模型 v2：工具/子图就位后归一化（v1 迁移 hiddenIds/shownIds + 旧 v2 文件补 shownIds）
         normalizePortConfig(n);
         QJsonObject po = o["params"].toObject();
         if (!po.isEmpty() && n.tool)

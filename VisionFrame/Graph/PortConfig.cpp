@@ -2,7 +2,6 @@
 
 #include <QJsonArray>
 #include <QJsonValue>
-#include <QSet>
 #include <QUuid>
 
 #include <algorithm>
@@ -22,8 +21,12 @@ QString terminalKey(const FTerminal& t)
 
 bool isTerminalShown(const FTerminal& t, const PortConfig& cfg)
 {
-    // v2 语义：可见性只看 hiddenIds（默认隐藏的终端已在 normalize 时补进去）
-    return !cfg.hiddenIds.contains(terminalKey(t));
+    const QString key = terminalKey(t);
+    // 默认显示的终端：只有被显式隐藏才不显示；默认隐藏的终端：只有被显式显示才显示。
+    // 两条规则互不依赖，所以终端集合随参数新增时（新终端不在 shownIds）不会误显示。
+    if (t.visibleByDefault)
+        return !cfg.hiddenIds.contains(key);
+    return cfg.shownIds.contains(key);
 }
 
 std::vector<FTerminal> effectivePorts(FrameToolBase* tool, const PortConfig& cfg)
@@ -67,8 +70,8 @@ QString portDisplayName(const FTerminal& t, const PortConfig& cfg)
 
 bool isPortConfigEmpty(const PortConfig& cfg)
 {
-    return cfg.hiddenIds.isEmpty() && cfg.extraTerminals.isEmpty() && cfg.labels.isEmpty()
-           && cfg.legacyRemoved.isEmpty() && cfg.legacyAdded.isEmpty();
+    return cfg.hiddenIds.isEmpty() && cfg.shownIds.isEmpty() && cfg.extraTerminals.isEmpty()
+           && cfg.labels.isEmpty() && cfg.legacyRemoved.isEmpty() && cfg.legacyAdded.isEmpty();
 }
 
 // =============================================================================
@@ -97,22 +100,25 @@ void hideKey(PortConfig& cfg, const QString& key)
 void normalizePortConfig(GraphNodeData& node)
 {
     PortConfig& cfg = node.portConfig;
-    QSet<QString> legacyShownKeys; // v1 里被用户显式加回来的默认隐藏终端
 
-    // 1) v1 → v2：removed/added 映射到 hiddenIds（每个终端只算一次，之后清空暂存）
+    // 1) v1 → v2：removed/added 映射到 hiddenIds / shownIds（每个终端只算一次，之后清空暂存）
     if (!cfg.legacyRemoved.isEmpty() || !cfg.legacyAdded.isEmpty())
     {
         const std::vector<FTerminal> all = allNodeTerminals(node);
         for (const FTerminal& t : all)
         {
-            const bool removed = legacyContains(cfg.legacyRemoved, t);
-            const bool added = legacyContains(cfg.legacyAdded, t);
-            if (added)
-                legacyShownKeys.insert(terminalKey(t));
-            if (removed)
-                hideKey(cfg, terminalKey(t));
-            else if (!t.visibleByDefault && !added)
-                hideKey(cfg, terminalKey(t)); // 默认隐藏且用户没加回来 → 隐藏
+            const QString key = terminalKey(t);
+            if (legacyContains(cfg.legacyRemoved, t))
+            {
+                hideKey(cfg, key);
+                cfg.shownIds.removeAll(key);
+            }
+            else if (legacyContains(cfg.legacyAdded, t) && !t.visibleByDefault)
+            {
+                // v1 的 added = 用户把默认隐藏的终端加回来了
+                if (!cfg.shownIds.contains(key))
+                    cfg.shownIds.append(key);
+            }
         }
         cfg.legacyRemoved.clear();
         cfg.legacyAdded.clear();
@@ -144,14 +150,19 @@ void normalizePortConfig(GraphNodeData& node)
         if (!e.label.isEmpty() && e.label != e.name)
             cfg.labels.insert(e.id, e.label);
 
-    // 4) 默认隐藏的终端补进 hiddenIds（只做一次，normalized 之后不再重复）
-    if (!cfg.normalized)
+    // 4) 默认隐藏终端不再预填 hiddenIds（可见性由 isTerminalShown 按 visibleByDefault 分流）。
+    //    批次 F 之前的 v2 文件没有 shownIds 键，那时「显示默认隐藏终端」= 从 hiddenIds 移除；
+    //    这里把这些终端补进 shownIds 完成一次性迁移。
+    if (cfg.legacyNoShownIds)
     {
         const std::vector<FTerminal> all = allNodeTerminals(node);
         for (const FTerminal& t : all)
-            if (!t.visibleByDefault && !legacyShownKeys.contains(terminalKey(t)))
-                hideKey(cfg, terminalKey(t));
-        cfg.normalized = true;
+        {
+            const QString key = terminalKey(t);
+            if (!t.visibleByDefault && !cfg.hiddenIds.contains(key) && !cfg.shownIds.contains(key))
+                cfg.shownIds.append(key);
+        }
+        cfg.legacyNoShownIds = false;
     }
 }
 
@@ -171,6 +182,9 @@ QJsonObject portConfigToJson(const PortConfig& cfg)
     pc["v"] = 2;
     if (!cfg.hiddenIds.isEmpty())
         pc["hiddenIds"] = QJsonArray::fromStringList(cfg.hiddenIds);
+    // shownIds 一律写出（哪怕为空）：旧文件没有这个键，靠它区分「新格式」与批次 F 之前的 v2
+    // 文件，后者需要一次性迁移（见 normalizePortConfig 第 4 步）。
+    pc["shownIds"] = QJsonArray::fromStringList(cfg.shownIds);
 
     if (!cfg.extraTerminals.isEmpty())
     {
@@ -220,8 +234,16 @@ void portConfigFromJson(const QJsonObject& pc, PortConfig& cfg)
 
     if (v >= 2)
     {
-        // v2：结构即真理，不再补默认隐藏项（normalized = true）
-        cfg.normalized = true;
+        // v2：结构即真理。没有 shownIds 键 = 批次 F 之前保存的文件，交给 normalize 做一次性迁移
+        cfg.legacyNoShownIds = !pc.contains("shownIds");
+
+        const QJsonArray sa = pc.value("shownIds").toArray();
+        for (const QJsonValue& sv : sa)
+        {
+            const QString id = sv.toString();
+            if (!id.isEmpty() && !cfg.shownIds.contains(id))
+                cfg.shownIds.append(id);
+        }
 
         const QJsonArray ha = pc.value("hiddenIds").toArray();
         for (const QJsonValue& hv : ha)
@@ -259,7 +281,7 @@ void portConfigFromJson(const QJsonObject& pc, PortConfig& cfg)
     }
 
     // v1（或无版本号）：removed / added / extra / labels → v2
-    cfg.normalized = false;
+    cfg.legacyNoShownIds = false;   // v1 的 added 已在 normalize 第 1 步转成 shownIds
 
     const QJsonArray ra = pc.value("removed").toArray();
     for (const QJsonValue& rv : ra)
@@ -367,9 +389,19 @@ bool setNodeTerminalRemoved(GraphNodeData& node, const QString& pinName, bool re
             continue;
         const QString key = terminalKey(t);
         if (removed)
+        {
             hideKey(cfg, key);
-        else
+            cfg.shownIds.removeAll(key);
+        }
+        else if (t.visibleByDefault)
+        {
             cfg.hiddenIds.removeAll(key);
+        }
+        else if (!cfg.shownIds.contains(key))
+        {
+            cfg.shownIds.append(key);
+            cfg.hiddenIds.removeAll(key);
+        }
         return true;
     }
     return false;

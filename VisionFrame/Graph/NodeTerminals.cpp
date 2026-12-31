@@ -187,14 +187,26 @@ bool NodeTerminalStore::applyRaw(const TerminalOp& op, TerminalRecord* out, std:
                 *why = "终端不存在";
             return false;
         }
+        // 默认显示的终端用 hiddenIds 表达「隐藏」，默认隐藏的终端用 shownIds 表达「显示」
+        // （两条规则互不依赖，见 isTerminalShown）。
+        bool byDefault = true;
+        for (const FTerminal& t : allNodeTerminals(*n))
+            if (terminalKey(t) == key)
+            {
+                byDefault = t.visibleByDefault;
+                break;
+            }
         if (op.kind == TerminalOpKind::Hide)
         {
             if (!cfg.hiddenIds.contains(key))
                 cfg.hiddenIds.append(key);
+            cfg.shownIds.removeAll(key);
         }
         else
         {
             cfg.hiddenIds.removeAll(key);
+            if (!byDefault && !cfg.shownIds.contains(key))
+                cfg.shownIds.append(key);
         }
         break;
     }

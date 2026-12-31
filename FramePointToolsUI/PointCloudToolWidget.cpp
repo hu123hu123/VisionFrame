@@ -1202,8 +1202,8 @@ QWidget* PointCloudToolWidget::buildRegistrationPage()
 
     // ---- 运行参数 ----
     QList<FieldSpec> runSpecs;
-    runSpecs << fsI("numberToFind", QString::fromUtf8("查找数量（NumberToFind）"), 1, 100, 1, 1,
-                    QString::fromUtf8("点云算法当前只输出最优 1 个结果"))
+    runSpecs << fsI("numberToFind", QString::fromUtf8("查找数量（NumberToFind）"), 1, 8, 1, 1,
+                    QString::fromUtf8("最多输出 8 个实例（超出按 8 处理）；>1 时结果追加 Count 与 Result{i}.*"))
              << fsD("acceptThreshold", QString::fromUtf8("接受阈值（AcceptThreshold）"), 0.0, 1.0, 0.5, 4, 0.05)
              << fsD("clutterMultiplier", QString::fromUtf8("杂波惩罚系数（ClutterMultiplier）"), 0.0, 1.0, 0.2, 4, 0.05)
              << fsD("timeoutMs", QString::fromUtf8("超时（Timeout）"), 0.0, 600000.0, 60000.0, 0, 1000.0, QStringLiteral(" ms"))
@@ -3186,7 +3186,12 @@ void PointCloudToolWidget::applyFromWidgets()
         t->setTrainRegionShape(dynC("trainRegionShape"));
         t->setOrigin(dynD("originX"), dynD("originY"), dynD("originZ"),
                      dynD("originRx"), dynD("originRy"), dynD("originRz"));
+        // numberToFind 变了 → 终端集合会变（Count + Result{i}.* 只在 >1 时声明），
+        // 通知宿主刷新节点引脚与终端页（终端可见性由 PortConfig 的 shownIds/hiddenIds 规则兜底）。
+        const bool numberToFindChanged = (t->numberToFind() != dynI("numberToFind"));
         t->setNumberToFind(dynI("numberToFind"));
+        if (numberToFindChanged)
+            notifyPortsChanged();
         t->setAcceptThreshold(dynD("acceptThreshold"));
         t->setClutterMultiplier(dynD("clutterMultiplier"));
         t->setTimeoutMs(dynD("timeoutMs"));

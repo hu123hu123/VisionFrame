@@ -22,6 +22,9 @@
 >    显示偏好不再进程级静态共享，改为会话级 `UiPrefs`（随工程切换整体替换）。缺 `version`/`version:1` 的老工程
 >    一律落默认（1 窗 1 列、`displays` 忽略、`pointCloudDefaults` 由旧 `pointCloud` 读）。
 >
+> **注意**：`FTerminal` 布局与终端模型 v2 在批次 A 就已改变 ABI，只是版本号到本次才 bump；
+> 凡按 v8（含批次 A~E 期间）编出的插件一律需重编译，宿主会按版本不符拒绝加载。
+>
 > **v8 变更**：`PinType` 末尾新增 `Plane`（终端载荷 `FPlane3DPtr = std::shared_ptr<const FPlane3D>`，
 > 平面定义见 `FarmeToolBase/Plane3D.h`，随 `Include/include` 发布）；旧类型整数值不变，v7 插件需重编译。
 > 新增终端用于 3D 平面类工具输出（平面拟合 `Plane`、截面 `CuttingPlane`）与基准面输入
@@ -315,7 +318,8 @@ struct FTerminal {
 5. `GetTerminals` 返回的终端名即工程文件中边（edges）的 `fromPin`/`toPin` 值，**发布后不可随意改名**
    （要改只能改 `label` 显示名，`name`/`id` 动了会断连线与记录 path）。
 6. 隐藏状态与显示名在 `.vfproj` 的 `portConfig` 里按 `id` 持久化
-   （`hiddenIds/extraTerminals/labels`，`v:2`）；老工程按 name→id 自动迁移，无需手工改文件。
+   （`hiddenIds/shownIds/extraTerminals/labels`，`v:2`）；老工程按 name→id 自动迁移，无需手工改文件。
+   可见性规则见 §5.1「终端可见性与 `shownIds`」。
 
 ### 5.1 终端集合变更（v9）
 
@@ -326,6 +330,26 @@ struct FTerminal {
   （`TerminalOpKind = Show/Hide/Rename/Add/Remove/SetType/SetValue/Reset`）。改完宿主回调
   `terminalsChanged(nodeId)`，宿主据此重建节点引脚、清理失效连线、刷新显示下拉与记录关联列表。
 - **运行中**不做图结构变更，只提示「停止后重建连线」（宿主 `m_running` 分支）。
+
+#### 终端可见性与 `shownIds`
+
+`FTerminal::visibleByDefault` 只表示**初始**可见性（`Always=true` / `Never=false`），用户在节点上用
+Show/Hide 改过的结果落在 `portConfig`，两条规则互不干扰：
+
+```cpp
+isTerminalShown(t, cfg) = t.visibleByDefault ? !cfg.hiddenIds.contains(t.id)
+                                             :  cfg.shownIds.contains(t.id);
+```
+
+- 默认显示终端：Hide 进 `hiddenIds`，Show 从 `hiddenIds` 移除（`shownIds` 与它无关）。
+- 默认隐藏终端：Show 进 `shownIds`，Hide 从 `shownIds` 移除（不进 `hiddenIds`）。
+- `shownIds` 是 `portConfig` JSON v2 的键（新保存的工程**总是写出**，空数组也写）；
+  加载时若缺该键（批次 F 之前保存的工程），把每个 `!visibleByDefault && !hiddenIds.contains(id)`
+  的终端补进 `shownIds`，保持「原来藏着的仍藏着」。
+- `hiddenIds` 里历史遗留的默认隐藏终端 id 视为无效但保留，不主动清理（避免破坏旧文件往返）。
+- 工具声明的终端集合随参数变化时（如 3D PatMax `numberToFind>1` 追加 `Result{i}.*`），
+  工具面板改完参数要调 `notifyPortsChanged()`，宿主重算终端集合并重建节点引脚；
+  新增的默认隐藏终端不会自动出现在节点上，需用户 Show 或旧工程带上 `shownIds`。
 
 ### 5.2 记录契约（v9）
 

@@ -125,7 +125,7 @@ void NodeEditorScene::addNode(const QString& typeId, const QPointF& scenePos)
     n.title = QString::fromStdString(ToolFactory::instance().displayName(typeId.toStdString()));
     n.pos = scenePos;
     n.tool.reset(tool);
-    normalizePortConfig(n); // 终端模型 v2：默认隐藏的终端先补进 hiddenIds
+    normalizePortConfig(n); // 终端模型 v2：补 GUID / 迁移 v1 removed·added（默认隐藏项按 visibleByDefault 判定）
     m_graph->nodes.append(n);
 
     rebuild();
