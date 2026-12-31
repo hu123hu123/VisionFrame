@@ -286,6 +286,7 @@ bool NodeTerminalStore::applyRaw(const TerminalOp& op, TerminalRecord* out, std:
             return false;
         }
         cfg.hiddenIds.removeAll(cfg.extraTerminals[idx].id);
+        cfg.shownIds.removeAll(cfg.extraTerminals[idx].id); // 与 Hidden 侧对称，避免残留 id 复用到新终端
         cfg.labels.remove(cfg.extraTerminals[idx].id);
         cfg.extraTerminals.remove(idx);
         break;

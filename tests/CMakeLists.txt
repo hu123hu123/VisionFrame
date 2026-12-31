@@ -1,7 +1,9 @@
 # 轻量单元测试（独立控制台程序，不进主程序、不进 App/Bin，不链接 VTK/PCL）
 #   RangeImageTest：FarmeToolBase 的纯数据层（FRangeImage 往返/未标定失败），不依赖 Qt
-#   PortConfigTest ：宿主终端可见性（shownIds/hiddenIds）与旧工程迁移，仅链 Qt Core +
-#                    宿主 Graph 源码（FrameToolBase/FrameToolRegistry 的 DLL 需在 PATH 内）
+#   PortConfigTest ：宿主终端可见性（shownIds/hiddenIds）与旧工程迁移，链 Qt Core +
+#                    宿主 Graph 源码（只含 QJson/QString/QUuid，不得引入 Qt Gui/Widgets，
+#                    否则这两个测试就没法脱离界面单独跑）；运行所需 DLL 构建后拷到测试目录，
+#                    不依赖 PATH（缺 DLL 会静默退出、看起来像「通过」，最坑）。
 
 add_executable(RangeImageTest RangeImageTest.cpp)
 target_include_directories(RangeImageTest PRIVATE "${CMAKE_SOURCE_DIR}/FarmeToolBase")
@@ -26,3 +28,13 @@ add_executable(PortConfigTest PortConfigTest.cpp
 target_include_directories(PortConfigTest PRIVATE "${CMAKE_SOURCE_DIR}/VisionFrame")
 target_link_libraries(PortConfigTest PRIVATE Qt5::Core FrameToolRegistry FarmeToolBase)
 set_target_properties(PortConfigTest PROPERTIES ${VF_TEST_OUT_DIRS})
+
+foreach(_dll IN ITEMS "$<TARGET_FILE:FarmeToolBase>" "$<TARGET_FILE:FrameToolRegistry>" "$<TARGET_FILE:Qt5::Core>")
+    add_custom_command(TARGET PortConfigTest POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_dll}" "${CMAKE_BINARY_DIR}/tests"
+    )
+endforeach()
+
+enable_testing()
+add_test(NAME RangeImageTest COMMAND RangeImageTest)
+add_test(NAME PortConfigTest  COMMAND PortConfigTest)

@@ -7,6 +7,7 @@
 #include "WireItem.h"
 #include "ToolFactory.h"
 #include <QDebug>
+#include "FrameLog.h"
 
 NodeEditorScene::NodeEditorScene(QObject* parent)
     : QGraphicsScene(parent)
@@ -90,6 +91,10 @@ void NodeEditorScene::refreshNodePins(const QString& nodeId)
         const bool badTo = (e.toNode == nodeId && inPins.find(e.toPin) == inPins.end());
         if (badFrom || badTo)
         {
+            // 静默删边最坑：参数驱动终端集合变化（如 numberToFind 调小后 Result* 不再声明）会走到这里，
+            // 用户只看到线没了，留条日志方便定位「连线自己消失」
+            VFL_WARN("graph") << "drop edge " << e.fromNode.toStdString() << "." << e.fromPin.toStdString()
+                              << " -> " << e.toNode.toStdString() << "." << e.toPin.toStdString();
             m_graph->edges.removeAt(i);
             edgeRemoved = true;
         }

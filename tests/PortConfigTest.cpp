@@ -171,6 +171,12 @@ int main()
         check(!shown(n, "A") && shown(n, "B"), "默认显示终端的 hiddenIds 语义不变");
         check(hasId(n.portConfig.hiddenIds, "C"), "遗留 hiddenIds 项保留（无害）");
         check(portConfigToJson(n.portConfig).contains("shownIds"), "迁移后写盘带 shownIds 键");
+
+        const QStringList shownAfter = n.portConfig.shownIds;
+        const QStringList hiddenAfter = n.portConfig.hiddenIds;
+        normalizePortConfig(n);
+        check(n.portConfig.shownIds == shownAfter && n.portConfig.hiddenIds == hiddenAfter,
+              "迁移后再 normalize 幂等");
     }
 
     // ---- 5) 新格式（带 shownIds 空数组）不会被再迁移 ----
@@ -209,6 +215,12 @@ int main()
         check(!shown(n, "B") && hasId(n.portConfig.hiddenIds, "B"), "v1 removed → hiddenIds");
         check(shown(n, "C") && hasId(n.portConfig.shownIds, "C"), "v1 added（默认隐藏终端）→ shownIds");
         check(!shown(n, "D"), "未 added 的默认隐藏终端仍隐藏");
+
+        const QStringList shownAfter = n.portConfig.shownIds;
+        const QStringList hiddenAfter = n.portConfig.hiddenIds;
+        normalizePortConfig(n);
+        check(n.portConfig.shownIds == shownAfter && n.portConfig.hiddenIds == hiddenAfter,
+              "v1 迁移后再 normalize 幂等");
     }
 
     std::printf("== 结果：%d 项通过，%d 项失败 ==\n", g_passed, g_failed);
