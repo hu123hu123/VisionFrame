@@ -7,6 +7,10 @@
 add_library(FramePointToolsUI SHARED
     EditorExport.cpp
     PointCloudToolWidget.cpp  PointCloudToolWidget.h  PointCloudToolWidget.ui
+    # 终端树对话框：与 2D 面板/主程序共用同一份源码与 .ui（不跨插件 DLL 链接）
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI/TerminalPicker.cpp
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI/TerminalPicker.h
+    ${CMAKE_SOURCE_DIR}/FrameImageToolsUI/TerminalPicker.ui
 )
 
 target_include_directories(FramePointToolsUI PUBLIC
@@ -32,7 +36,10 @@ target_link_libraries(FramePointToolsUI PUBLIC
     ${OpenCV_LIBS}
 )
 
-set_target_properties(FramePointToolsUI PROPERTIES OUTPUT_NAME "FramePointToolsUI")
+set_target_properties(FramePointToolsUI PROPERTIES OUTPUT_NAME "FramePointToolsUI"
+    # TerminalPicker.ui 在 FrameImageToolsUI 目录，跨目录源码复用时需显式指定 uic 查找路径
+    AUTOUIC_SEARCH_PATHS "${CMAKE_SOURCE_DIR}/FrameImageToolsUI"
+)
 
 set_target_properties(FramePointToolsUI PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${VF_BIN_DIR}/plugins"

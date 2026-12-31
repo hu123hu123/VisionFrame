@@ -10,6 +10,7 @@
 #include "CloudGraphics.h"
 #include "PointCloudCanvas.h"
 #include "GraphicPropertyPage.h"
+#include "TerminalPicker.h"   // 终端树（与 2D 面板/节点右键共用同一对话框）
 #include "Frame3DGraphic.h"
 #include "AppPath.h"
 
@@ -2145,46 +2146,20 @@ void PointCloudToolWidget::setupUnifiedLayout()
     if (ui->m_cloudView && ui->m_cloudView->canvas())
         ui->m_cloudView->canvas()->setShowResult3D(m_showResultCheck->isChecked());
 
-    // 终端页按钮：添加（恢复被删终端）/ 删除 / 重命名
+    // 终端页按钮：添加（恢复被删/隐藏终端）/ 删除 / 重命名
+    // 添加终端统一走 TerminalPicker（与 2D 面板、节点右键菜单同一个终端树对话框）。
     connect(addTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !m_tool)
             return;
-        QStringList labels;
-        std::vector<std::string> pins;
         std::vector<PortInfo> all = m_host->allPorts();
         if (all.empty())
-            all = m_host->ports();
-        const std::vector<PortInfo> active = m_host->ports();
-        for (const PortInfo& p : all)
-        {
-            bool present = false;
-            for (const PortInfo& a : active)
-                if (a.name == p.name) { present = true; break; }
-            if (present)
-                continue;
-            const QString label = QString::fromStdString(p.label.empty() ? p.name : p.label);
-            labels << QString::fromUtf8("%1（%2，%3）")
-                          .arg(label, regPinTypeName(static_cast<PinType>(p.type)),
-                               p.isInput ? QString::fromUtf8("输入") : QString::fromUtf8("输出"));
-            pins.push_back(p.name);
-        }
-        if (pins.empty())
-        {
-            QMessageBox::information(this, QString::fromUtf8("添加终端"),
-                                     QString::fromUtf8("没有可添加的终端：声明的终端都已在节点上。"));
             return;
-        }
-        bool ok = false;
-        const QString pick = QInputDialog::getItem(this, QString::fromUtf8("添加终端"),
-                                                   QString::fromUtf8("选择要添加到节点的终端："),
-                                                   labels, 0, false, &ok);
-        if (!ok || pick.isEmpty())
+        const QString toolName = QString::fromStdString(m_tool->ToolName());
+        const QString pin = TerminalPicker::pick(this, toolName, all);
+        if (pin.isEmpty())
             return;
-        const int i = labels.indexOf(pick);
-        if (i < 0)
-            return;
-        m_host->setPortRemoved(pins[i], false);
-        refreshTerminalPage();
+        m_host->setPortRemoved(pin.toStdString(), false);
+        notifyPortsChanged();
     });
     connect(delTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !m_termTable)
@@ -2197,7 +2172,7 @@ void PointCloudToolWidget::setupUnifiedLayout()
         if (pin.isEmpty())
             return;
         m_host->setPortRemoved(pin.toStdString(), true);
-        refreshTerminalPage();
+        notifyPortsChanged();
     });
     connect(renameTermBtn, &QPushButton::clicked, this, [this]() {
         if (!m_host || !m_termTable)
@@ -2217,11 +2192,19 @@ void PointCloudToolWidget::setupUnifiedLayout()
         if (!ok || label.trimmed().isEmpty())
             return;
         m_host->renamePort(pin.toStdString(), label.trimmed().toStdString());
-        refreshTerminalPage();
+        notifyPortsChanged();
     });
 
     refreshResultTable();
     refreshTerminalPage();
+}
+
+void PointCloudToolWidget::notifyPortsChanged()
+{
+    // 宿主关闭参数对话框后经 takePortsChanged() 重建节点终端并清理失效连线
+    m_portsChanged = true;
+    refreshTerminalPage();
+    refreshRecordCombo();
 }
 
 void PointCloudToolWidget::refreshTerminalPage()

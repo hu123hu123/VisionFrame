@@ -176,6 +176,43 @@ ui: {
 - 面板实时性：图形编辑后写回工具参数，按「电动模式（自动重算）」开关决定是否自动执行并刷新记录；结果页与 3D 视窗同源（记录）。
 - 数据结构对照与来源见 `doc/vp-3d-api-reference.md`（含各工具类/RunParams/Result 属性类型、枚举值、记录键常量）。
 
+### 2.7 深度图（Range 图）+ 2D 彩色/灰度图双数据模型 + 3D 相机接入（面向工业现场）
+> 结论：**能做到，且应以深度图为主数据形态**。一般 3D 相机（结构光/ToF/激光轮廓）输出的是「一张 2D 彩色或灰度图 + 一张与之像素对齐的深度图（每个像素一个 Z/距离值）」；VisionPro 的 `CogImage16Range` 也是这种 2D 栅格图（外加 x/y/z 物理尺度、无效值、坐标系），大部分 3D 工具直接在它上面按像素/邻域计算，需要点云时再转换。我们当前只有无序点云 `FPointCloud`，需要把「深度图 + 对齐 2D 图」补成与点云并列的一等数据类型。
+
+- **新增 `FRangeImage`（`FarmeToolBase/RangeImage.h`，零 Qt/VTK/PCL/OpenCV）——格式规范已定稿：`doc/range-image-format.md`**：
+  - 深度栅格：`width/height` + `std::vector<float> depth`（行优先，单位米，轴向 Z，无效像素 = NaN，float32 可无损容纳 16 位原始值）；**不内嵌彩色/灰度像素**；
+  - 坐标模型（双模型）：`ScaleOffset`（`X=xOffset+u*xScale, Y=yOffset+v*yScale`，VP `Cog3DTransformLinear`/Gocator 式）或 `Pinhole`（`X=(u-cx)*Z/fx, Y=(v-cy)*Z/fy`，Basler blaze/RGB-D 式）；`cx/cy/fx/fy`、可选 `pose`（3×3 R + t，等价 `RootFromSensor3D`）、`coordinateSpace`（默认 `Sensor3D`）；原始量化元数据 `zScale/zOffset/invalidRaw`；v1 不含畸变系数（由采集端校正）；
+  - 帧元数据：`timestamp`、`frameId`、`encoder`；
+  - 派生接口：`toPointCloud()`（按坐标模型展开，可带对齐彩色）、`fromPointCloud()`（按模型投影，同像素默认取最近最小 Z）。
+- **对齐的 2D 彩色/灰度图**：仍用现有 `Image` 终端（`cv::Mat`），与 `Range` 同宽高、像素对齐、同帧号配对；工具需要颜色时加可选 `ColorImage` 输入；源节点输出 `Range` + 可选 `ColorImage` 两个终端。
+- **工具直接吃深度图，点云是可选的派生形态**：
+  - 新终端类型 `PinType::RangeImage`（追加在 `PinType` 枚举末尾，已有取值不变，契约版本 +1）；相机读取工具同时输出 `Range`(RangeImage，含深度+对齐灰度/彩色)、必要时拆出 `ColorImage`(Image) 供 2D 工具使用；
+  - 3D 工具的**默认/首选输入就是深度图**（主输入终端名统一 `InputImage`，对齐 VisionPro 属性名）：平面估计、高度计算、体积计算、截面分析、3D 模板匹配按像素栅格 + 邻域直接算（高度差、有效像素掩码、Z 连续性、行/列剖面、ROI 掩膜都天然是 2D 操作）；带 `xScale/yScale/zScale` 的像素坐标可直接换到物理坐标；需要 PCL 的点云算法（FPFH/ICP、聚类、体素等）在边界用 `toPointCloud()` 适配；
+  - 转换工具：`RangeToPointCloudTool`（深度图→点云，带对齐颜色）与 `PointCloudToRangeTool`（点云→深度图，按指定视角/尺度栅格化）；现有 `DepthToCloudTool` 改为复用 `FRangeImage`（支持 16U/32F、scale、对齐彩色）；
+  - 深度图也可直接当 `Image` 接现有 2D 工具（16bit/32F，附 x/y 尺度），与 VP「2D 工具处理 Range 图」一致；现有 `CloudToHeightTool` 保留为点云侧兼容路径；现有点云输入终端继续可用（基类在边界自动转 `FRangeImage`）。
+  - 输出形态跟随输入：深度图输入→深度图/数值结果为主；点云输入→点云/数值结果；记录键按 VP 命名。
+- **3D 相机/传感器接入（采集层独立插件，算法层不绑 SDK）**：
+  - 抽象 `IFrame3DSource`（枚举设备→打开/关闭→触发/连续→取帧：深度图 + 对齐 2D 灰度/彩色图 + 时间戳 + 编码器；参数：曝光/增益/激光/触发模式/ROI/Z 单位/无效值/深度范围）；
+  - 接入路径按优先级：
+    1. 文件/回放源（先做）：深度 PNG/TIFF（16/32bit，配套 JSON/YAML 提供 `xScale/yScale/zScale`、`invalidValue`）+ 对齐彩色/灰度 PNG/JPG；`.cdb/.idb`、PCD/PLY/XYZ；
+    2. 通用标准后端：GigE Vision 3D / GenICam GenDC / GenTL（深度图 + 彩色/灰度分量，覆盖支持标准的 3D 相机，不绑厂商）；
+    3. 厂商 SDK 适配插件（按实际选型逐个接）：Cognex 3D 传感器 / LMI Gocator / Keyence / Mech-Eye / Zivid 等，编译为独立采集插件 DLL，缺失不影响主程序；
+  - 多相机/传感器：先支持多源同时取帧与简单合并（配合后续 Stitch），相机标定/手眼标定/坐标系树（`Cog3DCoordinateSpaceTree` 等价物）列为后续专项（阶段 7）。
+- **显示**：
+  - 2D 显示：深度图直接以 2D 灰/伪彩图显示（可叠加对齐彩色图、ROI/图形），与现有 `ImageViewWidget` 共用；
+  - 3D 显示：`VtkCloudView` 由深度图栅格 + 尺度直接生成高度面/点云（`vtkImageData`/structured grid 或有序点云），支持自动分辨率下采样、无效点剔除、灰度/彩色贴图叠加；点云与深度图同一套交互/相机/图形。
+- **兼容性**：现有 21 个点云工具、终端与工程 JSON 不动；深度图能力以新终端/新工具/新插件追加，点云路径继续保留。
+
+### 2.8 坐标系与空间树（结论：需要引入最小内核，UI/标定后置）
+- **为什么需要**：深度图/点云、2D/3D 图形、ROI、工具参数、记录都以「坐标系」为基准。VisionPro 的 `CogImage16Range` 自带坐标空间树（`Sensor3D` / `Raw2D` 等），工具参数与结果图形用空间名引用（`SelectedSpaceName3D`、`FixturedSpaceName`、`RootFromSensor3D`）；没有空间树，夹具（Fixture）、多相机拼接、手眼标定、跨空间图形/记录都无从落地。
+- **最小内核（现在做，成本低，避免返工）**：
+  - `FCoordinateSpaceTree`（`FarmeToolBase/CoordinateSpace.h`，零 Qt/VTK/PCL）：节点 = 唯一空间名 + 父节点 + 变换；同时维护 3D 树（刚体/线性变换，米）与 2D 树（仿射：像素↔空间，供 2D 工具/图形映射）；根空间固定 `Root`，默认子空间 `Sensor3D`、`Raw2D`（恒等/尺度映射）；支持 `addSpace(name, parent, transform)`、`transform(from,to)`、`selected3D/selected2D`、最近公共祖先路径合成、序列化 JSON；
+  - `FRangeImage`：`coordinateSpace` + `pose` 升级为携带 `shared_ptr<const FCoordinateSpaceTree>` 与 `selectedSpaceName3D/2D`（默认树只有 `Root/Sensor3D/Raw2D`，与原字段等价，旧用法零成本兼容）；
+  - `FPointCloud` 增加可选 `spaceName`/共享空间树（空 = 默认当前空间），图形 `Frame2DGraphic/Frame3DGraphic` 带 spaceName；工具参数按需加 spaceName 下拉，结果/记录记录其所在空间；
+  - Fixture 类工具（后续）按 VP 语义在输出图像的空间树里追加新空间，下游工具/图形用名字引用。
+- **后置项（阶段 7）**：空间树编辑 UI（名称/父子/变换查看）、标定/手眼/多相机拼接产生空间节点、坐标系可视化（坐标轴/网格）、`Cog3DCoordinateSpaceTree` 等价的完整 API 兼容层。
+- **验收（最小内核）**：单位测试覆盖变换合成/求逆与往返；默认树行为与现有单空间一致，现有示例与工程文件不受影响；序列化往返一致。
+
 ---
 
 ## 3. 分阶段实施计划
@@ -233,12 +270,21 @@ ui: {
   - 验证：全量 Release 构建通过；headless 示例 05/06/07 输出正确（05 平面 rms≈0.00010、高度 Hmin≈-0.0004/Hmax≈0.0304、体积≈0.000196；06 截面 rmse≈0.00007/topU≈0.0580；07 位姿≈(0.0294,-0.0095,0.0047) rz≈17.6° score=1.0、比对 maxdev=0.0042/meandev=0.0007）。
   - 未完成：3D PatMax 多实例结果（`NumberToFind>1` 仍只输出 1 个结果）、`ExtractCornerV2` 精确算法、range image 区域/掩膜与 `PixelCountsDiagImage` 诊断图、Record 键名体系与 VTK 渲染（阶段 2/3 依赖）。
 
+### 阶段 5B：深度图（Range）数据底座与 3D 相机接入（7~12 人日，依赖阶段 2，可与阶段 4/5 并行）
+- `FRangeImage`（2D 深度栅格 16U/32F + 对齐灰度/彩色图 + `xScale/yScale/zScale` + 无效值/坐标系/内参）+ `PinType::RangeImage`（契约版本 +1）；`RangeToPointCloudTool` / `PointCloudToRangeTool`，`DepthToCloudTool` 并入 `FRangeImage`。
+- 3D 工具以深度图为默认输入：平面估计、高度、体积、截面、3D 模板匹配直接按像素栅格/邻域/掩膜计算（Z 连续性、行/列剖面、ROI 掩膜天然 2D）；需要 PCL 的算法经 `toPointCloud()` 适配；点云输入继续兼容。
+- 2D 显示（深度图灰/伪彩 + 对齐彩色 + ROI/图形）与 3D 显示（深度栅格 + 尺度生成高度面/有序点云，VTK）。
+- 回放源：深度 PNG/TIFF（16/32bit + scale/invalid 配置）+ 对齐彩色/灰度图；PCD/PLY/XYZ；`.cdb/.idb` 按格式开放程度支持。
+- 采集插件：`IFrame3DSource`（深度图 + 对齐 2D 图 + 时间戳/编码器）+ 通用 GenTL/GenDC 后端 + 至少 1 家目标 3D 相机 SDK 适配（独立插件 DLL，按实际选型）；先做单相机连续/软触发取帧。
+- 验收：深度图驱动平面/高度/体积/截面/3D 模板匹配得到与点云路径一致的结果；2D/3D 视窗显示正常（含对齐彩色）；回放源 + 至少一款真实 3D 相机可连续取帧进入检测链路；现有 21 个点云工具回归通过。
+- 后续专项（阶段 7，按需）：多相机标定/拼接（Stitch）、手眼标定、3D 位移传感器编码器拼接/场标定；空间树最小内核 `FCoordinateSpaceTree` 随阶段 5B 一起落地（见 §2.8），编辑 UI 与标定产生空间节点后置。
+
 ### 阶段 6：兼容、测试与文档（2~3 人日）
 - 旧工具 JSON 参数兼容读取、旧 `.vfproj` 的 `ui` 缺省兼容；示例工程更新（3D 工具已按用户决定直接切换 VP 参数口径，不保留旧键兼容）。
 - 测试：终端三入口、记录引用语义、布局切换、VTK 交互、headless 冒烟、DLL 依赖检查（无 Qt/VTK 泄漏）。
 - 文档：`doc/plugin-contract.md`（记录契约/终端通知/UI 状态）、`doc/3d-tools-plan.md`、`doc/graphics-plan.md` 同步。
 
-**总规模估算：约 27~42 人日**（不含外部 VTK 编译环境搭建时间；算法类重写如 3D PatMax 多实例/评分可再拆后续）。
+**总规模估算：约 34~54 人日**（不含外部 VTK 编译环境搭建时间；含阶段 5B 的 Range 数据底座与首款 3D 相机接入；多相机标定/手眼标定/Stitch 专项另计）。
 
 ---
 
@@ -252,6 +298,8 @@ ui: {
 | Record 生命周期/内存 | 每节点只保留最新 `LastRun` 记录树，历史不无限积累；`shared_ptr` 引用语义，试运行取消时回滚快照 |
 | 模态参数对话框期间主界面不刷新 | 终端变更回调即时刷新节点数据模型；需要时把参数对话框改为非模态/延迟 `refreshNodePins` |
 | 布局切换与老工程兼容 | `ui` 带 `version`；缺字段回落默认；切换工程先重建显示窗口再应用窗口状态 |
+| 3D 相机 SDK 绑定/授权/版本差异 | 采集层独立插件 DLL（`IFrame3DSource`），算法与主程序不依赖具体 SDK；优先标准 GenTL/GenDC 后端 + 文件回放，厂商 SDK 按需单独适配 |
+| Range 图与点云语义不一致（无效值/尺度/Z 方向） | `FRangeImage` 明确单位、`invalidValue`/`valid` 掩码、`xScale/yScale/zScale`、坐标系名；互转工具做单元测试（往返误差/无效点） |
 
 ---
 
@@ -261,3 +309,10 @@ ui: {
 3. **3D 工具范围**：本轮按 §2.6 只对齐 5 个主工具（模板匹配/平面/高度/体积/截面），其余扩展工具只统一面板+记录+VTK 图形；还是把「拼接/重渲染」也一起按 VP 参数语义改造？
 4. **布局保存粒度**：是否需要连工具参数对话框的尺寸/位置、 docks 尺寸一起保存？（推荐保存主窗口 + 多显示卡片完整状态 + 工具对话框尺寸，不做停靠布局重构）
 5. **终端范围**：阶段 1 是否一次做到「普通工具终端只读 + ToolBlock 用户定义输入/输出/绑定 + 终端页 VP 风格」？其中 ToolBlock 端子的「从其他工具拖拽终端」是否需要首期做，还是先用绑定下拉？推荐先下拉、拖拽放后。
+6. **3D 相机选型**：阶段 5B 先接哪款 3D 相机/传感器（品牌型号、接口是 GigE Vision 3D/GenDC 还是厂商 SDK、输出是 Range 图还是点云+灰度）？建议先给一款目标机型 + 一份样机数据，采集插件按它落地，其余走回放/标准后端。
+
+### 2.9 逻辑/脚本定位（结论：不做 VisionPro 式全局脚本）
+- **不做 Job/ToolGroup 全局脚本**：主流程控制（运行/停止/单步/循环、触发、通信、流程调度）已由宿主和现有流程工具承担，全局脚本只会增加部署/调试/安全成本。
+- **逻辑用拖拽工具表达**：现有「逻辑」类已有 条件判断、条件分支、格式化、延时、脚本；需补齐常用块：数学/表达式运算、逻辑门(AND/OR/NOT)、选择/开关(Select，Bool 选通两路数据)、常量/变量(Set/Get)、计数器、遍历(ForEach 对多结果/点云列表)、字符串/JSON 处理、时间/计时。能覆盖绝大多数工业检测的分支、计算、计数与循环逻辑。
+- **脚本仅作兜底**：保留单节点 `ScriptTool`（已有）给特殊算法/临时逻辑用，不放进主流程必经路径；ToolBlock 的用户定义终端 + 绑定已覆盖 VP ToolBlock 脚本最常见的「动态/自定义输入输出」需求，无需 ToolBlock 脚本体。
+- **可维护性**：图结构可静态检查、可 headless 执行、可单步调试，比全局脚本更适合部署到产线。

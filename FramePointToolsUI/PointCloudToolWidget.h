@@ -46,6 +46,13 @@ public:
     QWidget* widget() override { return this; }
     void setHost(IToolEditorHost* host) override;
     void setReadOnly(bool readOnly) override;
+    // 终端集合被面板改过（增/删/显示隐藏/重命名），宿主关闭对话框后据此重建节点终端
+    bool takePortsChanged() override
+    {
+        const bool v = m_portsChanged;
+        m_portsChanged = false;
+        return v;
+    }
 
 private:
     enum class Kind
@@ -200,12 +207,14 @@ private:
     void refreshRegistrationResult();
     void refreshResultTable();
     void refreshTerminalPage();
+    void notifyPortsChanged();
 
     Ui::PointCloudToolWidget* ui{ nullptr };
     FrameToolBase*            m_tool{ nullptr };
     IToolEditorHost*          m_host{ nullptr };
     Kind                      m_kind{ Kind::Unknown };
     bool                      m_updating{ false };
+    bool                      m_portsChanged{ false };      // 终端集合变过，宿主需要重建终端
     bool                      m_recordUserChosen{ false }; // 手动选过记录后，重建时保留其选择
     GraphicPropertyPage*      m_graphicPage{ nullptr };
     QWidget*                  m_graphicBox{ nullptr };
