@@ -49,6 +49,7 @@ target_link_libraries(FrameImageView PUBLIC
 # 且用 PCL_NO_PRECOMPILE 头文件实例化，运行期只依赖 pcl_common.dll，不引入 pcl_surface/VTK。
 # 独立 VTK 3D 视窗后端（可选）：只有显示层链接 VTK，算法/工具程序集不链接。
 if(TARGET vf::vtk)
+    target_sources(FrameImageView PRIVATE VtkCloudView.cpp VtkCloudView.h)
     target_link_libraries(FrameImageView PRIVATE vf::vtk)
     target_compile_definitions(FrameImageView PRIVATE VF_VIEW_HAS_VTK)
 endif()
@@ -75,7 +76,7 @@ endif()
 
 foreach(_h FrameImageViewExport.h ImageViewWidget.h RectRoiItem.h RoiImageViewWidget.h
            Frame2DGraphicItem.h ShapeViewWidget.h GraphicPropertyPage.h
-           CloudGraphics.h PointCloudCanvas.h PointCloudView.h)
+           CloudGraphics.h PointCloudCanvas.h PointCloudView.h VtkCloudView.h)
     add_custom_command(TARGET FrameImageView POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/${_h}"
