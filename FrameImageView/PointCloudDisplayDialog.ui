@@ -144,7 +144,7 @@
        <item>
         <widget class="QLabel" name="displayHint">
          <property name="text">
-          <string>自动模式下：远景以面片显示点云表面，放大到细节后切换为点。滚轮缩放，左键旋转，右键拖动平移；右键单击可打开本设置。</string>
+          <string>自动模式下：远景以面片显示点云表面，放大到细节后切换为点。滚轮缩放，左键旋转，右键拖动平移；右键单击打开菜单（显示设置 / 重置视角 / 标准视图）。</string>
          </property>
          <property name="wordWrap">
           <bool>true</bool>

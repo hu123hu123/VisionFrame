@@ -17,7 +17,7 @@ namespace Ui {
 class PointCloudView;
 }
 
-// 3D 点云显示面板：点云画布（右键单击打开显示设置弹窗）+ 底部点数摘要。
+// 3D 点云显示面板：点云画布（右键单击弹出菜单：显示设置 / 重置视角 / 标准视图）+ 底部点数摘要。
 // 顶部不再放显示设置控件；布局在 PointCloudView.ui（Qt Designer），画布为 VTK 后端 VtkCloudView。
 class FRAMEIMAGEVIEW_API PointCloudView : public QWidget
 {
@@ -48,4 +48,7 @@ private:
 
     Ui::PointCloudView*      ui{ nullptr };
     PointCloudDisplayDialog* m_settingsDlg{ nullptr };
+
+private slots:
+    void showContextMenu(const QPoint& globalPos);
 };

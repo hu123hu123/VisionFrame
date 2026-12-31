@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include <QMenu>
 #include <QScreen>
 
 PointCloudView::PointCloudView(QWidget* parent)
@@ -13,8 +14,8 @@ PointCloudView::PointCloudView(QWidget* parent)
 {
     ui->setupUi(this);
 
-    connect(ui->m_canvas, &VtkCloudView::displaySettingsRequested,
-            this, &PointCloudView::openDisplaySettings);
+    connect(ui->m_canvas, &VtkCloudView::contextMenuRequested,
+            this, &PointCloudView::showContextMenu);
 
     updateStats();
 }
@@ -24,6 +25,29 @@ PointCloudView::~PointCloudView()
     if (m_settingsDlg)
         delete m_settingsDlg;
     delete ui;
+}
+
+void PointCloudView::showContextMenu(const QPoint& globalPos)
+{
+    VtkCloudView* canvas = ui->m_canvas;
+
+    QMenu menu(this);
+    connect(menu.addAction(QString::fromUtf8("点云显示设置…")), &QAction::triggered,
+            this, [this, globalPos]() { openDisplaySettings(globalPos); });
+    connect(menu.addAction(QString::fromUtf8("重置视角")), &QAction::triggered,
+            canvas, &VtkCloudView::resetView);
+    menu.addSeparator();
+
+    // setViewAxis 的 axis 语义：0/1/2 = 相机在 +X/+Y/+Z 一侧朝点云中心看（见 VtkCloudView::setViewAxis）
+    QMenu* viewMenu = menu.addMenu(QString::fromUtf8("标准视图"));
+    connect(viewMenu->addAction(QString::fromUtf8("从 +X 看")), &QAction::triggered,
+            canvas, [canvas]() { canvas->setViewAxis(0); });
+    connect(viewMenu->addAction(QString::fromUtf8("从 +Y 看")), &QAction::triggered,
+            canvas, [canvas]() { canvas->setViewAxis(1); });
+    connect(viewMenu->addAction(QString::fromUtf8("从 +Z 看（俯视）")), &QAction::triggered,
+            canvas, [canvas]() { canvas->setViewAxis(2); });
+
+    menu.exec(globalPos);
 }
 
 void PointCloudView::openDisplaySettings(const QPoint& globalPos)

@@ -23,6 +23,7 @@
 #include <vtkLookupTable.h>
 #include <vtkNew.h>
 #include <vtkOrientationMarkerWidget.h>
+#include <vtkOutputWindow.h>
 #include <vtkPoints.h>
 #include <vtkPointData.h>
 #include <vtkPolyData.h>
@@ -37,10 +38,45 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <vector>
 
 namespace {
+
+// VTK 在 Windows 默认装 vtkWin32OutputWindow：每条 vtkWarningMacro 都往独立窗口里刷，
+// 用户手测时看到的就是满屏重复告警的弹窗。换成只写 stderr 的实现（不弹窗、不弹 QMessageBox）。
+class StderrOutputWindow : public vtkOutputWindow
+{
+public:
+    static StderrOutputWindow* New() { return new StderrOutputWindow(); }
+    vtkTypeMacro(StderrOutputWindow, vtkOutputWindow);
+
+    void DisplayText(const char* t) override { toStderr(t); }
+    void DisplayErrorText(const char* t) override { toStderr(t); }
+    void DisplayWarningText(const char* t) override { toStderr(t); }
+    void DisplayGenericWarningText(const char* t) override { toStderr(t); }
+    void DisplayDebugText(const char*) override {}
+
+private:
+    static void toStderr(const char* t)
+    {
+        if (t)
+            std::fprintf(stderr, "%s", t);
+    }
+};
+
+void installOutputWindow()
+{
+    // 函数内静态：多视图共用、只装一次（C++11 起初始化线程安全）。
+    // SetInstance 内部会 Register，局部引用释放后仍由 VTK 单例持有，无须另外保活。
+    static const bool done = [] {
+        vtkSmartPointer<StderrOutputWindow> ow = vtkSmartPointer<StderrOutputWindow>::New();
+        vtkOutputWindow::SetInstance(ow);
+        return true;
+    }();
+    Q_UNUSED(done);
+}
 
 // 与旧 PointCloudCanvas / 显示设置弹窗一致的 Jet 高度色带
 void jetColor(double t, double& r, double& g, double& b)
@@ -334,6 +370,7 @@ VtkCloudView::VtkCloudView(QWidget* parent)
     , m_impl(new Impl)
 {
     m_impl->owner = this;
+    installOutputWindow(); // 必须早于任何 VTK 调用，否则仍会走默认弹窗
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(0, 0, 0, 0);
     m_impl->widget = new QVTKOpenGLNativeWidget(this);
@@ -602,7 +639,17 @@ void VtkCloudView::rebuildCloud(FPointCloudPtr cloud, bool resetCamera)
     {
         m_impl->cloudActor->SetVisibility(1);
         m_impl->surfaceActor->SetVisibility(m_impl->surfaceValid ? 1 : 0);
-        m_impl->renderer->GetActiveCamera()->SetViewUp(0, 0, 1);
+        // 视线与 view-up 平行时 vtkRenderer::ResetCamera 会重设 up 并刷告警（俯视/默认相机都会命中），
+        // 所以按当前视线方向挑一个不平行的 up；视线方向本身保留，只重设缩放。
+        auto* cam = m_impl->renderer->GetActiveCamera();
+        double dir[3];
+        cam->GetDirectionOfProjection(dir);
+        const double len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+        const double dz = len > 1e-12 ? std::fabs(dir[2]) / len : 0.0;
+        if (dz > 0.999)
+            cam->SetViewUp(0, 1, 0);
+        else
+            cam->SetViewUp(0, 0, 1);
         m_impl->renderer->ResetCamera();
         m_impl->renderer->ResetCameraClippingRange();
     }
@@ -1216,9 +1263,9 @@ bool VtkCloudView::eventFilter(QObject* watched, QEvent* event)
         auto* me = static_cast<QMouseEvent*>(event);
         if (me->button() == Qt::RightButton)
         {
-            // 右键单击（未拖动）请求显示设置；右键拖动交给轨迹球缩放
+            // 右键单击（未拖动）请求上下文菜单；右键拖动交给轨迹球缩放
             if (!m_rightMoved)
-                emit displaySettingsRequested(mapToGlobal(me->pos()));
+                emit contextMenuRequested(mapToGlobal(me->pos()));
             return false;
         }
         if (me->button() == Qt::LeftButton && m_impl->dragKind != 0)

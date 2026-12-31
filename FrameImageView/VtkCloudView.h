@@ -118,7 +118,8 @@ public:
 signals:
     void shape3DSelected(int index);
     void shape3DEdited(int index);
-    void displaySettingsRequested(const QPoint& globalPos);
+    // 右键单击（未拖动）在 globalPos 处请求上下文菜单，菜单内容由宿主装配
+    void contextMenuRequested(const QPoint& globalPos);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
