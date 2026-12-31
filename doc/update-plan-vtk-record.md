@@ -245,12 +245,12 @@ ui: {
   - 运行后显示自动刷新，旧记录可回看（LastRun 保留）。
 
 ### 阶段 3：VTK 3D 视窗替换（6~9 人日）
-- 接入 `find_package(VTK)`；新增 `VtkCloudView`，`PointCloudView` 切到 VTK。
-- 点云/网格渲染、颜色模式、LOD/抽稀、不透明度、点大小；3D 图形（现有 8 类）渲染；标签。
-- 交互对齐 VP（旋转/平移/缩放/右键 Fit/Reset/点击坐标轴吸附/鼠标坐标）；相机与截图 API。
-- 拾取与 3D 框手柄；3D 卡尺/截面等后续工具所需的交互接口先留出。
-- 更新打包脚本（VTK DLL/plugins）。
-- 验收：示例 04/05/07/13 显示正常，旋转无渲染错乱；3D 图形可显示与拾取；截图/相机恢复可用；`FramePointTools.dll` 不新增 VTK 依赖；安装包可运行。
+- **接入（已完成 2026-12-31）**：
+  - 顶层 CMake 新增 `VF_WITH_VTK` / `VF_VTK_ROOT`（默认 `D:/VTK/install`），`find_package(VTK COMPONENTS ...)` 并创建 `vf::vtk` imported target；注意 PCLConfig 会把 `VTK_DIR` 缓存改指向 PCL 自带 VTK，必须 `FORCE` 覆盖；
+  - `FrameImageView` 私有链接 `vf::vtk` + 编译定义 `VF_VIEW_HAS_VTK`（算法/工具程序集不链接 VTK）；
+  - `VisionFrame` POST_BUILD 自动把 `${VF_VTK_ROOT}/bin/*.dll`（63 个）拷到 exe 同级（`App/`）；安装包 `VisionFrame.iss` 递归打包 `App`，VTK DLL 自动带入；
+  - Release 构建通过，示例 headless 正常。
+- 待做：新增 `VtkCloudView`，`PointCloudView` 切到 VTK；点云/网格渲染、颜色模式、LOD/抽稀、不透明度、点大小；3D 图形（现有 8 类）渲染；标签；交互对齐 VP（旋转/平移/缩放/右键 Fit/Reset/点击坐标轴吸附/鼠标坐标）；拾取与 3D 框手柄；截图与相机状态；替换后验收示例 04/05/07/13。
 
 ### 阶段 4：工程级 UI 布局（3~4 人日，依赖阶段 2/3）
 - 扩展 `ui` JSON：主窗口、多显示卡片（记录绑定、视图类型、图像缩放/平移、点云相机/显示偏好、结果开关）、列数。

@@ -200,6 +200,25 @@ if(VF_PCL_ENABLED AND WIN32)
     )
 endif()
 
+# 独立 VTK 运行期 DLL：FrameImageView 链接 VTK（OpenGL/Qt 后端），加载器在 main() 前解析，
+# 需拷贝到 exe 同级目录（App/）。算法插件不链接 VTK。
+if(VF_VTK_ENABLED AND WIN32)
+    file(GLOB _vf_vtk_runtime_dlls "${VF_VTK_ROOT}/bin/*.dll")
+    set(_vf_vtk_copy_cmds "")
+    foreach(_dll ${_vf_vtk_runtime_dlls})
+        get_filename_component(_dll_name "${_dll}" NAME)
+        list(APPEND _vf_vtk_copy_cmds
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${_dll}" "$<TARGET_FILE_DIR:VisionFrame>/${_dll_name}")
+    endforeach()
+    if(_vf_vtk_copy_cmds)
+        add_custom_command(TARGET VisionFrame POST_BUILD
+            ${_vf_vtk_copy_cmds}
+            COMMENT "Copy VTK runtime DLLs to exe directory"
+        )
+    endif()
+endif()
+
 # 示例工程直接维护在 App/Examples（不在源码树里另存一份），所以这里不做同步。
 # 注意：cmake 的 clean 不会删 App/Examples，但如果手工删了 App/ 需要从版本库恢复。
 

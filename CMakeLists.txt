@@ -211,6 +211,43 @@ if(VF_WITH_PCL)
 endif()
 
 # =============================================================================
+# 独立 VTK（3D 视窗渲染，可选外部依赖）
+#
+#   点云/深度图的 3D 显示与交互由 FrameImageView 的 VTK 后端承担；
+#   算法程序集（FramePointTools 等）不链接 VTK，PCL 自带的 3rdParty/VTK 不参与链接。
+#   Windows 使用独立安装的 VTK 9.3.x（开启 GUISupportQt，默认 D:/VTK/install，含 bin/ include/ lib/）；
+#   找不到就跳过 VTK 3D 后端，其余功能照常构建。
+# =============================================================================
+option(VF_WITH_VTK "集成独立 VTK（3D 视窗渲染）" ON)
+set(VF_VTK_ROOT "D:/VTK/install" CACHE PATH "VTK 安装根目录（含 bin/ include/ lib/）")
+
+set(VF_VTK_ENABLED OFF)
+if(VF_WITH_VTK)
+    # 注意：PCLConfig 会把 VTK_DIR 写进缓存指向 PCL 自带的 3rdParty/VTK（无 Qt 模块），
+    # 这里必须 FORCE 覆盖成独立安装的 VTK。
+    if(EXISTS "${VF_VTK_ROOT}/lib/cmake/vtk-9.3/vtk-config.cmake")
+        set(VTK_DIR "${VF_VTK_ROOT}/lib/cmake/vtk-9.3" CACHE PATH "VTKConfig.cmake 所在目录" FORCE)
+    endif()
+    find_package(VTK QUIET COMPONENTS
+        CommonCore CommonDataModel CommonExecutionModel CommonMath CommonTransforms CommonMisc CommonColor
+        FiltersCore FiltersGeneral FiltersSources FiltersGeometry FiltersExtraction FiltersModeling
+        InteractionStyle InteractionWidgets
+        RenderingCore RenderingOpenGL2 RenderingFreeType RenderingAnnotation RenderingContextOpenGL2
+        IOGeometry IOImage IOLegacy IOXML
+        GUISupportQt)
+    if(VTK_FOUND)
+        set(VF_VTK_ENABLED ON)
+        add_library(vf::vtk INTERFACE IMPORTED)
+        set_target_properties(vf::vtk PROPERTIES
+            INTERFACE_INCLUDE_DIRECTORIES "${VTK_INCLUDE_DIRS}"
+            INTERFACE_LINK_LIBRARIES "${VTK_LIBRARIES}")
+        message(STATUS "VTK: ${VTK_VERSION} (${VF_VTK_ROOT})")
+    else()
+        message(STATUS "VTK 未找到，跳过 VTK 3D 后端：${VF_VTK_ROOT}")
+    endif()
+endif()
+
+# =============================================================================
 # 公共目标：导出 Include/include 与 Include/lib 给上层构建使用
 # =============================================================================
 file(MAKE_DIRECTORY "${VF_INCLUDE_DIR}")
