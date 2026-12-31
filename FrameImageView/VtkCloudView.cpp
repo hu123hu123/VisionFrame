@@ -217,6 +217,16 @@ struct VtkCloudView::Impl
     float lastRadius{ 1.0f };
     QVector3D lastCenter{ 0, 0, 0 };
     bool hasBound{ false };
+
+    // 3D 图形交互状态
+    int     dragKind{ 0 };      // 0=无 1=手柄 2=图形体 3=旋转轴
+    int     dragShape{ -1 };
+    int     dragHandle{ -1 };
+    int     dragAxis{ -1 };
+    QVector3D dragPlanePoint;
+    QVector3D dragLastHit;
+    QPointF   rotCenterScreen;
+    double    lastRotAngle{ 0.0 };
 };
 
 VtkCloudView::DisplayPrefs& VtkCloudView::displayPrefs()
@@ -254,6 +264,7 @@ VtkCloudView::VtkCloudView(QWidget* parent)
     lay->setContentsMargins(0, 0, 0, 0);
     m_impl->widget = new QVTKOpenGLNativeWidget(this);
     lay->addWidget(m_impl->widget);
+    m_impl->widget->installEventFilter(this);
 
     const DisplayPrefs& p = displayPrefs();
     m_colorMode = p.colorMode;
@@ -816,6 +827,292 @@ void VtkCloudView::setCameraState(const CameraState& s)
     cam->SetViewAngle(s.viewAngle);
     m_impl->renderer->ResetCameraClippingRange();
     m_impl->renderWindow->Render();
+}
+
+bool VtkCloudView::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched != m_impl->widget)
+        return QWidget::eventFilter(watched, event);
+    if (!m_impl->renderer)
+        return QWidget::eventFilter(watched, event);
+
+    auto project = [this](const QVector3D& p, QPointF& out) -> bool {
+        m_impl->renderer->SetWorldPoint(p.x(), p.y(), p.z(), 1.0);
+        m_impl->renderer->WorldToDisplay();
+        double d[3];
+        m_impl->renderer->GetDisplayPoint(d);
+        const int* sz = m_impl->renderWindow->GetSize();
+        const int sh = (sz && sz[1] > 0) ? sz[1] : std::max(1, m_impl->widget->height());
+        out = QPointF(d[0], sh - 1 - d[1]);
+        return true;
+    };
+    auto viewDir = [this]() -> QVector3D {
+        double d[3];
+        m_impl->renderer->GetActiveCamera()->GetDirectionOfProjection(d);
+        return QVector3D(static_cast<float>(d[0]), static_cast<float>(d[1]), static_cast<float>(d[2])).normalized();
+    };
+    auto rayToPlane = [this](const QPointF& pos, const QVector3D& planePoint, const QVector3D& planeNormal, QVector3D& out) -> bool {
+        const int* sz = m_impl->renderWindow->GetSize();
+        const double h = (sz && sz[1] > 0) ? sz[1] - 1.0 : std::max(1, m_impl->widget->height()) - 1.0;
+        auto worldAt = [&](double z, QVector3D& w) {
+            m_impl->renderer->SetDisplayPoint(pos.x(), h - pos.y(), z);
+            m_impl->renderer->DisplayToWorld();
+            double ww[4];
+            m_impl->renderer->GetWorldPoint(ww);
+            if (std::fabs(ww[3]) < 1e-12)
+                return false;
+            w = QVector3D(static_cast<float>(ww[0] / ww[3]), static_cast<float>(ww[1] / ww[3]), static_cast<float>(ww[2] / ww[3]));
+            return true;
+        };
+        QVector3D a, b;
+        if (!worldAt(0.0, a) || !worldAt(1.0, b))
+            return false;
+        const QVector3D ray = b - a;
+        const float den = QVector3D::dotProduct(planeNormal, ray);
+        if (std::fabs(den) < 1e-9f)
+            return false;
+        const float t = QVector3D::dotProduct(planeNormal, planePoint - a) / den;
+        out = a + ray * t;
+        return true;
+    };
+    auto distToSeg = [](const QPointF& p, const QPointF& a, const QPointF& b) -> double {
+        const QPointF ab = b - a;
+        const double l2 = ab.x() * ab.x() + ab.y() * ab.y();
+        if (l2 < 1e-9)
+            return std::hypot(p.x() - a.x(), p.y() - a.y());
+        double t = ((p.x() - a.x()) * ab.x() + (p.y() - a.y()) * ab.y()) / l2;
+        t = std::clamp(t, 0.0, 1.0);
+        const double x = a.x() + t * ab.x(), y = a.y() + t * ab.y();
+        return std::hypot(p.x() - x, p.y() - y);
+    };
+
+    if (event->type() == QEvent::MouseButtonPress)
+    {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() != Qt::LeftButton)
+            return false;
+        const QPointF pos = me->pos();
+        const QVector3D camDir = viewDir();
+
+        // 1) 旋转轴（仅选中的可编辑图形）
+        if (m_edit3D && m_sel3D >= 0 && m_sel3D < static_cast<int>(m_shapes3D.size()) && m_shapes3D[m_sel3D])
+        {
+            Frame3DGraphicBase* g = m_shapes3D[m_sel3D];
+            double center[3], axes[9];
+            if (g->rotationFrame(center, axes))
+            {
+                const QVector3D c(static_cast<float>(center[0]), static_cast<float>(center[1]), static_cast<float>(center[2]));
+                QPointF cs;
+                if (project(c, cs))
+                {
+                    const float len = std::max(0.02f, m_impl->lastRadius * 0.35f);
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        const QVector3D tip = c + QVector3D(static_cast<float>(axes[i * 3]), static_cast<float>(axes[i * 3 + 1]), static_cast<float>(axes[i * 3 + 2])) * len;
+                        QPointF ts;
+                        project(tip, ts);
+                        if (distToSeg(pos, cs, ts) <= 8.0)
+                        {
+                            m_impl->dragKind = 3;
+                            m_impl->dragShape = m_sel3D;
+                            m_impl->dragAxis = i;
+                            m_impl->rotCenterScreen = cs;
+                            m_impl->lastRotAngle = std::atan2(pos.y() - cs.y(), pos.x() - cs.x());
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2) 手柄（可编辑图形）
+        int hitShape = -1, hitHandle = -1;
+        double best = 11.0;
+        if (m_edit3D)
+        {
+            for (int i = 0; i < static_cast<int>(m_shapes3D.size()); ++i)
+            {
+                Frame3DGraphicBase* g = m_shapes3D[i];
+                if (!g || !g->visible)
+                    continue;
+                const auto h = g->handles();
+                for (int k = 0; k + 2 < static_cast<int>(h.size()); k += 3)
+                {
+                    QPointF sp;
+                    project(QVector3D(static_cast<float>(h[k]), static_cast<float>(h[k + 1]), static_cast<float>(h[k + 2])), sp);
+                    const double d = std::hypot(pos.x() - sp.x(), pos.y() - sp.y());
+                    if (d < best)
+                    {
+                        best = d;
+                        hitShape = i;
+                        hitHandle = k / 3;
+                    }
+                }
+            }
+        }
+        if (hitShape >= 0 && hitHandle >= 0)
+        {
+            Frame3DGraphicBase* g = m_shapes3D[hitShape];
+            const auto h = g->handles();
+            const QVector3D hp(static_cast<float>(h[hitHandle * 3]), static_cast<float>(h[hitHandle * 3 + 1]), static_cast<float>(h[hitHandle * 3 + 2]));
+            m_sel3D = hitShape;
+            for (int i = 0; i < static_cast<int>(m_shapes3D.size()); ++i)
+                if (m_shapes3D[i])
+                    m_shapes3D[i]->selected = (i == m_sel3D);
+            m_impl->dragKind = 1;
+            m_impl->dragShape = hitShape;
+            m_impl->dragHandle = hitHandle;
+            m_impl->dragPlanePoint = hp;
+            m_impl->dragLastHit = hp;
+            rebuildShapes3D();
+            emit shape3DSelected(m_sel3D);
+            return true;
+        }
+
+        // 3) 图形体（投影包围框判定）
+        int bodyIdx = -1;
+        if (m_edit3D)
+        {
+            for (int i = static_cast<int>(m_shapes3D.size()) - 1; i >= 0; --i)
+            {
+                Frame3DGraphicBase* g = m_shapes3D[i];
+                if (!g || !g->visible)
+                    continue;
+                const auto h = g->handles();
+                if (h.size() < 3)
+                    continue;
+                double xmin = 1e300, xmax = -1e300, ymin = 1e300, ymax = -1e300;
+                for (int k = 0; k + 2 < static_cast<int>(h.size()); k += 3)
+                {
+                    QPointF sp;
+                    project(QVector3D(static_cast<float>(h[k]), static_cast<float>(h[k + 1]), static_cast<float>(h[k + 2])), sp);
+                    xmin = std::min<double>(xmin, sp.x()); xmax = std::max<double>(xmax, sp.x());
+                    ymin = std::min<double>(ymin, sp.y()); ymax = std::max<double>(ymax, sp.y());
+                }
+                if (pos.x() >= xmin - 4 && pos.x() <= xmax + 4 && pos.y() >= ymin - 4 && pos.y() <= ymax + 4)
+                {
+                    bodyIdx = i;
+                    break;
+                }
+            }
+        }
+        if (bodyIdx >= 0)
+        {
+            Frame3DGraphicBase* g = m_shapes3D[bodyIdx];
+            QVector3D center(0, 0, 0);
+            const auto h = g->handles();
+            int cnt = 0;
+            for (int k = 0; k + 2 < static_cast<int>(h.size()); k += 3)
+            {
+                center += QVector3D(static_cast<float>(h[k]), static_cast<float>(h[k + 1]), static_cast<float>(h[k + 2]));
+                ++cnt;
+            }
+            if (cnt > 0)
+                center /= static_cast<float>(cnt);
+            QVector3D hit;
+            rayToPlane(pos, center, camDir, hit);
+            m_sel3D = bodyIdx;
+            for (int i = 0; i < static_cast<int>(m_shapes3D.size()); ++i)
+                if (m_shapes3D[i])
+                    m_shapes3D[i]->selected = (i == m_sel3D);
+            m_impl->dragKind = 2;
+            m_impl->dragShape = bodyIdx;
+            m_impl->dragPlanePoint = hit;
+            m_impl->dragLastHit = hit;
+            rebuildShapes3D();
+            emit shape3DSelected(m_sel3D);
+            return true;
+        }
+
+        // 空白点击：取消选中，但事件放行给轨迹球旋转
+        if (m_sel3D >= 0)
+        {
+            m_sel3D = -1;
+            for (Frame3DGraphicBase* g : m_shapes3D)
+                if (g)
+                    g->selected = false;
+            rebuildShapes3D();
+            emit shape3DSelected(-1);
+        }
+        return false;
+    }
+
+    if (event->type() == QEvent::MouseMove)
+    {
+        if (m_impl->dragKind == 0)
+            return false;
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (m_impl->dragShape < 0 || m_impl->dragShape >= static_cast<int>(m_shapes3D.size()))
+            return true;
+        Frame3DGraphicBase* g = m_shapes3D[m_impl->dragShape];
+        if (!g)
+            return true;
+        const QPointF pos = me->pos();
+        bool changed = false;
+        if (m_impl->dragKind == 1)
+        {
+            QVector3D hit;
+            if (rayToPlane(pos, m_impl->dragPlanePoint, viewDir(), hit))
+            {
+                const QVector3D delta = hit - m_impl->dragLastHit;
+                m_impl->dragLastHit = hit;
+                auto h = g->handles();
+                if (m_impl->dragHandle >= 0 && (m_impl->dragHandle * 3 + 2) < static_cast<int>(h.size()))
+                {
+                    const QVector3D np = QVector3D(static_cast<float>(h[m_impl->dragHandle * 3]),
+                                                   static_cast<float>(h[m_impl->dragHandle * 3 + 1]),
+                                                   static_cast<float>(h[m_impl->dragHandle * 3 + 2])) + delta;
+                    g->moveHandle(m_impl->dragHandle, np.x(), np.y(), np.z());
+                    changed = true;
+                }
+            }
+        }
+        else if (m_impl->dragKind == 2)
+        {
+            QVector3D hit;
+            if (rayToPlane(pos, m_impl->dragPlanePoint, viewDir(), hit))
+            {
+                const QVector3D delta = hit - m_impl->dragLastHit;
+                m_impl->dragLastHit = hit;
+                g->translate(delta.x(), delta.y(), delta.z());
+                changed = true;
+            }
+        }
+        else if (m_impl->dragKind == 3)
+        {
+            const double ang = std::atan2(pos.y() - m_impl->rotCenterScreen.y(), pos.x() - m_impl->rotCenterScreen.x());
+            double dDeg = (ang - m_impl->lastRotAngle) * 180.0 / 3.14159265358979323846;
+            if (dDeg > 180.0) dDeg -= 360.0;
+            if (dDeg < -180.0) dDeg += 360.0;
+            m_impl->lastRotAngle = ang;
+            if (std::fabs(dDeg) > 1e-6)
+            {
+                g->rotateAboutAxis(m_impl->dragAxis, dDeg);
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            rebuildShapes3D();
+            emit shape3DEdited(m_impl->dragShape);
+        }
+        return true;
+    }
+
+    if (event->type() == QEvent::MouseButtonRelease)
+    {
+        auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() == Qt::LeftButton && m_impl->dragKind != 0)
+        {
+            m_impl->dragKind = 0;
+            m_impl->dragShape = -1;
+            m_impl->dragHandle = -1;
+            m_impl->dragAxis = -1;
+            return true;
+        }
+        return false;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void VtkCloudView::mousePressEvent(QMouseEvent* e)
