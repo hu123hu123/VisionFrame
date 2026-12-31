@@ -11,6 +11,8 @@ add_library(FrameToolRegistry SHARED
     ToolEditorHost.cpp  ToolEditorHost.h
     # 终端操作单一入口（终端模型 v2）：校验 + 委托宿主 store，仅用 std
     TerminalOps.cpp  TerminalOps.h
+    # Record 体系数据层（批次 C）：记录快照 + 监听回调，仅用 std（零 Qt 信号）
+    RecordStore.cpp  RecordStore.h
 )
 
 target_compile_definitions(FrameToolRegistry PRIVATE FRAMETOOLREGISTRY_EXPORTS)

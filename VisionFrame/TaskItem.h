@@ -25,6 +25,35 @@
 // 跨线程数据传递：本任务队列 m_dataQueue 以任务名注册到 FrameDataQueueRegistry，
 // 上游任务的 FrameEnQueueTool 指定本任务名即可把数据投递过来；
 // 本任务的 FrameDeQueueTool 在 doTask() 中阻塞出队，作为线程启用条件。
+
+// ---- Record 体系（批次 C）：执行线程 → GUI 线程的记录快照 ----
+// RecordStore 只在 GUI 线程写；执行线程把本轮每个节点的输入/输出快照塞进加锁队列，
+// 由 VisionFrame::onHighlightTick（30ms）drain 后调 RecordStore::nodeRan(preview=false)。
+struct PendingRecordInput
+{
+	QString  name;        // 本节点输入终端名
+	QString  fromNodeId;  // 上游节点 id（空 = 无连线 / 容器外部喂入）
+	QString  fromPin;     // 上游终端名
+	int      type{ 0 };   // PinType
+	NodeData value;
+};
+
+struct PendingRecordOutput
+{
+	QString  name;
+	int      type{ 0 };   // PinType
+	NodeData value;
+	bool     byRef{ false }; // 工具声明 outputByReference(pin) == true
+};
+
+struct PendingNodeRecord
+{
+	QString nodeId;
+	QString title;        // 「块名.节点标题」（RecordStore 的 path 前缀）
+	std::vector<PendingRecordInput>  inputs;
+	std::vector<PendingRecordOutput> outputs;
+};
+
 class TaskItem : public QThread
 {
 	Q_OBJECT
@@ -82,6 +111,9 @@ public:
 
 	// 线程安全读取某节点最近输出（供图像显示）。
 	bool snapshotNodeOutputs(const QString& nodeId, std::map<std::string, NodeData>& out) const;
+
+	// 取走并清空「待写入 RecordStore 的节点记录快照」（GUI 线程调用；每节点只留最新一条）。
+	QHash<QString, PendingNodeRecord> takePendingRecords();
 
 	// ---- 执行数据与界面分离 ----
 	// 输出不再写进 GraphNodeData::outputs（那是界面在画的同一份数据），
@@ -149,6 +181,10 @@ private:
 	QHash<QString, NodeRunState>              m_nodeStates;    // 各节点运行态
 	QHash<FrameToolBase*, NodeRunState>       m_toolStates;    // 线性路径各工具运行态
 	std::atomic<int>                          m_frameIntervalMs{ 33 };
+
+	// 记录快照队列：执行线程写、GUI 线程 drain（各节点只留最新一条）
+	mutable QMutex                            m_recordMutex;
+	QHash<QString, PendingNodeRecord>         m_pendingRecords;
 };
 
 

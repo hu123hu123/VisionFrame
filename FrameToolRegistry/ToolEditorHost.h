@@ -120,6 +120,10 @@ public:
     // 终端页「值」列：取该终端当前记录的值文本（Record 未接入时返回空串）。
     virtual std::string recordValue(const std::string& /*idOrName*/) const { return std::string(); }
 
+    // 记录路径：块名.节点标题.终端名（RecordStore 的 path）。空 = 未知，
+    // 面板据此回落旧的 fetchInput/fetchOutput 取值逻辑。
+    virtual std::string recordPath(const std::string& /*pinName*/) const { return std::string(); }
+
     // 最近一次终端操作失败原因（供面板提示）。
     virtual std::string lastTerminalError() const { return std::string(); }
 

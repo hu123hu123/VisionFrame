@@ -13,6 +13,7 @@
 #include "Graph/NodeTerminals.h"   // NodeTerminalStore（终端操作落地）
 #include "Graph/PortConfig.h"      // isPortConfigEmpty / collectAllPorts
 #include "TerminalOps.h"           // TerminalOp / TerminalOps
+#include "RecordStore.h"           // 记录库（批次 C）
 #include "ToolFactory.h"
 #include "ToolEditorFactory.h"   // 参数界面注册表 + IFrameToolEditor 抽象（界面程序集提供实现）
 #include "Display/ImageDisplayWidget.h"
@@ -60,6 +61,14 @@ VisionFrame::VisionFrame(QWidget* parent)
     : QMainWindow(parent), ui(new Ui::VisionFrame)
 {
     ui->setupUi(this);
+
+    // Record 体系：载荷同一性判定补上 OpenCV 图像（cv::Mat 共享数据缓冲即同一对象）。
+    // RecordStore 本身不依赖 OpenCV，比较器由宿主注入。
+    RecordStore::instance().setPayloadIdentity([](const NodeData& data) -> const void* {
+        if (const auto* m = std::any_cast<cv::Mat>(&data))
+            return (m && !m->empty()) ? static_cast<const void*>(m->data) : nullptr;
+        return nullptr;
+    });
 
     // centralwidget 仅用于让 Designer 具备合法落点、稳定 dock 布局（规避点击 DockWidget 闪退），
     // 运行时移除，恢复纯停靠布局
@@ -1160,6 +1169,12 @@ void VisionFrame::onNodeEditRequested(const QString& nodeId)
             connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
             dlg.exec();
 
+            // 试运行记录：关闭/确定 → 提交为 LastRun；取消（Esc/关窗）→ 回滚到进入前快照
+            if (dlg.result() == QDialog::Accepted)
+                host.commitRecords();
+            else
+                host.restoreRecords();
+
             // 把编辑副本换成节点上的实例（原子替换，执行线程手上那份继续用到本轮结束）
             m_currentTask->replaceTool(nodeId, std::shared_ptr<FrameToolBase>(editCopy));
 
@@ -1271,9 +1286,65 @@ void VisionFrame::onHighlightTick()
         applyMode(!running);
     }
 
+    // Record 体系：把执行线程产出的记录快照 drain 进 RecordStore（只在 GUI 线程写库）
+    drainPendingRecords();
+
     if (!m_currentTask)
         return;
     m_editorScene->applyRunStates(m_currentTask->nodeRunStates());
+}
+
+void VisionFrame::drainPendingRecords()
+{
+    for (TaskItem* t : allTasks())
+    {
+        if (!t)
+            continue;
+        const QHash<QString, PendingNodeRecord> patches = t->takePendingRecords();
+        for (auto it = patches.constBegin(); it != patches.constEnd(); ++it)
+        {
+            const PendingNodeRecord& p = it.value();
+
+            std::vector<RecordInput> ins;
+            ins.reserve(p.inputs.size());
+            for (const PendingRecordInput& pi : p.inputs)
+            {
+                RecordInput ri;
+                ri.terminalId = pi.name.toStdString();
+                ri.name = pi.name.toStdString();
+                ri.type = static_cast<PinType>(pi.type);
+                ri.value = pi.value;
+                // 上游记录指针（不深拷）：按上游节点 id + 终端名在库里找
+                if (!pi.fromNodeId.isEmpty())
+                    ri.src = RecordStore::instance().terminalRecord(pi.fromNodeId.toStdString(),
+                                                                    pi.fromPin.toStdString());
+                ins.push_back(ri);
+            }
+
+            std::vector<RecordOutput> outs;
+            outs.reserve(p.outputs.size());
+            for (const PendingRecordOutput& po : p.outputs)
+            {
+                RecordOutput ro;
+                ro.name = po.name.toStdString();
+                ro.type = static_cast<PinType>(po.type);
+                ro.value = po.value;
+                outs.push_back(ro);
+            }
+
+            // 工具的 outputByReference：按本轮快照里的标记复现
+            const std::function<bool(const std::string&)> byRef =
+                [&p](const std::string& pin) -> bool {
+                    for (const PendingRecordOutput& po : p.outputs)
+                        if (po.byRef && po.name.toStdString() == pin)
+                            return true;
+                    return false;
+                };
+
+            RecordStore::instance().nodeRan(p.nodeId.toStdString(), p.title.toStdString(),
+                                            ins, outs, byRef, /*preview*/false);
+        }
+    }
 }
 
 void VisionFrame::onNewProject()
@@ -1281,6 +1352,7 @@ void VisionFrame::onNewProject()
     TaskController::instance().StopAllTasks();
     TaskController::instance().ClearAllTasks();
     applyMode(true);
+    RecordStore::instance().clear(); // 记录随工程切换整体清空
 
     addTaskInternal(uniqueTaskName(QStringLiteral("Block")));
     m_projectFilePath.clear();
@@ -1317,6 +1389,7 @@ bool VisionFrame::openProjectFile(const QString& path)
     TaskController::instance().StopAllTasks();
     applyMode(true);
     m_editorScene->setGraph(nullptr);
+    RecordStore::instance().clear(); // 记录随工程切换整体清空
 
     if (!ProjectConfig::instance().loadProject(path))
         return false;

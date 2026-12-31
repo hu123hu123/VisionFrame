@@ -128,6 +128,7 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 	struct NodeSnap
 	{
 		QString                        id;
+		QString                        title;    // 显示标题（记录 path 用）
 		std::shared_ptr<FrameToolBase> tool;
 		std::shared_ptr<TaskGraph>     subGraph;
 		PortConfig                     portConfig; // 容器终端过滤要用
@@ -139,7 +140,7 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 		QMutexLocker lock(&m_nodeMutex);
 
 		for (const GraphNodeData& n : graph.nodes)
-			nodes.push_back({ n.id, n.tool, n.subGraph, n.portConfig });
+			nodes.push_back({ n.id, n.title, n.tool, n.subGraph, n.portConfig });
 		edges = graph.edges;
 
 		QString cycle;
@@ -170,13 +171,30 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 		if (!node || (!node->tool && !node->subGraph))
 			continue;
 
+		// 终端类型查表（记录里要带 PinType，界面按类型过滤显示下拉）
+		GraphNodeData typeProbe; // 只读探查：不外传、不改图
+		typeProbe.id = node->id;
+		typeProbe.title = node->title;
+		typeProbe.tool = node->tool;
+		typeProbe.subGraph = node->subGraph;
+		typeProbe.portConfig = node->portConfig;
+		const std::vector<FTerminal> terms = nodeTerminals(typeProbe);
+		const auto typeOf = [&terms](bool isInput, const QString& pin) -> int {
+			for (const FTerminal& t : terms)
+				if (t.isInput == isInput && QString::fromStdString(t.name) == pin)
+					return static_cast<int>(t.type);
+			return static_cast<int>(PinType::Any);
+		};
+
 		// 1) 图内连线来的输入
 		std::map<std::string, NodeData> inputs;
+		std::vector<PendingRecordInput> patchInputs;
 		for (const auto& e : edges)
 		{
 			if (e.toNode != id)
 				continue;
 			NodeData value;
+			bool hasValue = false;
 			{
 				QMutexLocker lock(&m_outputMutex);
 				const auto nodeIt = m_nodeOutputs.constFind(e.fromNode);
@@ -186,8 +204,19 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 				if (pinIt == nodeIt->end())
 					continue;
 				value = pinIt->second;
+				hasValue = true;
 			}
-			inputs[e.toPin.toStdString()] = std::move(value);
+			if (!hasValue)
+				continue;
+			inputs[e.toPin.toStdString()] = value;
+
+			PendingRecordInput pi;
+			pi.name = e.toPin;
+			pi.fromNodeId = e.fromNode;
+			pi.fromPin = e.fromPin;
+			pi.type = typeOf(true, e.toPin);
+			pi.value = value;
+			patchInputs.push_back(pi);
 		}
 
 		// 2) 容器外部喂进来的输入（key = "nodeId.pinName"）
@@ -199,7 +228,14 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 				continue;
 			if (key.left(dot) != id)
 				continue;
-			inputs[key.mid(dot + 1).toStdString()] = it.value();
+			const QString pin = key.mid(dot + 1);
+			inputs[pin.toStdString()] = it.value();
+
+			PendingRecordInput pi;
+			pi.name = pin;
+			pi.type = typeOf(true, pin);
+			pi.value = it.value();
+			patchInputs.push_back(pi);
 		}
 
 		{
@@ -211,7 +247,6 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 		std::map<std::string, NodeData> outputs;
 		ToolResult r = ToolResult::ToolError;
 		const std::string name = node->subGraph ? std::string("ToolBlock") : node->tool->ToolName();
-
 		if (node->subGraph)
 		{
 			// ToolBlock：把对外输入按映射喂进子图，递归执行
@@ -249,6 +284,31 @@ ToolResult TaskItem::runGraph(TaskGraph& graph,
 		{
 			// 快照里已经持有一份 shared_ptr：界面替换实例后，这份仍然有效
 			r = node->tool ? node->tool->execute(inputs, outputs) : ToolResult::ToolError;
+		}
+
+		// 记录快照入队（成功才写：失败保留上一轮的好结果，界面不会闪空）
+		if (r == ToolResult::ToolOk)
+		{
+			PendingNodeRecord patch;
+			patch.nodeId = id;
+			const QString nodeTitle = node->title.isEmpty()
+				? (node->tool ? QString::fromStdString(node->tool->ToolName()) : id)
+				: node->title;
+			patch.title = m_taskName.isEmpty() ? nodeTitle
+			                                   : (m_taskName + QLatin1Char('.') + nodeTitle);
+			patch.inputs = std::move(patchInputs);
+			for (const auto& kv : outputs)
+			{
+				PendingRecordOutput po;
+				po.name = QString::fromStdString(kv.first);
+				po.type = typeOf(false, po.name);
+				po.value = kv.second;
+				po.byRef = (node->tool && !node->subGraph)
+					&& node->tool->outputByReference(kv.first);
+				patch.outputs.push_back(po);
+			}
+			QMutexLocker rlock(&m_recordMutex);
+			m_pendingRecords.insert(id, patch); // 每节点只留最新一条
 		}
 
 		{
@@ -396,6 +456,14 @@ bool TaskItem::snapshotNodeOutputs(const QString& nodeId, std::map<std::string, 
 		return false;
 	out = it.value();
 	return true;
+}
+
+QHash<QString, PendingNodeRecord> TaskItem::takePendingRecords()
+{
+	QMutexLocker lock(&m_recordMutex);
+	QHash<QString, PendingNodeRecord> out;
+	out.swap(m_pendingRecords);
+	return out;
 }
 
 int TaskItem::frameCounter() const

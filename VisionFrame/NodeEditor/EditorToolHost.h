@@ -55,7 +55,13 @@ public:
                      const std::string& description, std::string* idOut) override;
     bool removeTerminal(const std::string& idOrName) override;
     std::string recordValue(const std::string& idOrName) const override;
+    std::string recordPath(const std::string& pinName) const override;
     std::string lastTerminalError() const override { return m_terminalError; }
+
+    // ---- Record 体系（批次 C）----
+    // 试运行「确定」：把预览记录提交为 LastRun；「取消/关闭」：回滚到进入前快照。
+    void commitRecords();
+    void restoreRecords();
 
 private:
     // 按工具声明收集输入终端数据；complete 表示非 optional 终端是否都取到了值。
@@ -65,6 +71,12 @@ private:
     bool applyTerminalOp(const TerminalOp& op);
     // 终端集合变更后通知宿主（置 portsChanged + 两个回调）
     void notifyTerminalsChanged();
+
+    // 记录 path 前缀：块名.节点标题
+    QString recordPrefix() const;
+    // 把一次试运行的输入/输出写成预览记录（preview=true，可被 restore 回滚）
+    void writePreviewRecord(const std::map<std::string, NodeData>& inputs,
+                            const std::map<std::string, NodeData>& outputs);
 
     TaskItem*      m_task{ nullptr };
     QString        m_nodeId;

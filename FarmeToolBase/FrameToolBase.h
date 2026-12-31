@@ -124,6 +124,13 @@ public:
 	// 宿主在任务失败日志与参数面板里展示，便于定位问题；新工具可按需覆写。
 	virtual std::string LastError() const { return std::string(); }
 
+	// 记录契约（v9）：该输出终端是否「直接引用」某个输入（透传/统计类工具返回 true）。
+	// 返回 true 时，若输出的底层对象与某个输入是同一个（同一 cv::Mat 缓冲 /
+	// 同一 FPointCloudPtr / 同一 FPlane3DPtr），RecordStore 直接复用该输入的记录
+	// （输出记录与输入记录是同一个 FRecordPtr），避免为透传多存一份。
+	// 默认 false = 输出总是新建记录；不覆写不破坏任何现有工具。
+	virtual bool outputByReference(const std::string& pin) const { (void)pin; return false; }
+
 	// 外部 ROI 编辑契约：支持 ROI 编辑的工具返回 true 并经 out 带出当前值；
 	// 宿主（图像显示视图）拖拽 ROI 后经 setRoiRect 写回。默认不支持。
 	virtual bool getRoiRect(FRect* out) const { (void)out; return false; }

@@ -69,6 +69,8 @@ private:
     // 终端集合变更（TerminalOps 落地后回调）：重建节点引脚、清失效连线、刷新显示下拉。
     // 运行中只提示「停止后重建连线」，不动图结构。
     void onTerminalsChanged(const QString& nodeId);
+    // 把各 TaskItem 里待写入的记录快照 drain 进 RecordStore（GUI 线程，30ms 一次）
+    void drainPendingRecords();
 
     Ui::VisionFrame* ui{ nullptr };
     NodeEditorScene*  m_editorScene{ nullptr };
