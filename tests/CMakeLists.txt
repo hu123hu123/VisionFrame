@@ -27,6 +27,11 @@ add_executable(PortConfigTest PortConfigTest.cpp
 )
 target_include_directories(PortConfigTest PRIVATE "${CMAKE_SOURCE_DIR}/VisionFrame")
 target_link_libraries(PortConfigTest PRIVATE Qt5::Core FrameToolRegistry FarmeToolBase)
+# Qt5 头在 VS2022 STL 下用 stdext::checked_array_iterator，会刷 70 条 C4996 噪音；
+# 只在本测试目标内关掉这条告警，不动主程序工程的编译开关
+if(MSVC)
+    target_compile_definitions(PortConfigTest PRIVATE _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING)
+endif()
 set_target_properties(PortConfigTest PROPERTIES ${VF_TEST_OUT_DIRS})
 
 foreach(_dll IN ITEMS "$<TARGET_FILE:FarmeToolBase>" "$<TARGET_FILE:FrameToolRegistry>" "$<TARGET_FILE:Qt5::Core>")

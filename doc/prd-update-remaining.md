@@ -61,16 +61,16 @@
 - [ ] A6 透传工具输出记录与上游输入为同一指针；每节点只保留最新 LastRun
 - [ ] A7 两工程各自保存窗口数/列数/记录绑定/相机/显示偏好，来回切换与重启后保持
 - [ ] A8 无进程级静态显示偏好残留，切换工程后新画布取当前工程值
-- [ ] A9 21 个 3D 工具面板统一骨架并内嵌 VtkCloudView，记录下拉来自 RecordStore
-- [ ] A10 5 主工具参数/结果/记录键/图形键与 `vp-3d-api-reference.md` 逐项签核通过
-- [ ] A11 示例 07 位姿不回归；`NumberToFind>1` 输出 N 个唯一 ID 结果
+- [x] A9 21 个 3D 工具面板统一骨架并内嵌 VtkCloudView，记录下拉来自 RecordStore（批次 F 验收通过：四页签骨架 + 无 paintEvent + 下拉走 `RecordStore::find`）
+- [ ] A10 5 主工具参数/结果/记录键/图形键与 `vp-3d-api-reference.md` 逐项签核通过（**部分通过**：参数/结果/图形已对齐；记录键差异表见 `doc/update-plan-vtk-record.md` 阶段 5 进度节，改名随 P1-03 一批做）
+- [x] A11 示例 07 位姿不回归；`NumberToFind>1` 输出 N 个唯一 ID 结果（批次 F 验收通过；多实例独立工程 `Count=2`、ID 0/1 唯一、`Result1`=最高分）
 - [x] A12 训练/搜索区域、截面矩形、平面采样点在 3D 视窗拖动后写回参数并重算（2026-12-31 用户 GUI 手测通过）
-- [ ] A13 FRangeImage 单测（尺度/无效值/往返/未标定失败）通过；已有 PinType 取值不变
+- [x] A13 FRangeImage 单测（尺度/无效值/往返/未标定失败）通过；已有 PinType 取值不变（`RangeImageTest` 33 项 + 9 条 static_assert）
 - [ ] A14 深度图驱动 5 主工具结果与点云路径一致；点云输入路径回归通过
 - [ ] A15 空间树单测（合成/求逆/序列化）通过；默认树与现单空间等价
 - [ ] A16 深度图 2D/3D 显示正确（含对齐彩色、无效区）；裸 PNG 缺 sidecar 时要求填尺度
-- [ ] A17 全量 Release 构建 0 error；headless 05/06/07 不回归；算法/工具程序集无 Qt/VTK 依赖
-- [ ] A18 契约文档同步且版本一致（记录契约 + 终端通知 + RangeImage/UI 状态一次 bump）
+- [x] A17 全量 Release 构建 0 error；headless 05/06/07 不回归；算法/工具程序集无 Qt/VTK 依赖（clean-first 0 error；05/06/07/08/09 数值对 `App/Examples/README.md`；dumpbin 无 Qt5Gui/Widgets/vtk 泄漏）
+- [x] A18 契约文档同步且版本一致（记录契约 + 终端通知 + RangeImage/UI 状态一次 bump）（代码与文档同为 v9，`RangeImage.h`/`VtkCloudView.h` 等导出头与源一致）
 
 ## 5. 待确认问题（均有默认方案，未回复按默认执行）
 

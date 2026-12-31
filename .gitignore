@@ -388,3 +388,5 @@ FodyWeavers.xsd
 # Trae IDE workspace data
 .trae/
 .workbuddy/
+# VS Code 本地工作区配置（不入库）
+.vscode/
