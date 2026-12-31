@@ -102,7 +102,8 @@ struct FRangeImage
                                          : "深度图未标定（缺少 xScale/yScale），无法换算物理坐标");
 
         auto cloud = std::make_shared<FPointCloud>();
-        cloud->reserve(size());
+        // 只预留 xyz：FPointCloud::reserve() 会连带预留 rgb（3B/点），深度图多数像素可能是 NaN
+        cloud->xyz.reserve(size() * 3);
         for (int v = 0; v < height; ++v)
         {
             for (int u = 0; u < width; ++u)
@@ -156,8 +157,9 @@ struct FRangeImage
     // 点云 → 深度图：ScaleOffset 投影，无点像素为 NaN。
     void fromPointCloud(const FPointCloud& cloud, const Options& opt)
     {
-        depth.clear();
-        width = height = 0;
+        // 先整体复位：复用同一个对象时，旧图的量化信息/内参/帧元数据/外参不能残留
+        // （残留的 zScale/zOffset 会被 16 位导出误读成这帧的换算系数）。
+        *this = FRangeImage();
         model = ScaleOffset;
         xScale = opt.xScale;
         yScale = opt.yScale;
@@ -165,9 +167,30 @@ struct FRangeImage
         yOffset = opt.yOffset;
         invalidRaw = opt.invalidRaw;
         coordinateSpace = opt.coordinateSpace;
-        hasPose = false;
         if (xScale == 0.0 || yScale == 0.0 || cloud.empty())
             return;
+
+        // 投影到整数像素。两条硬约束（否则会 UB 或巨量分配）：
+        //   1) NaN/Inf 坐标不能进 std::lround（UB）——直接当无效点跳过；
+        //   2) 离群点（如 X=1e6 配 xScale=1e-4 → u≈1e10）不能当成宽高——整型会溢出，
+        //      且一旦用于 depth.assign 就是瞬间几 GB 分配。
+        constexpr long kMaxIndex  = 65535;                       // 单轴像素索引上限
+        constexpr long long kMaxPixels = 64ll * 1024 * 1024;     // 整图像素上限（≈256MB float）
+        auto project = [&](size_t i, long& u, long& v) -> bool
+        {
+            const double x = static_cast<double>(cloud.x(i));
+            const double y = static_cast<double>(cloud.y(i));
+            if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(static_cast<double>(cloud.z(i))))
+                return false;
+            const double fu = (x - xOffset) / xScale;
+            const double fv = (y - yOffset) / yScale;
+            if (!std::isfinite(fu) || !std::isfinite(fv) || fu < -0.5 || fv < -0.5
+                || fu > kMaxIndex + 0.5 || fv > kMaxIndex + 0.5)
+                return false;
+            u = std::lround(fu);
+            v = std::lround(fv);
+            return u >= 0 && v >= 0 && u <= kMaxIndex && v <= kMaxIndex;
+        };
 
         int w = opt.width, h = opt.height;
         if (w <= 0 || h <= 0)
@@ -175,15 +198,17 @@ struct FRangeImage
             w = h = 0;
             for (size_t i = 0; i < cloud.size(); ++i)
             {
-                const long u = std::lround((static_cast<double>(cloud.x(i)) - xOffset) / xScale);
-                const long v = std::lround((static_cast<double>(cloud.y(i)) - yOffset) / yScale);
-                if (u < 0 || v < 0)
+                long u = 0, v = 0;
+                if (!project(i, u, v))
                     continue;
                 w = std::max(w, static_cast<int>(u) + 1);
                 h = std::max(h, static_cast<int>(v) + 1);
             }
         }
-        if (w <= 0 || h <= 0)
+        // 尺寸非法/越界一律输出空图（签名是 void，调用方按 empty() 判定）；
+        // 宁可不产图，也不能拿一个失控尺寸去分配内存。
+        if (w <= 0 || h <= 0 || w > kMaxIndex + 1 || h > kMaxIndex + 1
+            || static_cast<long long>(w) * h > kMaxPixels)
             return;
 
         width = w;
@@ -200,9 +225,8 @@ struct FRangeImage
 
         for (size_t i = 0; i < cloud.size(); ++i)
         {
-            const long u = std::lround((static_cast<double>(cloud.x(i)) - xOffset) / xScale);
-            const long v = std::lround((static_cast<double>(cloud.y(i)) - yOffset) / yScale);
-            if (u < 0 || v < 0 || u >= width || v >= height)
+            long u = 0, v = 0;
+            if (!project(i, u, v) || u >= width || v >= height)
                 continue;
             const size_t idx = static_cast<size_t>(v) * width + static_cast<size_t>(u);
             const double z = static_cast<double>(cloud.z(i));

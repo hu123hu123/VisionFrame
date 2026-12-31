@@ -284,8 +284,10 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         m_lastError = "搜索区域形状无效（应为 0=WholeInput / 1=Box）";
         return ToolResult::ToolError;
     }
-    if (m_numberToFind < 1)
-        m_numberToFind = 1;
+    // 非法参数只在本次执行内兜底，不回写 m_numberToFind：就地改参数成员会被 SaveParamsToJson
+    // 静默落盘，且执行线程写参成员与界面线程存在并发读写。
+    const bool multiInstance = (m_numberToFind > 1);
+    const int  wantCount = std::max(1, std::min(m_numberToFind, kMaxInstances));
 
     try
     {
@@ -633,8 +635,6 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         // 取最佳位姿 → 按模板包围球半径×1.2 剔除已匹配区 → 复用 FPFH 缓存重跑粗/精配准，
         // 直到 N / 未达 acceptThreshold / timeoutMs；位姿差去重，上限 kMaxInstances。
         // NumberToFind==1 只跑一轮且源点集与旧实现完全一致（输出键也不变，示例 09 不回归）。
-        const int wantCount = std::max(1, std::min(m_numberToFind, kMaxInstances));
-
         // 模板包围球（全量模型点）：剔除已匹配区与位姿去重都以它为尺度
         double mc[3] = { 0.0, 0.0, 0.0 };
         for (size_t i = 0; i < tgtFull->size(); ++i)
@@ -686,7 +686,7 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
                 // 后续实例必须达接受阈值（首个结果无论接受与否都要回报，与单实例时代一致）
                 if (!r.accepted)
                     break;
-                // 位姿几乎重合的视为同一实例（Tinv 的中心点位移 + 旋转角差）
+                // 位姿几乎重合的视为同一实例（pose 原点位移 + 姿态角差）
                 bool dup = false;
                 for (const Instance& f : found)
                 {
@@ -729,6 +729,14 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
             m_lastError = "配准未收敛（可减小 Granularity 或改用 RefineStartPose 重试）";
             return ToolResult::ToolError;
         }
+        // 多实例按迭代顺序累积，后续实例的 score 可能高于首个 → 输出前按 score 降序排列（只在前者
+        // 严格更小时交换，同分保持发现顺序），保证 ID/Score/... 与 Result1 都是最高分实例
+        // （去重已在上面的循环里完成，排序不影响去重）。
+        // 手写插入排序而不是 std::stable_sort：Instance 含 Eigen 固定尺寸成员，STL 排序内部会为
+        // 元素建临时缓冲，MSVC 在 aligned_storage 扩展对齐上直接静态断言失败；N≤8 手写更快也更稳。
+        for (size_t i = 1; i < found.size(); ++i)
+            for (size_t j = i; j > 0 && found[j].score > found[j - 1].score; --j)
+                std::swap(found[j], found[j - 1]);
         const Instance& best = found.front();
 
         // ---- 6) 结果图形（按最佳实例）：边界框 + 位姿轴 + 位姿标签 ----
@@ -797,7 +805,7 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         out["Rz"] = best.rzDeg;
         out["Accepted"] = best.accepted;
 
-        if (m_numberToFind > 1)
+        if (multiInstance)
         {
             out["Count"] = static_cast<int>(found.size());
             for (size_t i = 0; i < found.size(); ++i)

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 namespace
@@ -192,6 +193,95 @@ int main()
             check(near(cloud->y(0), (0.0 - 2.0) * 4.0 / 200.0, 1e-5), "Y=(v-cy)*Z/fy",
                   std::to_string(cloud->y(0)));
             check(near(cloud->z(0), 4.0, 1e-6), "Z=depth", std::to_string(cloud->z(0)));
+        }
+    }
+
+
+    // ---- 6) fromPointCloud 自动推导宽高分支 ----
+    std::printf("[6] 自动推导宽高\n");
+    {
+        auto src = std::make_shared<FPointCloud>();
+        src->pushPoint(0.0f, 0.0f, 0.2f);
+        src->pushPoint(0.03f, 0.02f, 0.3f);   // u=3 (xScale=0.01), v=2 (yScale=0.01)
+        FRangeImage::Options opt;             // width/height 保持 0 → 自动推导
+        opt.xScale = 0.01;
+        opt.yScale = 0.01;
+        FRangeImage img;
+        img.fromPointCloud(*src, opt);
+        check(img.width == 4 && img.height == 3, "按投影上界推出 4x3",
+              std::to_string(img.width) + "x" + std::to_string(img.height));
+        check(near(img.at(3, 2), 0.3, 1e-6) && near(img.at(0, 0), 0.2, 1e-6), "两端像素值正确");
+        check(!img.validPixel(1, 0), "中间空像素为 NaN");
+        FPointCloudPtr back;
+        std::string why;
+        check(img.toPointCloud(&back, &why) && back && back->size() == 2, "自动推导图可转回点云", why);
+    }
+
+    // ---- 7) 离群点 / NaN 坐标不得撑爆宽高（回归：整型溢出与巨量分配）----
+    std::printf("[7] 离群点与 NaN 坐标保护\n");
+    {
+        auto src = std::make_shared<FPointCloud>();
+        src->pushPoint(1.0f, 1.0f, 0.5f);                                        // 正常点
+        src->pushPoint(1.0e6f, 1.0e6f, 0.5f);                                    // 离群点：u≈1e8
+        src->pushPoint(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.5f);     // NaN 坐标
+        src->pushPoint(0.0f, std::numeric_limits<float>::infinity(), 0.5f);       // Inf 坐标
+        src->pushPoint(0.01f, 0.0f, std::numeric_limits<float>::quiet_NaN());     // NaN 深度
+        FRangeImage::Options opt;
+        opt.xScale = 0.01;
+        opt.yScale = 0.01;
+        FRangeImage img;
+        img.fromPointCloud(*src, opt);
+        check(img.width == 101 && img.height == 101, "宽高只由正常点决定（101x101）",
+              std::to_string(img.width) + "x" + std::to_string(img.height));
+        check(near(img.at(100, 100), 0.5, 1e-6), "正常点仍落在 (100,100)");
+
+        // 显式给一个越界尺寸：必须输出空图而不是硬分配
+        FRangeImage::Options big;
+        big.width = 100000;
+        big.height = 100000;
+        big.xScale = 0.01;
+        big.yScale = 0.01;
+        FRangeImage bad;
+        bad.fromPointCloud(*src, big);
+        check(bad.empty(), "尺寸越界时输出空图", std::to_string(bad.width) + "x" + std::to_string(bad.height));
+
+        // 复用同一个对象：上一帧的量化信息/内参必须被清掉
+        FRangeImage reused;
+        reused.zScale = 0.5;
+        reused.zOffset = 1.0;
+        reused.fx = 123.0;
+        reused.timestamp = 42.0;
+        reused.encoder = 7;
+        reused.hasPose = true;
+        reused.fromPointCloud(*src, opt);
+        check(reused.zScale == 0.0 && reused.zOffset == 0.0 && reused.fx == 0.0
+              && reused.timestamp == 0.0 && reused.encoder == 0 && !reused.hasPose,
+              "复用对象时旧元数据被复位");
+    }
+
+    // ---- 8) hasPose 外参（R=I、t=平移）：整幅深度图平移 ----
+    std::printf("[8] hasPose 外参\n");
+    {
+        FRangeImage img;
+        img.width = 2;
+        img.height = 1;
+        img.xScale = 0.01;
+        img.yScale = 0.01;
+        img.depth = { 0.1f, 0.2f };
+        img.hasPose = true;
+        img.translation[0] = 0.5;
+        img.translation[1] = -0.25;
+        img.translation[2] = 1.0;
+        FPointCloudPtr cloud;
+        std::string why;
+        const bool ok = img.toPointCloud(&cloud, &why);
+        check(ok && cloud && cloud->size() == 2, "带外参仍能转点云", why);
+        if (ok && cloud && cloud->size() == 2)
+        {
+            check(near(cloud->x(0), 0.5, 1e-5) && near(cloud->y(0), -0.25, 1e-5)
+                  && near(cloud->z(0), 1.1, 1e-5), "X/Y/Z 叠加平移",
+                  std::to_string(cloud->x(0)) + "," + std::to_string(cloud->y(0)) + ","
+                      + std::to_string(cloud->z(0)));
         }
     }
 
