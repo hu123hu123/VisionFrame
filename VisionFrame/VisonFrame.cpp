@@ -669,6 +669,7 @@ QString pinTypeLabel(PinType t)
     case PinType::String: return QStringLiteral("String");
     case PinType::PointCloud: return QStringLiteral("PointCloud");
     case PinType::Plane:  return QStringLiteral("Plane");
+    case PinType::RangeImage: return QStringLiteral("RangeImage");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }

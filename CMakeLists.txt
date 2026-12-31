@@ -274,3 +274,9 @@ if(VF_PCL_ENABLED)
     add_subdirectory(FramePointToolsUI)
 endif()
 add_subdirectory(VisionFrame)
+
+# 纯数据层单元测试（独立控制台程序，不参与主程序打包）
+option(VF_BUILD_TESTS "构建轻量单元测试（tests/）" ON)
+if(VF_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

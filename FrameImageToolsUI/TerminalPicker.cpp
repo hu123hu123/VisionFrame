@@ -27,6 +27,7 @@ QColor typeColor(int type)
     case PinType::String: return QColor(0xe0, 0xa7, 0x00);
     case PinType::PointCloud: return QColor(0x9b, 0x59, 0xb6);
     case PinType::Plane:      return QColor(0x2f, 0x9e, 0x8f);
+    case PinType::RangeImage: return QColor(0xc9, 0x7a, 0x3d);
     case PinType::Any:
     default:              return QColor(0x99, 0x99, 0x99);
     }
@@ -43,6 +44,7 @@ QString typeLabel(int type)
     case PinType::String: return QStringLiteral("String");
     case PinType::PointCloud: return QStringLiteral("PointCloud");
     case PinType::Plane:  return QStringLiteral("Plane");
+    case PinType::RangeImage: return QStringLiteral("RangeImage");
     case PinType::Any:
     default:              return QStringLiteral("Any");
     }
@@ -52,6 +54,7 @@ QString typeLabel(int type)
 const int kTypeOrder[] = { static_cast<int>(PinType::Image),
                            static_cast<int>(PinType::PointCloud),
                            static_cast<int>(PinType::Plane),
+                           static_cast<int>(PinType::RangeImage),
                            static_cast<int>(PinType::Bool),
                            static_cast<int>(PinType::Int),
                            static_cast<int>(PinType::Double),

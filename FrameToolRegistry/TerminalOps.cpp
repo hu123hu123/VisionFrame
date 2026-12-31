@@ -66,7 +66,7 @@ bool TerminalOps::validIdentifier(const std::string& name)
 
 bool TerminalOps::validType(int type)
 {
-    return type >= static_cast<int>(PinType::Image) && type <= static_cast<int>(PinType::Plane);
+    return type >= static_cast<int>(PinType::Image) && type <= static_cast<int>(PinType::RangeImage);
 }
 
 std::string TerminalOps::typeName(int type)
@@ -81,6 +81,7 @@ std::string TerminalOps::typeName(int type)
     case PinType::Any:           return "Any";
     case PinType::PointCloud:    return "PointCloud";
     case PinType::Plane:         return "Plane";
+    case PinType::RangeImage:    return "RangeImage";
     default:                     return "Any";
     }
 }

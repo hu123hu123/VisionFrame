@@ -18,6 +18,7 @@ inline QColor pinColor(PinType t)
     case PinType::String: return QColor(0xe0a700); // 橙
     case PinType::PointCloud: return QColor(0x9b59b6); // 紫
     case PinType::Plane:  return QColor(0x2f9e8f); // 青绿
+    case PinType::RangeImage: return QColor(0xc97a3d); // 棕橙（深度图）
     case PinType::Any:    return QColor(0x999999); // 灰
     }
     return QColor(0x999999);

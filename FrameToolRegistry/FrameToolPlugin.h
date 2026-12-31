@@ -32,7 +32,12 @@
 // v7：工具图形契约（get2D/3DGraphicBase）与去 Qt 化：ToolFactory 改用 std::string；
 //     图形数据程序集 Frame2DGraphic / Frame3DGraphic（插件 DLL 需重编译）。
 // v8：PinType 新增 Plane（追加在末尾，载荷 FPlane3DPtr，见 Plane3D.h）；旧插件需重编译。
-#define VF_PLUGIN_API_VERSION 8
+// v9：PinType 新增 RangeImage（追加在末尾，载荷 FRangeImagePtr，见 RangeImage.h，对应
+//     VisionPro CogImage16Range）；FrameToolBase 新增 outputByReference()（记录契约：
+//     透传/统计类输出复用输入记录）；终端模型 v2（FTerminal 补 id/label/description/owner，
+//     PortConfig 改 hiddenIds/extraTerminals/labels，终端变更走 TerminalOps + terminalsChanged）。
+//     旧插件按 v8 编译缺 RangeImage 类型，升级后需重编译。
+#define VF_PLUGIN_API_VERSION 9
 
 // 插件侧导出函数指针类型（宿主经 GetProcAddress 获取）
 using VfPluginApiVersionFn = int (*)();

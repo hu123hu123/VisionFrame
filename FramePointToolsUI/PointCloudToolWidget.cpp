@@ -284,6 +284,7 @@ QString regPinTypeName(PinType t)
     case PinType::String:     return QStringLiteral("String");
     case PinType::PointCloud: return QStringLiteral("PointCloud");
     case PinType::Plane:  return QStringLiteral("Plane");
+    case PinType::RangeImage: return QStringLiteral("RangeImage");
     case PinType::Any:
     default:                  return QStringLiteral("Any");
     }
@@ -300,6 +301,7 @@ QColor regPinTypeColor(PinType t)
     case PinType::String:     return QColor(0xe0, 0xa7, 0x00);
     case PinType::PointCloud: return QColor(0x9b, 0x59, 0xb6);
     case PinType::Plane:      return QColor(0x2f, 0x9e, 0x8f);
+    case PinType::RangeImage: return QColor(0xc9, 0x7a, 0x3d);
     case PinType::Any:
     default:                  return QColor(0x99, 0x99, 0x99);
     }

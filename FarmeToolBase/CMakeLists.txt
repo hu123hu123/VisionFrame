@@ -9,6 +9,7 @@ add_library(FarmeToolBase SHARED
     framework.h
     FrameToolBase.h
     PointCloud.h
+    RangeImage.h
     Plane3D.h
     FJson.h
     GraphicProperty.h
@@ -45,6 +46,9 @@ add_custom_command(TARGET FarmeToolBase POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/PointCloud.h"
         "${VF_INCLUDE_DIR}/PointCloud.h"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/RangeImage.h"
+        "${VF_INCLUDE_DIR}/RangeImage.h"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/Plane3D.h"
         "${VF_INCLUDE_DIR}/Plane3D.h"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -53,5 +57,5 @@ add_custom_command(TARGET FarmeToolBase POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/GraphicProperty.h"
         "${VF_INCLUDE_DIR}/GraphicProperty.h"
-    COMMENT "Copy FrameToolBase.h / PointCloud.h / Plane3D.h / FJson.h / GraphicProperty.h -> Include/include"
+    COMMENT "Copy FrameToolBase.h / PointCloud.h / RangeImage.h / Plane3D.h / FJson.h / GraphicProperty.h -> Include/include"
 )

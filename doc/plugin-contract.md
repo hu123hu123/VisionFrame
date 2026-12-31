@@ -1,8 +1,26 @@
 # VisionFrame 工具插件契约文档
 
-> 版本：`VF_PLUGIN_API_VERSION = 8`
+> 版本：`VF_PLUGIN_API_VERSION = 9`
 > 本文档描述宿主（VisionFrame）与插件程序集之间的全部接口约定。
 > 实现新工具或新插件时，必须遵守本文档中的每一项契约。
+>
+> **v9 变更**（一次 bump，四项）：
+> 1. `PinType` 末尾新增 `RangeImage`（终端载荷 `FRangeImagePtr = std::shared_ptr<const FRangeImage>`，
+>    深度图定义见 `FarmeToolBase/RangeImage.h`，随 `Include/include` 发布，零 Qt/VTK/PCL/OpenCV 依赖，
+>    对应 VisionPro `CogImage16Range`）；旧类型整数值不变，v8 插件需重编译。
+> 2. **记录契约**：`FrameToolBase` 新增 `virtual bool outputByReference(const std::string& pin) const`
+>    （默认 `false` = 输出新建记录；透传/统计类工具返回 `true` 且输出载荷与某输入是同一底层对象时，
+>    `RecordStore` 复用该输入记录）。**不覆写不破坏任何现有工具**。
+> 3. **终端模型 v2**：`FTerminal` 在原字段之后追加 `id`(稳定键) / `label`(显示名) / `description` / `owner`
+>    （`"tool"`=工具声明，`"block"`=ToolBlock 用户终端）。工具声明的终端 `id == name`；
+>    连线/记录 path 仍按 `name` 引用，因此「改显示名只改 `label`」不断链。
+>    终端变更统一入口 `TerminalOps`（`FrameToolRegistry/TerminalOps.h`），宿主经
+>    `IToolEditorHost::{addTerminal,removeTerminal,renameTerminal,setTerminalVisible,setTerminalType,setTerminalValue}`
+>    改完回调 `terminalsChanged(nodeId)`。普通工具终端**只读**，只有 ToolBlock  `supportsUserTerminals()==true`。
+> 4. **工程 UI 状态 v2**：`.vfproj` 的 `ui` 节点升版为
+>    `{version:2, mainWindow, displays{columns,active,cards[]}, pointCloudDefaults, toolDialogs}`；
+>    显示偏好不再进程级静态共享，改为会话级 `UiPrefs`（随工程切换整体替换）。缺 `version`/`version:1` 的老工程
+>    一律落默认（1 窗 1 列、`displays` 忽略、`pointCloudDefaults` 由旧 `pointCloud` 读）。
 >
 > **v8 变更**：`PinType` 末尾新增 `Plane`（终端载荷 `FPlane3DPtr = std::shared_ptr<const FPlane3D>`，
 > 平面定义见 `FarmeToolBase/Plane3D.h`，随 `Include/include` 发布）；旧类型整数值不变，v7 插件需重编译。
@@ -217,6 +235,7 @@ VF_REGISTER_TOOL_EDITOR("ImageBlurTool", ImageBlurTool, ImageBlurToolWidget);
 | `ToolResult execute(const std::map<std::string,NodeData>& in, std::map<std::string,NodeData>& out)` | 回退到无参 `execute()` | 参与数据流的终端工具 |
 | `void setOwnerQueueName(const std::string&)` | 空 | 需感知所属任务队列的工具（如出队工具） |
 | `bool getRoiRect(FRect*) const` / `void setRoiRect(const FRect&)` | 不支持 | 在原图上框选 ROI 的工具（见第 8 节） |
+| `bool outputByReference(const std::string& pin) const` | `false`（输出新建记录） | 透传/统计类工具：输出直接引用某个输入时返回 `true`（见 5.2 记录契约） |
 | `std::string LastError() const` | 空串 | 失败时需要给出原因的工具；宿主任务失败日志会附带该文本（如 `PointCloudToolBase`） |
 
 > `FrameToolBase` 里**没有**任何 UI 相关成员：没有 `createWidget`，也没有 `createEditor`。
@@ -241,6 +260,9 @@ enum ToolResult {
 - 声明为 `PinType::Image` 的终端，`std::any` 内承载 `cv::Mat`。
 - 声明为 `PinType::PointCloud` 的终端，`std::any` 内承载 `FPointCloudPtr`（`std::shared_ptr<const FPointCloud>`，
   `xyz` 每点 3 个 float，可选 `rgb`）。算法侧（`FramePointTools`）在内部转成 PCL 点云计算，公开头不依赖 PCL。
+- 声明为 `PinType::RangeImage` 的终端，`std::any` 内承载 `FRangeImagePtr`（`std::shared_ptr<const FRangeImage>`，
+  见 `RangeImage.h`：`depth` 为 width×height 个 float、米、NaN=无效，含坐标模型/尺度与 `toPointCloud/fromPointCloud`）。
+  本轮只落数据结构与类型（工具/显示接入在后续批次）。
 
 示例（`ImageSaveTool::execute`）：
 
@@ -265,17 +287,23 @@ ToolResult ImageSaveTool::execute(const std::map<std::string, NodeData>& in,
 ## 5. 终端契约（FTerminal / PinType）
 
 ```cpp
-enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud, Plane };
+enum class PinType { Image, Bool, Int, Double, String, Any, PointCloud, Plane, RangeImage };
 
 struct FTerminal {
-    std::string name;
+    std::string id;            // 稳定键（v9）：工具声明的终端 id == name；ToolBlock 用户终端为 GUID
+    std::string name;          // 标识名（连线/记录 key，创建后不可改）
+    std::string label;         // 显示名（可改，空 = 用 name）
+    std::string description;   // 终端说明（终端页「描述」列）
     PinType     type = PinType::Any;
     bool        isInput = true;   // true=输入终端, false=输出终端
     bool        optional = false; // 输入终端是否可缺省
+    bool        visibleByDefault = true; // 是否默认显示在蓝图节点上（Always / Never）
+    std::string owner = "tool";   // "tool"（工具声明/容器推导，只读） | "block"（ToolBlock 用户自定义）
 };
 
 // PinType::PointCloud 终端载荷：FPointCloudPtr = std::shared_ptr<const FPointCloud>
 // PinType::Plane      终端载荷：FPlane3DPtr   = std::shared_ptr<const FPlane3D>（Plane3D.h：n·p + offset = 0）
+// PinType::RangeImage 终端载荷：FRangeImagePtr = std::shared_ptr<const FRangeImage>（RangeImage.h）
 ```
 
 连接规则（宿主 `TaskGraph::canConnect` 强制执行）：
@@ -284,7 +312,40 @@ struct FTerminal {
 2. 一个输入终端**最多一条入边**。
 3. 类型兼容：两侧类型相等，或任一侧为 `PinType::Any`。
 4. 不允许成环（拓扑排序校验）。
-5. `GetTerminals` 返回的终端名即工程文件中边（edges）的 `fromPin`/`toPin` 值，**发布后不可随意改名**。
+5. `GetTerminals` 返回的终端名即工程文件中边（edges）的 `fromPin`/`toPin` 值，**发布后不可随意改名**
+   （要改只能改 `label` 显示名，`name`/`id` 动了会断连线与记录 path）。
+6. 隐藏状态与显示名在 `.vfproj` 的 `portConfig` 里按 `id` 持久化
+   （`hiddenIds/extraTerminals/labels`，`v:2`）；老工程按 name→id 自动迁移，无需手工改文件。
+
+### 5.1 终端集合变更（v9）
+
+- 工具声明的终端集合是 `GetTerminals()` 的现算结果，**普通工具的终端只读**：
+  `ITerminalStore::supportsUserTerminals() == false`，`Add/Remove/SetType` 一律被 `TerminalOps::apply` 拒绝并给出原因。
+- 只有 ToolBlock 允许用户在节点上自定义输入/输出终端（`owner == "block"`），并 `binding` 到子图里的某个终端。
+- 宿主侧统一入口：`TerminalOps::apply(ITerminalStore&, TerminalOp, std::string* why)`
+  （`TerminalOpKind = Show/Hide/Rename/Add/Remove/SetType/SetValue/Reset`）。改完宿主回调
+  `terminalsChanged(nodeId)`，宿主据此重建节点引脚、清理失效连线、刷新显示下拉与记录关联列表。
+- **运行中**不做图结构变更，只提示「停止后重建连线」（宿主 `m_running` 分支）。
+
+### 5.2 记录契约（v9）
+
+一次运行/试运行的产出以「记录」暴露给界面（显示下拉、终端页值列、3D 面板结果页），
+数据层为 `RecordStore`（`FrameToolRegistry/RecordStore.h`，进程内会话单例，**只在 GUI 线程写**）：
+
+```cpp
+struct FRecord { std::string key, path; PinType type; RecordUsage usage;
+                 NodeData value; std::vector<FRecordPtr> children; uint64_t version; bool preview; };
+```
+
+- `path = 块名.节点标题.终端名`（节点根记录的 `path = 块名.节点标题`）；`key` 即终端名。
+- `usage`：`Current`（试运行预览）/ `LastRun`（上一次正式运行）/ `InputRef`（挂上游记录，不深拷）/
+  `OutputNew`（本节点新产出）/ `Diagnostic`（不参与显示下拉）。
+- 每节点只保留**最新一棵** LastRun 树（`version` 自增，界面据此去重），历史不累积。
+- 工具侧契约只有一条：`outputByReference(pin)`。返回 `true` 且输出载荷与某输入是同一底层对象
+  （同一 `cv::Mat` 缓冲 / 同一 `FPointCloudPtr` / 同一 `FPlane3DPtr`）时，输出记录与输入记录是同一个
+  `FRecordPtr`（别名 path 登记在 `FRecord::aliases`），不为透传多存一份。
+- 试运行：`EditorToolHost::runOnce()` 直接写 `preview=true` 记录；对话框确定 → `commit`（转 LastRun）；
+  取消/关闭 → `restore`（回滚到进入前的快照）。
 
 ---
 
@@ -568,6 +629,30 @@ virtual Frame2DGraphicBase* get2DResultGraphicBase(int index) const; // 只读�
 - **文件路径参数**（键名 `imagePath` / `savePath` / `path` / `templatePath` / `sourcePath` / `scriptPath` / `trainVisionDataPath`）：工程文件里存**相对软件目录**（`VisionFrame.exe` 所在目录）的写法，如 `Examples/images/a.png`、`Examples/out/b.png`；宿主在 `TaskGraph::fromJson` 里按软件目录拼成绝对路径后交给工具，`TaskGraph::toJson` 保存时再转回相对（不在软件目录下的绝对路径原样保留）。**工具本体只接收绝对路径，不做相对路径解析**；界面层统一用 `FrameToolRegistry/AppPath.h`（`vfpath::toAbsolute / toRelative`）。写文件工具可调 `FrameToolBase::ensureParentDir` 自动创建父目录。
 - `edges` 的 `fromPin`/`toPin` 与工具 `GetTerminals` 声明的终端名对应。
 - `version` 当前固定为 `1`。
+
+### 10.1 `ui` 节点（工程级 UI 布局，v2）
+
+工程文件可带一个 `ui` 节点（工具的算法参数不放这里，这里是「工程级界面状态」）：
+
+```json
+{
+  "version": 2,
+  "mainWindow": { "geometry": "<b64>", "state": "<b64>" },
+  "displays": { "columns": 2, "active": 0, "cards": [
+      { "recordPath": "Block.图像源.OutputImage", "kind": "image|cloud",
+        "camera": { "position": [x,y,z], "target": [x,y,z], "up": [0,0,1] },
+        "view":   { "zoom": 1.0, "panX": 0, "panY": 0 } } ] },
+  "pointCloudDefaults": { "colorMode": 2, "colorLow": 0, "colorHigh": 1, "displayMode": 0,
+                          "lodThreshold": 1.2, "pointSize": 2, "showResult3D": true },
+  "toolDialogs": { "<typeId>": { "w": 980, "h": 720, "x": 0, "y": 0 } }
+}
+```
+
+- `cards[].recordPath` 指向 `RecordStore` 的记录 path（与显示下拉是同一条记录、同一个 `FRecordPtr`）。
+- 显示偏好**不进进程级静态**：会话级 `UiPrefs`（随工程切换整体替换）持有 `pointCloudDefaults`，
+  新旧画布/设置弹窗都读写它。
+- `version` 缺省或为 `1` 的老工程一律落默认：`displays` 忽略（1 窗 1 列）、
+  `pointCloudDefaults` 由旧 `pointCloud` 字段读、窗口几何无则用默认。
 
 ---
 
