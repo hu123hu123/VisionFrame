@@ -1,8 +1,31 @@
 # VisionFrame 工具插件契约文档
 
-> 版本：`VF_PLUGIN_API_VERSION = 9`
+> 版本：`VF_PLUGIN_API_VERSION = 10`
 > 本文档描述宿主（VisionFrame）与插件程序集之间的全部接口约定。
 > 实现新工具或新插件时，必须遵守本文档中的每一项契约。
+>
+> **v10 变更**（P1-03：3D 工具改用深度图输入 + 终端/记录键对齐 VisionPro；类型表与 `FTerminal` 字段未变）：
+> 1. **5 主工具改为「双输入」**：`PointCloudPlaneFitTool` / `PointCloudHeightTool` / `PointCloudVolumeTool` /
+>    `PointCloudSectionTool` / `PointCloudRegistrationTool` 的 `Input`(PointCloud) 改名 `InputImage`
+>    （`RangeImage`，必填），并各自新增可选输入 `ColorImage`(Image，`optional=true, visibleByDefault=false`)。
+>    `RangeImage` 由此从「仅数据结构」升级为 **5 主工具的实际输入**（格式见 `doc/range-image-format.md`）。
+>    5 主工具另有可选输入 `InputCloud`(PointCloud，`optional=true, visibleByDefault=true`)，声明顺序固定
+>    `InputImage` → `InputCloud` → `ColorImage`；两路**互斥取值**：只能连一路，**同时连接按配置错误报 `ToolError`**
+>    （文案 `InputImage 与 InputCloud 同时连接，请只连接一路`，见 §4.2.1）。
+>    点云可直连 `InputCloud`（无栅格损失），需要深度图时由 `PointCloudToRangeTool` / `DepthImageSourceTool` 显式产生。
+>    本批示例：07/08/09 点云直连 `InputCloud`，14 两支路走 `InputImage`。
+>    **不做旧工程兼容**：不写旧名→新名映射，旧 `.vfproj` 的 `Input` 边会在加载时被当成失效连线清掉，示例工程已重新生成。
+> 2. **终端改名**（仅上述 5 工具，其余不动）：`PointCloudSectionTool` 的 `Profile` → `OutputProfile`；
+>    `PointCloudHeightTool` / `PointCloudVolumeTool` 的 `NumUsedPixels` → `UsedPixels`。
+>    `Output` / `CuttingPlane` / 截面算子终端 / `NormalX..Rotation` / `Score..Accepted` / `Result{i}.*` **一律不变**。
+> 3. **记录键新增**（均默认隐藏）：高度/体积追加 `Result`(String，JSON)，3D PatMax 追加
+>    `TrainImage`(PointCloud) 与 `TrainRegion`(String)，见 §5.2。
+> 4. **新增两个工具**：`PointCloudToRangeTool`（「点云转深度图」，点云 → `FRangeImage`：ScaleOffset 栅格、
+>    同像素取 MinZ、尺度全显式不隐式推断）与 `DepthImageSourceTool`（「深度图读取」，16U/32F 单通道 PNG →
+>    `FRangeImage`，参数全显式；`colorPath` 非空时才额外声明 `ColorImage` 输出）。
+> 5. **工程路径键**：`depthPath` / `colorPath` 加入 §10 的相对路径键表。
+> 6. 类型表与 `FTerminal` 字段未变（无 ABI 变更），但终端集合与记录键语义已变，且宿主按版本号校验，
+>    **v9 头文件编出的插件必须重新编译**后加载。
 >
 > **v9 变更**（一次 bump，四项）：
 > 1. `PinType` 末尾新增 `RangeImage`（终端载荷 `FRangeImagePtr = std::shared_ptr<const FRangeImage>`，
@@ -265,7 +288,54 @@ enum ToolResult {
   `xyz` 每点 3 个 float，可选 `rgb`）。算法侧（`FramePointTools`）在内部转成 PCL 点云计算，公开头不依赖 PCL。
 - 声明为 `PinType::RangeImage` 的终端，`std::any` 内承载 `FRangeImagePtr`（`std::shared_ptr<const FRangeImage>`，
   见 `RangeImage.h`：`depth` 为 width×height 个 float、米、NaN=无效，含坐标模型/尺度与 `toPointCloud/fromPointCloud`）。
-  本轮只落数据结构与类型（工具/显示接入在后续批次）。
+  v10 起 5 主工具（PlaneFit / Height / Volume / Section / Registration）的 `InputImage` 即该类型，
+  是深度图进入 3D 算法链的唯一边界；同时保留 `InputCloud`(PointCloud) 直连入口，二者互斥取值（适配约定见 §4.2.1）。
+
+#### 4.2.1 深度图 → 点云的边界适配（v10）
+
+3D 算法核心仍按 `FPointCloudPtr` 工作；深度图只在工具边界换算一次，不各写一套：
+
+```cpp
+// FramePointTools/CloudUtil.h（内部头，不进 Include/include）
+bool fetchRange(const NodeData& data, FRangeImagePtr* out);   // 终端取值，类型不符/空返回 false
+bool fetchImage(const NodeData& data, cv::Mat* out);
+// 5 主工具统一输入入口（两路互斥，"有键且有值"才算连了）：两键都在 → 先报同时连接；
+// 仅 InputImage(RangeImage) → toPointCloud()（含 ColorImage 时校验同宽高）；
+// 仅 InputCloud(PointCloud) → 直连（不投影/不栅格/不猜尺度）；两者皆无 → 也报错
+bool inputCloudFromRange(const std::map<std::string, NodeData>& in,
+                         FPointCloudPtr* out, std::string* err);
+```
+
+约定：
+
+1. **换算点唯一**：5 主工具 `execute` 开头统一调 `inputCloudFromRange` 取点云；返回 `false` 时 `err` 已是
+   中文原因，调用方直接 `m_lastError = err` 并返回 `ToolError`。冻结文案（日志/自测按此 grep）：
+   `InputImage 与 InputCloud 同时连接，请只连接一路`（#1，两键都在时先判）/
+   `输入终端 InputImage 没有深度图数据`（#2）/ `输入深度图无法换算为点云：<FRangeImage 给出的原因>`（#3）/
+   `ColorImage 与深度图尺寸不一致（%d×%d ≠ %d×%d）`（#4）/ `输入深度图换算后点云为空`（#5）/
+   `输入终端 InputCloud 没有点云数据`（#6）/ `缺少输入：InputImage（深度图）或 InputCloud（点云）均未连接`（#7）。
+2. **不隐式猜尺度**：未标定深度图（ScaleOffset 缺 `xScale/yScale`，Pinhole 缺 `fx/fy`）在 `toPointCloud()`
+   内失败，原因原样透传到工具 `m_lastError`；工具不补默认尺度、不按点云反推尺度。
+3. **`ColorImage` 只做尺寸校验，且只在 `InputImage` 路径**：尺寸与深度图不符即 `ToolError`，不静默忽略；
+   `InputCloud` 路径不校验也不使用 `ColorImage`（点云没有像素尺寸）。
+4. **双输入解析优先级（冻结；`in` 里「有键且有值」才算连了）**：
+
+   ```cpp
+   // 两键都在       → false，文案「InputImage 与 InputCloud 同时连接，请只连接一路」（先判）
+   // 只有 InputImage → fetchRange →（含 ColorImage 时）同宽高校验 → toPointCloud() → 空判；
+   //                   四条既有文案不变，且【不回退】InputCloud
+   // 只有 InputCloud → fetchCloud 直接作 FPointCloudPtr（不投影/不栅格/不猜尺度）
+   // 两者皆无       → false，文案见上第 7 条
+   ```
+
+   判定依据是 `in` 里**是否有该键且带值**：宿主只为「有连线且上游确实产出了值」的输入写键
+   （`VisionFrame/TaskItem.cpp:190-211` 图内连线、`:407-419` `runOnce`），未连或上游失败的那一路天然没有键——
+   所以「两路都在」等价于「两路都连且都有值」，单路工程与 14 两支路都不受影响。
+   面板 `PointCloudToolWidget::fetchMainInputCloud` 的「`InputImage` 优先 → 回落 `InputCloud`」**仅为面板预览取值**，
+   不重复判同时连接（节点运行时由工具报错，落在日志/状态条）。
+5. **反向进入**：需要"点云 → 深度图"时走 `PointCloudToRangeTool`（ScaleOffset 投影、同像素取 **MinZ**
+   = 相机视线最近可见面；`xScale/yScale == 0` 直接报错，尺度显式给）。它是转换器，
+   **不是** 5 主工具点云输入的唯一通路（点云可直接连 `InputCloud`）。
 
 示例（`ImageSaveTool::execute`）：
 
@@ -320,6 +390,9 @@ struct FTerminal {
 6. 隐藏状态与显示名在 `.vfproj` 的 `portConfig` 里按 `id` 持久化
    （`hiddenIds/shownIds/extraTerminals/labels`，`v:2`）；老工程按 name→id 自动迁移，无需手工改文件。
    可见性规则见 §5.1「终端可见性与 `shownIds`」。
+7. 5 主工具主输入为 `InputImage`(RangeImage)、备用入口为 `InputCloud`(PointCloud)，两者 `visibleByDefault=true`，
+   声明顺序固定 `InputImage` → `InputCloud` → `ColorImage`（节点引脚序）；两路只能连一路（同时连按配置错误报 `ToolError`），
+   取值规则与错误文案见 §4.2.1。
 
 ### 5.1 终端集合变更（v9）
 
@@ -347,9 +420,11 @@ isTerminalShown(t, cfg) = t.visibleByDefault ? !cfg.hiddenIds.contains(t.id)
   加载时若缺该键（批次 F 之前保存的工程），把每个 `!visibleByDefault && !hiddenIds.contains(id)`
   的终端补进 `shownIds`，保持「原来藏着的仍藏着」。
 - `hiddenIds` 里历史遗留的默认隐藏终端 id 视为无效但保留，不主动清理（避免破坏旧文件往返）。
-- 工具声明的终端集合随参数变化时（如 3D PatMax `numberToFind>1` 追加 `Result{i}.*`），
+- 工具声明的终端集合随参数变化时（如 3D PatMax `numberToFind>1` 追加 `Result{i}.*`、
+  `DepthImageSourceTool` 配置了 `colorPath` 才声明 `ColorImage` 输出），
   工具面板改完参数要调 `notifyPortsChanged()`，宿主重算终端集合并重建节点引脚；
   新增的默认隐藏终端不会自动出现在节点上，需用户 Show 或旧工程带上 `shownIds`。
+  `GetTerminals()` 只能依赖**已加载的参数**（不能依赖执行期状态），否则工程加载时终端会对不上。
 
 ### 5.2 记录契约（v9）
 
@@ -370,6 +445,23 @@ struct FRecord { std::string key, path; PinType type; RecordUsage usage;
   `FRecordPtr`（别名 path 登记在 `FRecord::aliases`），不为透传多存一份。
 - 试运行：`EditorToolHost::runOnce()` 直接写 `preview=true` 记录；对话框确定 → `commit`（转 LastRun）；
   取消/关闭 → `restore`（回滚到进入前的快照）。
+
+#### 5.2.1 v10 新增记录键
+
+| 键 | 工具 | 类型 | 默认可见 | 语义 |
+|---|---|---|---|---|
+| `Result` | 高度 / 体积 | `String`（JSON 文本） | 隐藏 | 该工具**除 `Output`(点云) 与 `Result` 自身以外**全部输出终端名的快照 |
+| `TrainImage` | 3D PatMax | `PointCloud` | 隐藏 | 本次训练实际使用的点云（**裁剪前**的 `trainSrc`） |
+| `TrainRegion` | 3D PatMax | `String`（JSON 文本） | 隐藏 | `{"trainRegionShape":0,"trainBox":"<m_trainBox->toJson()>"}`；`trainRegionShape==1`（整图）时省略 `trainBox` |
+
+- `Result` 的键集合 = 该工具其余输出终端名（**单一事实来源**：输出终端表稳定则 `Result` 自动稳定），值与该终端写入值同源：
+  高度 15 个键（`Minimum/Maximum/Mean/Median/LowTail/HighTail/MeanPlusStdDevMult/StdDevMult/Histogram/
+  HistogramHeightFromBinOffset/HistogramHeightFromBinScale/NumRegionBoundingBoxPixels/NumCarePixels/
+  NumVisibleCarePixels/UsedPixels`）、体积 5 个键（`Volume` + 上述 4 个像素计数）。
+- 三个键都追加在各自工具终端表的**末尾**，`visibleByDefault=false`（需用户 Show 才出现在节点上，见 §5.1）。
+- `TrainRegion` 的键名与训练区域参数键一致（`trainRegionShape` / `trainBox`），方便直接回填参数。
+- `usage`（`Current`/`LastRun`/`OutputNew`）与其他输出一致，由 `RecordStore` 按运行模式决定，工具不额外控制。
+- `InputCloud` 是普通 `PinType::PointCloud` 输入终端，`FRecord` / `PortConfig` 结构无改动；两路都连时记录树按终端名各自成键。
 
 ---
 
@@ -650,7 +742,7 @@ virtual Frame2DGraphicBase* get2DResultGraphicBase(int index) const; // 只读�
 反序列化规则（`TaskGraph::fromJson`）：
 
 - `type` 经 `ToolFactory::create` 创建工具实例；`params` 传给 `LoadParamsFromJson`。**未注册的 typeId 将产生空工具节点**，因此插件必须先于工程加载注册。
-- **文件路径参数**（键名 `imagePath` / `savePath` / `path` / `templatePath` / `sourcePath` / `scriptPath` / `trainVisionDataPath`）：工程文件里存**相对软件目录**（`VisionFrame.exe` 所在目录）的写法，如 `Examples/images/a.png`、`Examples/out/b.png`；宿主在 `TaskGraph::fromJson` 里按软件目录拼成绝对路径后交给工具，`TaskGraph::toJson` 保存时再转回相对（不在软件目录下的绝对路径原样保留）。**工具本体只接收绝对路径，不做相对路径解析**；界面层统一用 `FrameToolRegistry/AppPath.h`（`vfpath::toAbsolute / toRelative`）。写文件工具可调 `FrameToolBase::ensureParentDir` 自动创建父目录。
+- **文件路径参数**（键名 `imagePath` / `savePath` / `path` / `templatePath` / `sourcePath` / `scriptPath` / `trainVisionDataPath` / `depthPath` / `colorPath`，`depthPath`/`colorPath` 为 v10 新增，对应 `DepthImageSourceTool` 的深度图/对齐彩色图）：工程文件里存**相对软件目录**（`VisionFrame.exe` 所在目录）的写法，如 `Examples/images/a.png`、`Examples/out/b.png`；宿主在 `TaskGraph::fromJson` 里按软件目录拼成绝对路径后交给工具，`TaskGraph::toJson` 保存时再转回相对（不在软件目录下的绝对路径原样保留）。**工具本体只接收绝对路径，不做相对路径解析**；界面层统一用 `FrameToolRegistry/AppPath.h`（`vfpath::toAbsolute / toRelative`）。写文件工具可调 `FrameToolBase::ensureParentDir` 自动创建父目录。
 - `edges` 的 `fromPin`/`toPin` 与工具 `GetTerminals` 声明的终端名对应。
 - `version` 当前固定为 `1`。
 

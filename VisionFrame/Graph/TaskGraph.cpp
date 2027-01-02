@@ -13,7 +13,7 @@ namespace
 // 这一步只在 UI/宿主层做，算法工具本体不感知相对路径（只按传入路径读写）。
 const char* const kPathParamKeys[] = {
     "imagePath", "savePath", "path", "templatePath", "sourcePath", "scriptPath",
-    "trainVisionDataPath"
+    "trainVisionDataPath", "depthPath", "colorPath"
 };
 
 void convertPathParams(QJsonObject& params, bool toAbsolute)

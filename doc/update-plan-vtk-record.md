@@ -300,6 +300,37 @@ ui: {
     图形键（`0=采样点 1=区域 2=结果平面`、`0=训练框 1=搜索框 2~4=位姿轴+标签 5=边界框`）在现有契约里分「可编辑图形 / 只读结果图形」两个列表（`get3DGraphicBase` / `get3DResultGraphicBase`），3D PatMax 已按 0=训练框 1=搜索框、0~2=位姿轴 3=标签 4=结果框实现；平面估计器缺少「采样点」图形类型（需新增点集图形），`CombinedGraphics` 记录亦未建模。
   - **仍留待后续**：P1-02~P1-07（`RangeToPointCloudTool`/`PointCloudToRangeTool` 转换工具、3D 工具深度图输入 `InputImage`+`ColorImage`、`FCoordinateSpaceTree` 空间树、深度图 2D/3D 显示、深度文件回放、UI 界面优化）；P2-01~P2-05（逻辑工具补齐、3D 视窗增强、拼接/重渲染参数、精度补齐（`ExtractCornerV2`/`PixelCountsDiagImage`）、文档与测试资产）；以及上表的记录键/图形键改名（按上裁决随 P1-03 一批迁移）。
 
+- **进度（2027-01-02，P1-03，契约 v10）**：**阶段 5 的「终端/记录键 VP 口径迁移」结案**（P1-03 一大批，任务卡见 `doc/p1-03-task-cards.md`）——
+  - 5 主工具改为**双输入**：`Input`(PointCloud) → **`InputImage`(RangeImage，必填)** + 新增可选 **`ColorImage`(Image，默认隐藏)**，
+    并保留可选 **`InputCloud`(PointCloud)** 直连入口（声明顺序 `InputImage` → `InputCloud` → `ColorImage`；
+    两路**互斥**：只连一路按其计算，**同时连接直接报错** `InputImage 与 InputCloud 同时连接，请只连接一路`）；
+    工具边界换算点唯一（`cloudutil::inputCloudFromRange`：`InputImage` → `toPointCloud()`，`InputCloud` 直接取点云）。
+    需要深度图时走 **`PointCloudToRangeTool`**（ScaleOffset 栅格、同像素 MinZ、尺度全显式）——它是转换器，
+    **不是**点云进 5 主工具的唯一通路（原因见 `doc/p1-03-contract-addendum.md` §1：单层深度图表达不了多层遮挡点云）。
+  - 新增 **`DepthImageSourceTool`**（「深度图读取」）：16U/32F 单通道 PNG（`IMREAD_UNCHANGED`）→ `FRangeImage`，
+    参数全显式（`depthPath/colorPath/model/xScale,yScale,xOffset,yOffset/fx,fy,cx,cy/zScale,zOffset/invalidRaw/coordinateSpace`），
+    `colorPath` 非空才声明 `ColorImage` 输出（终端集合随参数变化，改完 `notifyPortsChanged()`）。
+  - 终端/记录键改名与新增：`Profile`→**`OutputProfile`**、`NumUsedPixels`→**`UsedPixels`**；
+    高度/体积末尾追加 **`Result`**(String，JSON；高度 15 键、体积 5 键)；3D PatMax 末尾追加 **`TrainImage`**(PointCloud)、
+    **`TrainRegion`**(String)。`Output`/`CuttingPlane`/算子终端/`NormalX..Rotation`/`Score..Accepted`/`Result{i}.*` 不变。
+  - §2.6 对照表里的差异逐项结账（`CombinedGraphics` 留 P0-11 尾巴）：
+
+    | §2.6 / 记录键核对表差异 | 本批结果 |
+    |---|---|
+    | PlaneEstimator 主输入缺 `InputImage` 命名 | **已改**：`Input`→`InputImage`(RangeImage) + 新增 `ColorImage` |
+    | HeightCalculator 缺聚合 `Result` | **已改**：`Result`(String, JSON, 15 键，默认隐藏) |
+    | VolumeCalculator 缺 `UsedPixels`、`Result` | **已改**：`NumUsedPixels`→`UsedPixels`、新增 `Result`(5 键) |
+    | CrossSection 缺 `OutputProfile` 命名 | **已改**：`Profile`→`OutputProfile`（算子终端不变） |
+    | 3D PatMax 缺 `TrainImage`/`TrainRegion` | **已改**：输出终端末尾追加（均默认隐藏） |
+    | 深度图输入（`InputImage`+`ColorImage`） | **已改**：5 主工具齐活，深度图成为主输入（见阶段 5B 进度） |
+    | 各工具 `CombinedGraphics` 记录 | **仍缺**：`RecordStore` 现只承载 `NodeData`，图形记录类型未建模 → 留 **P0-11 尾巴** |
+    | `PixelCountsDiagImage` 诊断图 | **仍缺**：`computePixelCountsDiagImage` 仍只有参数、不出图 → **P2-04** |
+    | 平面估计器「采样点」点集图形类型 | **仍缺**：现用 `Marker` 图形近似、无多点图形类型 → **P2-04/P2-05** |
+    | VP 的 `Current.*`/`LastRun.*` 记录键前缀 | **有差异（保留）**：本项目用 `RecordStore` 的 `path = 块.节点.终端` + `usage(Current/LastRun/OutputNew)` 表达同一语义 |
+  - 示例与基线：`App/Examples/03_3D点云检测/07,08,09` 改名为新终端名（点云侧直连 **`InputCloud`**，基线按原值），
+    新增 **`14_深度图驱动3D检测.vfproj`**（双支路对照：支路 A 同场景同栅格的「深度 PNG 路 vs 可见面点云路」、支路 B 完整点云细栅格转换进 `InputImage`（R4 裁定），覆盖 5 主工具 + PatMax）；
+    数据由 `App/Examples/data3d/generate_examples.py` 生成（16 位深度 PNG + 对齐彩图 + `*_visible.xyz`）；基线与 A14 实测值见 `App/Examples/README.md`（U-011 回填）。
+
 ### 阶段 5B：深度图（Range）数据底座与 3D 相机接入（7~12 人日，依赖阶段 2，可与阶段 4/5 并行）
 - `FRangeImage`（2D 深度栅格 16U/32F + 对齐灰度/彩色图 + `xScale/yScale/zScale` + 无效值/坐标系/内参）+ `PinType::RangeImage`（契约版本 +1）；`RangeToPointCloudTool` / `PointCloudToRangeTool`，`DepthToCloudTool` 并入 `FRangeImage`。
 - 3D 工具以深度图为默认输入：平面估计、高度、体积、截面、3D 模板匹配直接按像素栅格/邻域/掩膜计算（Z 连续性、行/列剖面、ROI 掩膜天然 2D）；需要 PCL 的算法经 `toPointCloud()` 适配；点云输入继续兼容。
@@ -309,6 +340,20 @@ ui: {
 - 验收：深度图驱动平面/高度/体积/截面/3D 模板匹配得到与点云路径一致的结果；2D/3D 视窗显示正常（含对齐彩色）；回放源 + 至少一款真实 3D 相机可连续取帧进入检测链路；现有 21 个点云工具回归通过。
 - 后续专项（阶段 7，按需）：多相机标定/拼接（Stitch）、手眼标定、3D 位移传感器编码器拼接/场标定；空间树最小内核 `FCoordinateSpaceTree` 随阶段 5B 一起落地（见 §2.8），编辑 UI 与标定产生空间节点后置。
 - **进度（2026-12-31，批次 F，契约 v9）**：只落了**数据层**——`FarmeToolBase/RangeImage.h`（`FRangeImage`：depth float32/米/NaN=无效、`ScaleOffset`/`Pinhole` 两种坐标模型 + `xScale/yScale/xOffset/yOffset`/`fx/fy/cx/cy`、`zScale/zOffset/invalidRaw`、`coordinateSpace/hasPose/rotation/translation`、`timestamp/frameId/encoder`，以及 `toPointCloud`（未标定→`false` + 原因）/`fromPointCloud`（ScaleOffset 投影 + `MinZ/FarthestZ/MeanZ` 同像素竞争））、`PinType::RangeImage`（末尾追加，`FRangeImagePtr` 载荷）、`tests/RangeImageTest.cpp` 33 项 `check()` 断言 + 9 条 `static_assert` 全部通过（未标定失败并给原因、尺度往返 0 误差、NaN 像素往返仍为 NaN、三种同像素竞争策略、Pinhole 换算、自动推导宽高、离群点/NaN 坐标不撑爆宽高与尺寸越界输出空图、复用对象时旧元数据复位、`hasPose` 外参、既有 PinType 取值不变）。`fromPointCloud` 对非有限坐标跳过、单轴索引与整图像素上限保护，超限输出空图。**未做**：`RangeToPointCloudTool`/`PointCloudToRangeTool`、`DepthToCloudTool` 改造、3D 工具 `InputImage`(RangeImage) 输入、深度图 2D/3D 显示、深度文件回放与 sidecar、`FCoordinateSpaceTree`、3D 相机采集插件（见 P1-02~P1-06）。
+
+- **进度（2027-01-02，P1-03，契约 v10）**：深度图从「数据结构」走到 **5 主工具的实际输入**（本批最小落地，任务卡 `doc/p1-03-task-cards.md` + 附录 `doc/p1-03-contract-addendum.md`）——
+  - **已落**：`PinType::RangeImage` 首次被工具使用；`DepthImageSourceTool`（16U/32F 单通道深度 PNG → `FRangeImage`，
+    参数全显式、无 sidecar，`ValidPixels` 输出，`colorPath` 非空才带出 `ColorImage`）；
+    `PointCloudToRangeTool`（点云 → `FRangeImage`，ScaleOffset 栅格、同像素 **MinZ**、`width/height<=0` 按投影上界推导）；
+    5 主工具为双输入：`InputImage`(RangeImage) 为深度图主输入、`InputCloud`(PointCloud) 为显式直连点云入口
+    （点云可直连 `InputCloud`，深度图路径经 `PointCloudToRangeTool`）；示例 07/08/09 走 `InputCloud`（基线=原值），
+    14 支路 A 用「16 位深度 PNG 路 vs 可见面点云路」同栅格对照验证 A14；支路 B（PatMax）按 R4 裁定改用完整点云
+    `part_moved.xyz` 经细栅格（`xScale=5e-5`）转换 + 模板 `part_template.xyz`（09 参数），见 task-cards §6-R4。
+  - **仍缺（本批明确不做）**：`FarthestZ/MeanZ` 竞争策略参数（现只用默认 MinZ）、`RangeToPointCloudTool`、
+    `DepthToCloudTool` 改造为复用 `FRangeImage`（**P1-02**）；深度文件 sidecar `_depth.json`、对齐 `_color/_gray`
+    自动配对、TIFF、裸 PNG 缺参的强制填写引导（**P1-06**）；深度图 2D 灰/伪彩与对齐彩色叠加、
+    `RangeImage` 的 3D 高度面显示（**P1-05**）；`FCoordinateSpaceTree`（**P1-04**）；3D 相机采集插件（另立项）。
+  - 口径与错误文案见 `doc/plugin-contract.md` §4.2.1；格式见 `doc/range-image-format.md`。
 
 ### 阶段 6：兼容、测试与文档（2~3 人日）
 - 旧工具 JSON 参数兼容读取、旧 `.vfproj` 的 `ui` 缺省兼容；示例工程更新（3D 工具已按用户决定直接切换 VP 参数口径，不保留旧键兼容）。

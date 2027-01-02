@@ -305,7 +305,7 @@
       "fromNode": "lin",
       "fromPin": "Output",
       "toNode": "sec",
-      "toPin": "Input"
+      "toPin": "InputCloud"
      },
      {
       "id": "e7",

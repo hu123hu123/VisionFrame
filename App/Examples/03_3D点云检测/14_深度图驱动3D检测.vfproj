@@ -1,0 +1,940 @@
+{
+ "blocks": [
+  {
+   "blockName": "Block",
+   "graph": {
+    "edges": [
+     {
+      "fromNode": "dsA",
+      "fromPin": "OutputImage",
+      "id": "a1",
+      "toNode": "fitAd",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fitAd",
+      "fromPin": "Plane",
+      "id": "a2",
+      "toNode": "hAd",
+      "toPin": "BasePlane"
+     },
+     {
+      "fromNode": "fitAd",
+      "fromPin": "Plane",
+      "id": "a3",
+      "toNode": "volAd",
+      "toPin": "BasePlane"
+     },
+     {
+      "fromNode": "dsA",
+      "fromPin": "OutputImage",
+      "id": "a4",
+      "toNode": "hAd",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "dsA",
+      "fromPin": "OutputImage",
+      "id": "a5",
+      "toNode": "volAd",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "dsA",
+      "fromPin": "OutputImage",
+      "id": "a6",
+      "toNode": "secAd",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fitAd",
+      "fromPin": "ResidualsRMS",
+      "id": "a7",
+      "toNode": "fmtAd0",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "fitAd",
+      "fromPin": "NormalZ",
+      "id": "a8",
+      "toNode": "fmtAd0",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "hAd",
+      "fromPin": "Minimum",
+      "id": "a9",
+      "toNode": "fmtAd1",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "hAd",
+      "fromPin": "Maximum",
+      "id": "a10",
+      "toNode": "fmtAd1",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "hAd",
+      "fromPin": "Mean",
+      "id": "a11",
+      "toNode": "fmtAd1",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "hAd",
+      "fromPin": "UsedPixels",
+      "id": "a12",
+      "toNode": "fmtAd1",
+      "toPin": "V3"
+     },
+     {
+      "fromNode": "volAd",
+      "fromPin": "Volume",
+      "id": "a13",
+      "toNode": "fmtAd2",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "volAd",
+      "fromPin": "UsedPixels",
+      "id": "a14",
+      "toNode": "fmtAd2",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "volAd",
+      "fromPin": "NumCarePixels",
+      "id": "a15",
+      "toNode": "fmtAd2",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "secAd",
+      "fromPin": "ExtractLineSegment1",
+      "id": "a16",
+      "toNode": "fmtAd3",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "secAd",
+      "fromPin": "ExtractPoint1",
+      "id": "a17",
+      "toNode": "fmtAd3",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "srcA",
+      "fromPin": "Output",
+      "id": "b0",
+      "toNode": "cvtA",
+      "toPin": "Input"
+     },
+     {
+      "fromNode": "cvtA",
+      "fromPin": "OutputImage",
+      "id": "b1",
+      "toNode": "fitAc",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fitAc",
+      "fromPin": "Plane",
+      "id": "b2",
+      "toNode": "hAc",
+      "toPin": "BasePlane"
+     },
+     {
+      "fromNode": "fitAc",
+      "fromPin": "Plane",
+      "id": "b3",
+      "toNode": "volAc",
+      "toPin": "BasePlane"
+     },
+     {
+      "fromNode": "cvtA",
+      "fromPin": "OutputImage",
+      "id": "b4",
+      "toNode": "hAc",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "cvtA",
+      "fromPin": "OutputImage",
+      "id": "b5",
+      "toNode": "volAc",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "cvtA",
+      "fromPin": "OutputImage",
+      "id": "b6",
+      "toNode": "secAc",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fitAc",
+      "fromPin": "ResidualsRMS",
+      "id": "b7",
+      "toNode": "fmtAc0",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "fitAc",
+      "fromPin": "NormalZ",
+      "id": "b8",
+      "toNode": "fmtAc0",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "hAc",
+      "fromPin": "Minimum",
+      "id": "b9",
+      "toNode": "fmtAc1",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "hAc",
+      "fromPin": "Maximum",
+      "id": "b10",
+      "toNode": "fmtAc1",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "hAc",
+      "fromPin": "Mean",
+      "id": "b11",
+      "toNode": "fmtAc1",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "hAc",
+      "fromPin": "UsedPixels",
+      "id": "b12",
+      "toNode": "fmtAc1",
+      "toPin": "V3"
+     },
+     {
+      "fromNode": "volAc",
+      "fromPin": "Volume",
+      "id": "b13",
+      "toNode": "fmtAc2",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "volAc",
+      "fromPin": "UsedPixels",
+      "id": "b14",
+      "toNode": "fmtAc2",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "volAc",
+      "fromPin": "NumCarePixels",
+      "id": "b15",
+      "toNode": "fmtAc2",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "secAc",
+      "fromPin": "ExtractLineSegment1",
+      "id": "b16",
+      "toNode": "fmtAc3",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "secAc",
+      "fromPin": "ExtractPoint1",
+      "id": "b17",
+      "toNode": "fmtAc3",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "fmtAd0",
+      "fromPin": "OutputImage",
+      "id": "a18",
+      "toNode": "saveAd0",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAd1",
+      "fromPin": "OutputImage",
+      "id": "a19",
+      "toNode": "saveAd1",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAd2",
+      "fromPin": "OutputImage",
+      "id": "a20",
+      "toNode": "saveAd2",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAd3",
+      "fromPin": "OutputImage",
+      "id": "a21",
+      "toNode": "saveAd3",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAc0",
+      "fromPin": "OutputImage",
+      "id": "b18",
+      "toNode": "saveAc0",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAc1",
+      "fromPin": "OutputImage",
+      "id": "b19",
+      "toNode": "saveAc1",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAc2",
+      "fromPin": "OutputImage",
+      "id": "b20",
+      "toNode": "saveAc2",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fmtAc3",
+      "fromPin": "OutputImage",
+      "id": "b21",
+      "toNode": "saveAc3",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "dsB",
+      "fromPin": "OutputImage",
+      "id": "c1",
+      "toNode": "regBd",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "regBd",
+      "fromPin": "PoseX",
+      "id": "c2",
+      "toNode": "fmtBd",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "regBd",
+      "fromPin": "PoseY",
+      "id": "c3",
+      "toNode": "fmtBd",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "regBd",
+      "fromPin": "PoseZ",
+      "id": "c4",
+      "toNode": "fmtBd",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "regBd",
+      "fromPin": "Rz",
+      "id": "c5",
+      "toNode": "fmtBd",
+      "toPin": "V3"
+     },
+     {
+      "fromNode": "regBd",
+      "fromPin": "Score",
+      "id": "c6",
+      "toNode": "fmtBd",
+      "toPin": "V4"
+     },
+     {
+      "fromNode": "fmtBd",
+      "fromPin": "OutputImage",
+      "id": "c7",
+      "toNode": "saveBd",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "regBd",
+      "fromPin": "Output",
+      "id": "c8",
+      "toNode": "pcBd",
+      "toPin": "Input"
+     },
+     {
+      "fromNode": "srcB",
+      "fromPin": "Output",
+      "id": "c9",
+      "toNode": "cvtB",
+      "toPin": "Input"
+     },
+     {
+      "fromNode": "cvtB",
+      "fromPin": "OutputImage",
+      "id": "c10",
+      "toNode": "regBc",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "regBc",
+      "fromPin": "PoseX",
+      "id": "c11",
+      "toNode": "fmtBc",
+      "toPin": "V0"
+     },
+     {
+      "fromNode": "regBc",
+      "fromPin": "PoseY",
+      "id": "c12",
+      "toNode": "fmtBc",
+      "toPin": "V1"
+     },
+     {
+      "fromNode": "regBc",
+      "fromPin": "PoseZ",
+      "id": "c13",
+      "toNode": "fmtBc",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "regBc",
+      "fromPin": "Rz",
+      "id": "c14",
+      "toNode": "fmtBc",
+      "toPin": "V3"
+     },
+     {
+      "fromNode": "regBc",
+      "fromPin": "Score",
+      "id": "c15",
+      "toNode": "fmtBc",
+      "toPin": "V4"
+     },
+     {
+      "fromNode": "fmtBc",
+      "fromPin": "OutputImage",
+      "id": "c16",
+      "toNode": "saveBc",
+      "toPin": "InputImage"
+     },
+     {
+      "fromNode": "fitAd",
+      "fromPin": "PlaneOffset",
+      "id": "a22",
+      "toNode": "fmtAd0",
+      "toPin": "V2"
+     },
+     {
+      "fromNode": "fitAc",
+      "fromPin": "PlaneOffset",
+      "id": "b22",
+      "toNode": "fmtAc0",
+      "toPin": "V2"
+     }
+    ],
+    "nodes": [
+     {
+      "id": "dsA",
+      "params": {
+       "colorPath": "Examples/data3d/step_plate_color.png",
+       "depthPath": "Examples/data3d/step_plate_depth.png",
+       "invalidRaw": 65535,
+       "model": 0,
+       "xOffset": -0.1,
+       "xScale": 0.00125,
+       "yOffset": -0.1,
+       "yScale": 0.00125,
+       "zScale": 2e-05
+      },
+      "title": "深度图读取-台阶板",
+      "type": "DepthImageSourceTool",
+      "x": 0,
+      "y": 30
+     },
+     {
+      "id": "fitAd",
+      "params": {
+       "fitMethod": 1,
+       "regionShape": 0
+      },
+      "title": "平面估计器-深度图路",
+      "type": "PointCloudPlaneFitTool",
+      "x": 300,
+      "y": 30
+     },
+     {
+      "id": "hAd",
+      "params": {
+       "planeSide": 1
+      },
+      "title": "高度计算-深度图路",
+      "type": "PointCloudHeightTool",
+      "x": 560,
+      "y": 30
+     },
+     {
+      "id": "volAd",
+      "params": {
+       "minimumHeightThreshold": 0.001,
+       "planeSide": 1
+      },
+      "title": "体积计算-深度图路",
+      "type": "PointCloudVolumeTool",
+      "x": 560,
+      "y": 170
+     },
+     {
+      "id": "secAd",
+      "params": {
+       "operators": [
+        {
+         "name": "ExtractLineSegment1",
+         "type": 1
+        },
+        {
+         "directionMode": 0,
+         "name": "ExtractPoint1",
+         "pointType": 0,
+         "type": 0
+        }
+       ],
+       "profileCenterX": 0,
+       "profileCenterY": 0,
+       "profileRotation": 0,
+       "profileSideXLength": 0.2,
+       "profileSideYLength": 0.01
+      },
+      "title": "横截面-深度图路",
+      "type": "PointCloudSectionTool",
+      "x": 560,
+      "y": 310
+     },
+     {
+      "id": "fmtAd0",
+      "params": {
+       "decimals": 5,
+       "format": "rms={0} nz={1} off={2}"
+      },
+      "title": "格式化-平面(深度图路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 20
+     },
+     {
+      "id": "saveAd0",
+      "params": {
+       "savePath": "Examples/out/14_depth_A_plane.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 20
+     },
+     {
+      "id": "fmtAd1",
+      "params": {
+       "decimals": 4,
+       "format": "H {0}..{1} m={2} u={3}"
+      },
+      "title": "格式化-高度(深度图路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 100
+     },
+     {
+      "id": "saveAd1",
+      "params": {
+       "savePath": "Examples/out/14_depth_A_height.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 100
+     },
+     {
+      "id": "fmtAd2",
+      "params": {
+       "decimals": 6,
+       "format": "v={0} u={1} c={2}"
+      },
+      "title": "格式化-体积(深度图路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 180
+     },
+     {
+      "id": "saveAd2",
+      "params": {
+       "savePath": "Examples/out/14_depth_A_volume.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 180
+     },
+     {
+      "id": "fmtAd3",
+      "params": {
+       "decimals": 5,
+       "format": "rmse={0} x={1}"
+      },
+      "title": "格式化-截面(深度图路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 260
+     },
+     {
+      "id": "saveAd3",
+      "params": {
+       "savePath": "Examples/out/14_depth_A_section.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 260
+     },
+     {
+      "id": "srcA",
+      "params": {
+       "path": "Examples/data3d/step_plate_visible.xyz"
+      },
+      "title": "点云读取-台阶板可见面",
+      "type": "PointCloudSourceTool",
+      "x": 0,
+      "y": 430
+     },
+     {
+      "id": "cvtA",
+      "params": {
+       "coordinateSpace": "Sensor3D",
+       "height": 0,
+       "invalidRaw": 0,
+       "width": 0,
+       "xOffset": -0.1,
+       "xScale": 0.00125,
+       "yOffset": -0.1,
+       "yScale": 0.00125,
+       "zScale": 2e-05
+      },
+      "title": "点云转深度图-台阶板",
+      "type": "PointCloudToRangeTool",
+      "x": 160,
+      "y": 430
+     },
+     {
+      "id": "fitAc",
+      "params": {
+       "fitMethod": 1,
+       "regionShape": 0
+      },
+      "title": "平面估计器-点云路",
+      "type": "PointCloudPlaneFitTool",
+      "x": 340,
+      "y": 430
+     },
+     {
+      "id": "hAc",
+      "params": {
+       "planeSide": 1
+      },
+      "title": "高度计算-点云路",
+      "type": "PointCloudHeightTool",
+      "x": 560,
+      "y": 430
+     },
+     {
+      "id": "volAc",
+      "params": {
+       "minimumHeightThreshold": 0.001,
+       "planeSide": 1
+      },
+      "title": "体积计算-点云路",
+      "type": "PointCloudVolumeTool",
+      "x": 560,
+      "y": 570
+     },
+     {
+      "id": "secAc",
+      "params": {
+       "operators": [
+        {
+         "name": "ExtractLineSegment1",
+         "type": 1
+        },
+        {
+         "directionMode": 0,
+         "name": "ExtractPoint1",
+         "pointType": 0,
+         "type": 0
+        }
+       ],
+       "profileCenterX": 0,
+       "profileCenterY": 0,
+       "profileRotation": 0,
+       "profileSideXLength": 0.2,
+       "profileSideYLength": 0.01
+      },
+      "title": "横截面-点云路",
+      "type": "PointCloudSectionTool",
+      "x": 560,
+      "y": 710
+     },
+     {
+      "id": "fmtAc0",
+      "params": {
+       "decimals": 5,
+       "format": "rms={0} nz={1} off={2}"
+      },
+      "title": "格式化-平面(点云路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 420
+     },
+     {
+      "id": "saveAc0",
+      "params": {
+       "savePath": "Examples/out/14_cloud_A_plane.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 420
+     },
+     {
+      "id": "fmtAc1",
+      "params": {
+       "decimals": 4,
+       "format": "H {0}..{1} m={2} u={3}"
+      },
+      "title": "格式化-高度(点云路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 500
+     },
+     {
+      "id": "saveAc1",
+      "params": {
+       "savePath": "Examples/out/14_cloud_A_height.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 500
+     },
+     {
+      "id": "fmtAc2",
+      "params": {
+       "decimals": 6,
+       "format": "v={0} u={1} c={2}"
+      },
+      "title": "格式化-体积(点云路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 580
+     },
+     {
+      "id": "saveAc2",
+      "params": {
+       "savePath": "Examples/out/14_cloud_A_volume.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 580
+     },
+     {
+      "id": "fmtAc3",
+      "params": {
+       "decimals": 5,
+       "format": "rmse={0} x={1}"
+      },
+      "title": "格式化-截面(点云路)",
+      "type": "FormatTool",
+      "x": 820,
+      "y": 660
+     },
+     {
+      "id": "saveAc3",
+      "params": {
+       "savePath": "Examples/out/14_cloud_A_section.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 1060,
+      "y": 660
+     },
+     {
+      "id": "dsB",
+      "params": {
+       "colorPath": "Examples/data3d/part_color.png",
+       "depthPath": "Examples/data3d/part_depth.png",
+       "invalidRaw": 65535,
+       "model": 0,
+       "xOffset": -0.06,
+       "xScale": 5e-05,
+       "yOffset": -0.06,
+       "yScale": 5e-05,
+       "zScale": 2e-05
+      },
+      "title": "深度图读取-零件(细栅格)",
+      "type": "DepthImageSourceTool",
+      "x": 0,
+      "y": 900
+     },
+     {
+      "id": "regBd",
+      "params": {
+       "acceptThreshold": 0.5,
+       "clutterMultiplier": 0.2,
+       "granularity": 0.004,
+       "granularityAutoSelect": false,
+       "granularityFineFraction": 0.25,
+       "locationConstraintMode": 2,
+       "numberToFind": 1,
+       "runMode": 0,
+       "saveTrainedVisionDataInResults": true,
+       "scoreMode": 0,
+       "searchRegionShape": 0,
+       "showBoundingBox": true,
+       "showPose": true,
+       "showTrainedModel": true,
+       "timeoutEnabled": false,
+       "timeoutMs": 60000.0,
+       "trainFromInput": false,
+       "trainRegionShape": 1,
+       "trainTimeoutEnabled": true,
+       "trainTimeoutMs": 6000.0,
+       "trainVisionDataPath": "Examples/data3d/part_template.xyz",
+       "trained": true,
+       "xyzOverlap": 0.0,
+       "zoneAngleDecomposition": 0
+      },
+      "title": "3D PatMax-深度图路",
+      "type": "PointCloudRegistrationTool",
+      "x": 340,
+      "y": 900
+     },
+     {
+      "id": "fmtBd",
+      "params": {
+       "decimals": 4,
+       "format": "pose=({0},{1},{2}) rz={3} s={4}"
+      },
+      "title": "格式化-位姿(深度图路)",
+      "type": "FormatTool",
+      "x": 620,
+      "y": 900
+     },
+     {
+      "id": "saveBd",
+      "params": {
+       "savePath": "Examples/out/14_depth_B_patmax.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 860,
+      "y": 900
+     },
+     {
+      "id": "pcBd",
+      "params": {
+       "path": "Examples/out/14_patmax_cloud.pcd"
+      },
+      "title": "PatMax点云保存",
+      "type": "PointCloudSaveTool",
+      "x": 620,
+      "y": 1020
+     },
+     {
+      "id": "srcB",
+      "params": {
+       "path": "Examples/data3d/part_moved.xyz"
+      },
+      "title": "点云读取-零件",
+      "type": "PointCloudSourceTool",
+      "x": 0,
+      "y": 1140
+     },
+     {
+      "id": "cvtB",
+      "params": {
+       "coordinateSpace": "Sensor3D",
+       "height": 0,
+       "invalidRaw": 0,
+       "width": 0,
+       "xOffset": -0.06,
+       "xScale": 5e-05,
+       "yOffset": -0.06,
+       "yScale": 5e-05,
+       "zScale": 2e-05
+      },
+      "title": "点云转深度图-零件(细栅格)",
+      "type": "PointCloudToRangeTool",
+      "x": 160,
+      "y": 1140
+     },
+     {
+      "id": "regBc",
+      "params": {
+       "acceptThreshold": 0.5,
+       "clutterMultiplier": 0.2,
+       "granularity": 0.004,
+       "granularityAutoSelect": false,
+       "granularityFineFraction": 0.25,
+       "locationConstraintMode": 2,
+       "numberToFind": 1,
+       "runMode": 0,
+       "saveTrainedVisionDataInResults": true,
+       "scoreMode": 0,
+       "searchRegionShape": 0,
+       "showBoundingBox": true,
+       "showPose": true,
+       "showTrainedModel": true,
+       "timeoutEnabled": false,
+       "timeoutMs": 60000.0,
+       "trainFromInput": false,
+       "trainRegionShape": 1,
+       "trainTimeoutEnabled": true,
+       "trainTimeoutMs": 6000.0,
+       "trainVisionDataPath": "Examples/data3d/part_template.xyz",
+       "trained": true,
+       "xyzOverlap": 0.0,
+       "zoneAngleDecomposition": 0
+      },
+      "title": "3D PatMax-点云路",
+      "type": "PointCloudRegistrationTool",
+      "x": 340,
+      "y": 1140
+     },
+     {
+      "id": "fmtBc",
+      "params": {
+       "decimals": 4,
+       "format": "pose=({0},{1},{2}) rz={3} s={4}"
+      },
+      "title": "格式化-位姿(点云路)",
+      "type": "FormatTool",
+      "x": 620,
+      "y": 1140
+     },
+     {
+      "id": "saveBc",
+      "params": {
+       "savePath": "Examples/out/14_cloud_B_patmax.png"
+      },
+      "title": "保存结果",
+      "type": "ImageSaveTool",
+      "x": 860,
+      "y": 1140
+     }
+    ]
+   }
+  }
+ ],
+ "comm": {
+  "channels": [],
+  "version": 1
+ },
+ "projectName": "14_深度图驱动3D检测",
+ "version": 2
+}

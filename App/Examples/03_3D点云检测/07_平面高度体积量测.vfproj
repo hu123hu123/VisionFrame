@@ -16,21 +16,21 @@
       "fromPin": "Output",
       "id": "e2",
       "toNode": "fit",
-      "toPin": "Input"
+      "toPin": "InputCloud"
      },
      {
       "fromNode": "s1",
       "fromPin": "Output",
       "id": "e3",
       "toNode": "h1",
-      "toPin": "Input"
+      "toPin": "InputCloud"
      },
      {
       "fromNode": "seg",
       "fromPin": "Remaining",
       "id": "e4",
       "toNode": "h2",
-      "toPin": "Input"
+      "toPin": "InputCloud"
      },
      {
       "fromNode": "fit",
@@ -44,7 +44,7 @@
       "fromPin": "Output",
       "id": "e6",
       "toNode": "vol",
-      "toPin": "Input"
+      "toPin": "InputCloud"
      },
      {
       "fromNode": "fit",
@@ -217,7 +217,7 @@
      {
       "id": "f3c",
       "fromNode": "h2",
-      "fromPin": "NumUsedPixels",
+      "fromPin": "UsedPixels",
       "toNode": "f3",
       "toPin": "V2"
      },
@@ -231,7 +231,7 @@
      {
       "id": "f4b",
       "fromNode": "vol",
-      "fromPin": "NumUsedPixels",
+      "fromPin": "UsedPixels",
       "toNode": "f4",
       "toPin": "V1"
      },
