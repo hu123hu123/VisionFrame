@@ -5,6 +5,7 @@
 
 #include "PointCloudToolBase.h"
 #include "PointCloud.h"
+#include "RangeImage.h"       // 5 主工具主输入 InputImage 是 RangeImage（toPointCloud 为内联，不链接工具 DLL）
 #include "PointCloudView.h"
 #include "ImageViewWidget.h"
 #include "CloudGraphics.h"
@@ -37,6 +38,8 @@
 #include "PointCloudVolumeTool.h"
 #include "PointCloudDistanceTool.h"
 #include "PointCloudAngleTool.h"
+#include "PointCloudToRangeTool.h"
+#include "DepthImageSourceTool.h"
 
 #include "FrameToolPlugin.h"
 
@@ -242,6 +245,8 @@ PointCloudToolWidget::Kind PointCloudToolWidget::kindOf(const std::string& toolN
     if (toolName == "PointCloudVolumeTool") return Kind::Volume;
     if (toolName == "PointCloudDistanceTool") return Kind::Distance;
     if (toolName == "PointCloudAngleTool") return Kind::Angle;
+    if (toolName == "PointCloudToRangeTool") return Kind::RangeConvert;
+    if (toolName == "DepthImageSourceTool") return Kind::DepthSource;
     return Kind::Unknown;
 }
 
@@ -307,11 +312,93 @@ QColor regPinTypeColor(PinType t)
     }
 }
 
+// 深度图摘要（终端/结果页显示用）：未标定必须显式标出，否则用户看不出为何预览不了点云
+QString rangeImageText(const FRangeImagePtr& r)
+{
+    if (!r || r->empty())
+        return QString::fromUtf8("空深度图");
+    size_t valid = 0;
+    for (float d : r->depth)
+        if (d == d)
+            ++valid;
+    return QString::fromUtf8("%1×%2 深度图 · 有效 %3%4")
+        .arg(r->width).arg(r->height).arg(qulonglong(valid))
+        .arg(r->calibrated() ? QString() : QString::fromUtf8(" · 未标定"));
+}
+
+// 深度图 → 点云（内联 toPointCloud），供面板预览与取景用。
+// 4M 像素上限：换算在 UI 线程执行，整幅超大深度图宁可只提示不预览。
+bool rangeImageToCloud(const FRangeImagePtr& r, FPointCloudPtr* out, QString* why = nullptr)
+{
+    if (out)
+        out->reset();
+    if (!r || r->empty())
+    {
+        if (why)
+            *why = QString::fromUtf8("深度图为空");
+        return false;
+    }
+    if (static_cast<qint64>(r->width) * r->height > 4 * 1024 * 1024)
+    {
+        if (why)
+            *why = QString::fromUtf8("深度图过大（%1×%2），暂不预览").arg(r->width).arg(r->height);
+        return false;
+    }
+    FPointCloudPtr cloud;
+    std::string err;
+    if (!r->toPointCloud(&cloud, &err) || !cloud || cloud->empty())
+    {
+        if (why)
+            *why = err.empty() ? QString::fromUtf8("深度图无有效像素") : QString::fromStdString(err);
+        return false;
+    }
+    if (out)
+        *out = cloud;
+    return true;
+}
+
+// 终端取值 → 点云：点云终端直接取，深度图终端内联换算（未标定/过大/空 → 空指针）
+FPointCloudPtr cloudFromNodeData(const NodeData& data, QString* why = nullptr)
+{
+    if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
+        return c ? *c : FPointCloudPtr();
+    if (const auto* r = std::any_cast<FRangeImagePtr>(&data))
+    {
+        FPointCloudPtr cloud;
+        rangeImageToCloud(r ? *r : FRangeImagePtr(), &cloud, why);
+        return cloud;
+    }
+    return FPointCloudPtr();
+}
+
+// 5 主工具主输入：先 InputImage（深度图，内联换算点云），没有再回落 InputCloud（点云直连）
+FPointCloudPtr fetchMainInputCloud(IToolEditorHost* host, QString* why = nullptr)
+{
+    if (!host)
+        return FPointCloudPtr();
+    NodeData d;
+    if (host->fetchInput("InputImage", &d))
+    {
+        FPointCloudPtr cloud = cloudFromNodeData(d, why);
+        if (cloud && !cloud->empty())
+            return cloud;
+    }
+    if (host->fetchInput("InputCloud", &d))
+    {
+        FPointCloudPtr cloud = cloudFromNodeData(d);
+        if (cloud && !cloud->empty())
+            return cloud;
+    }
+    return FPointCloudPtr();
+}
+
 QString regFormatValue(const NodeData& data)
 {
     if (const auto* c = std::any_cast<FPointCloudPtr>(&data))
         return (!c || !*c || (*c)->empty()) ? QString::fromUtf8("空点云")
                                             : QString::fromUtf8("%1 点").arg(qulonglong((*c)->size()));
+    if (const auto* r = std::any_cast<FRangeImagePtr>(&data))
+        return rangeImageText(r ? *r : FRangeImagePtr());
     if (const auto* p = std::any_cast<FPlane3DPtr>(&data))
     {
         if (!p || !*p)
@@ -628,6 +715,28 @@ void PointCloudToolWidget::buildDynamicPages()
     case Kind::Volume:       page = buildVolumePage(); break;
     case Kind::Section:      page = buildSectionPage(); break;
     case Kind::Registration: page = buildRegistrationPage(); break;
+    case Kind::DepthSource:  page = buildDepthSourcePage(); break;
+    case Kind::RangeConvert:
+        page = makeFormPage({
+            fsD("xScale", QString::fromUtf8("X 尺度（米/像素）"), 0.0, 1.0, 0.0, 6, 0.0001,
+                QStringLiteral(" m/px"), QString::fromUtf8("X = xOffset + u*xScale；为 0 直接报错（不做隐式尺度推断）")),
+            fsD("yScale", QString::fromUtf8("Y 尺度（米/像素）"), 0.0, 1.0, 0.0, 6, 0.0001,
+                QStringLiteral(" m/px"), QString::fromUtf8("Y = yOffset + v*yScale；为 0 直接报错")),
+            fsD("xOffset", QString::fromUtf8("X 偏移"), -1000.0, 1000.0, 0.0, 4, 0.01, QStringLiteral(" m")),
+            fsD("yOffset", QString::fromUtf8("Y 偏移"), -1000.0, 1000.0, 0.0, 4, 0.01, QStringLiteral(" m")),
+            fsD("zScale", QString::fromUtf8("Z 尺度（米/原始单位）"), 0.0, 1000.0, 0.0, 6, 0.0001,
+                QString(), QString::fromUtf8("写入结果深度图的量化信息，导出 16 位时用于还原 raw")),
+            fsD("zOffset", QString::fromUtf8("Z 偏移"), -1000.0, 1000.0, 0.0, 4, 0.01, QStringLiteral(" m")),
+            fsD("invalidRaw", QString::fromUtf8("无效原始值（invalidRaw）"), -1e9, 1e9, 0.0, 0, 1.0,
+                QString(), QString::fromUtf8("写入深度图元数据（常见 0 或 65535）")),
+            fsS("coordinateSpace", QString::fromUtf8("坐标空间"), QStringLiteral("Sensor3D")),
+            fsI("width", QString::fromUtf8("宽度（像素，0=自动推导）"), 0, 65536, 0, 1),
+            fsI("height", QString::fromUtf8("高度（像素，0=自动推导）"), 0, 65536, 0, 1),
+        }, QString::fromUtf8(
+            "把 Input 点云栅格化成深度图（X = xOffset + u*xScale，Y = yOffset + v*yScale）；"
+            "同一像素落到多个点时取最小 Z（相机视线最近可见面），遮挡/重叠点用更细栅格规避。"
+            "width/height 填 0 按投影上界自动推导。"));
+        break;
     default: break;
     }
     if (page)
@@ -1276,6 +1385,77 @@ QWidget* PointCloudToolWidget::buildRegistrationPage()
     return tabs;
 }
 
+// ---- 深度图读取（DepthImageSourceTool）：路径控件 + 按 model 联动两组尺度/内参 ----
+QWidget* PointCloudToolWidget::buildDepthSourcePage()
+{
+    auto* inner = new QWidget;
+    auto* vl = new QVBoxLayout(inner);
+    vl->setContentsMargins(6, 6, 6, 6);
+    vl->setSpacing(5);
+    auto* form = newForm();
+
+    auto addPathRow = [this, form, inner](const char* key, const QString& label, const QString& placeholder) {
+        auto* row = new QHBoxLayout;
+        auto* edit = new QLineEdit(inner);
+        edit->setPlaceholderText(placeholder);
+        auto* btn = new QPushButton(QString::fromUtf8("浏览..."), inner);
+        btn->setMaximumWidth(64);
+        row->addWidget(edit, 1);
+        row->addWidget(btn, 0);
+        form->addRow(new QLabel(label, inner), row);
+        m_dyn.insert(QString::fromLatin1(key), edit);
+        connect(btn, &QPushButton::clicked, this, [this, edit]() {
+            const QString path = QFileDialog::getOpenFileName(
+                this, QString::fromUtf8("选择图像文件"), vfpath::toAbsolute(edit->text()),
+                QString::fromUtf8("图像文件 (*.png *.tif *.tiff *.bmp);;所有文件 (*)"));
+            if (path.isEmpty())
+                return;
+            edit->setText(vfpath::toRelative(path));
+            // 程序 setText 不触发 editingFinished：这里显式应用，colorPath 变了还会重建终端
+            applyFromWidgets();
+            updateDynEnable();
+            autoRunIfReady();
+        });
+    };
+    addPathRow("depthPath", QString::fromUtf8("深度图路径（depthPath）"),
+               QString::fromUtf8("16U / 32F 单通道 PNG"));
+    addPathRow("colorPath", QString::fromUtf8("彩色图路径（colorPath，可选）"),
+               QString::fromUtf8("对齐彩色图；非空才声明 ColorImage 输出"));
+
+    appendSpecs(form, inner, {
+        fsC("model", QString::fromUtf8("坐标模型（model）"), {
+                { QString::fromUtf8("ScaleOffset（栅格尺度）"), DepthImageSourceTool::ModelScaleOffset },
+                { QString::fromUtf8("Pinhole（针孔内参）"), DepthImageSourceTool::ModelPinhole } },
+            DepthImageSourceTool::ModelScaleOffset,
+            QString::fromUtf8("ScaleOffset 用 xScale/yScale/xOffset/yOffset；Pinhole 用 fx/fy/cx/cy")),
+        fsD("xScale", QString::fromUtf8("X 尺度（米/像素）"), 0.0, 1.0, 0.0, 6, 0.0001, QStringLiteral(" m/px")),
+        fsD("yScale", QString::fromUtf8("Y 尺度（米/像素）"), 0.0, 1.0, 0.0, 6, 0.0001, QStringLiteral(" m/px")),
+        fsD("xOffset", QString::fromUtf8("X 偏移"), -1000.0, 1000.0, 0.0, 4, 0.01, QStringLiteral(" m")),
+        fsD("yOffset", QString::fromUtf8("Y 偏移"), -1000.0, 1000.0, 0.0, 4, 0.01, QStringLiteral(" m")),
+        fsD("fx", QString::fromUtf8("fx（像素）"), 0.0, 1e7, 0.0, 3, 1.0),
+        fsD("fy", QString::fromUtf8("fy（像素）"), 0.0, 1e7, 0.0, 3, 1.0),
+        fsD("cx", QString::fromUtf8("cx（像素）"), -1e7, 1e7, 0.0, 3, 1.0),
+        fsD("cy", QString::fromUtf8("cy（像素）"), -1e7, 1e7, 0.0, 3, 1.0),
+        fsD("zScale", QString::fromUtf8("Z 尺度（米/原始单位）"), 0.0, 1000.0, 0.0, 6, 0.0001,
+            QString(), QString::fromUtf8("depth(米) = raw * zScale + zOffset；8U/16U 必须填")),
+        fsD("zOffset", QString::fromUtf8("Z 偏移"), -1000.0, 1000.0, 0.0, 4, 0.01, QStringLiteral(" m")),
+        fsD("invalidRaw", QString::fromUtf8("无效原始值（invalidRaw）"), -1e9, 1e9, 0.0, 0, 1.0,
+            QString(), QString::fromUtf8("等于该原始值的像素记为无效（常见 0 或 65535）")),
+        fsS("coordinateSpace", QString::fromUtf8("坐标空间"), QStringLiteral("Sensor3D")),
+    });
+
+    auto* hint = new QLabel(QString::fromUtf8(
+        "读 16U / 32F 单通道 PNG 生成深度图（32F 直接作 Z，NaN 保留；16U/8U 按 zScale/zOffset 换算，"
+        "raw==invalidRaw 记无效）。尺度与内参全显式，不填就执行报错；colorPath 非空才在输出里声明 ColorImage。"),
+        inner);
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color:#777;"));
+    vl->addLayout(form);
+    vl->addWidget(hint);
+    vl->addStretch(1);
+    return makeScrollPage(inner);
+}
+
 double PointCloudToolWidget::dynD(const QString& key) const
 {
     if (const auto* s = qobject_cast<QDoubleSpinBox*>(m_dyn.value(key)))
@@ -1372,25 +1552,22 @@ void PointCloudToolWidget::addSamplePoint()
     if (!t)
         return;
     double x = 0.0, y = 0.0;
-    if (m_host)
     {
-        NodeData d;
-        if (m_host->fetchInput("Input", &d))
-            if (const auto* cp = std::any_cast<FPointCloudPtr>(&d))
-                if (cp && *cp && !(*cp)->empty())
-                {
-                    const FPointCloud& c = **cp;
-                    double mnx = 1e300, mxx = -1e300, mny = 1e300, mxy = -1e300;
-                    for (size_t i = 0; i < c.size(); ++i)
-                    {
-                        const double px = static_cast<double>(c.x(i));
-                        const double py = static_cast<double>(c.y(i));
-                        mnx = std::min(mnx, px); mxx = std::max(mxx, px);
-                        mny = std::min(mny, py); mxy = std::max(mxy, py);
-                    }
-                    x = (mnx + mxx) * 0.5;
-                    y = (mny + mxy) * 0.5;
-                }
+        const FPointCloudPtr cp = fetchMainInputCloud(m_host);
+        if (cp && !cp->empty())
+        {
+            const FPointCloud& c = *cp;
+            double mnx = 1e300, mxx = -1e300, mny = 1e300, mxy = -1e300;
+            for (size_t i = 0; i < c.size(); ++i)
+            {
+                const double px = static_cast<double>(c.x(i));
+                const double py = static_cast<double>(c.y(i));
+                mnx = std::min(mnx, px); mxx = std::max(mxx, px);
+                mny = std::min(mny, py); mxy = std::max(mxy, py);
+            }
+            x = (mnx + mxx) * 0.5;
+            y = (mny + mxy) * 0.5;
+        }
     }
     t->addPoint(x, y);
     refreshSampleTable();
@@ -1838,13 +2015,11 @@ void PointCloudToolWidget::trainFromUi()
         NodeData d;
         if (!m_host->fetchInput(pin, &d))
             return FPointCloudPtr();
-        if (const auto* cp = std::any_cast<FPointCloudPtr>(&d))
-            return *cp;
-        return FPointCloudPtr();
+        return cloudFromNodeData(d);
     };
     FPointCloudPtr cloud;
     if (t->trainFromInput())
-        cloud = fetchCloud("Input");
+        cloud = fetchMainInputCloud(m_host); // InputImage 优先，回落 InputCloud
     else
         cloud = fetchCloud("TrainVisionData");
     std::string err;
@@ -1872,28 +2047,26 @@ void PointCloudToolWidget::resetOriginFromUi(bool alignToCloud)
     if (!t)
         return;
     double x = 0.0, y = 0.0, z = 0.0;
-    if (alignToCloud && m_host)
+    if (alignToCloud)
     {
-        NodeData d;
-        if (m_host->fetchInput("Input", &d))
-            if (const auto* cp = std::any_cast<FPointCloudPtr>(&d))
-                if (cp && *cp && !(*cp)->empty())
+        const FPointCloudPtr cp = fetchMainInputCloud(m_host);
+        if (cp && !cp->empty())
+        {
+            const FPointCloud& c = *cp;
+            double mn[3] = { 1e300, 1e300, 1e300 }, mx[3] = { -1e300, -1e300, -1e300 };
+            for (size_t i = 0; i < c.size(); ++i)
+            {
+                const double v[3] = { c.x(i), c.y(i), c.z(i) };
+                for (int k = 0; k < 3; ++k)
                 {
-                    const FPointCloud& c = **cp;
-                    double mn[3] = { 1e300, 1e300, 1e300 }, mx[3] = { -1e300, -1e300, -1e300 };
-                    for (size_t i = 0; i < c.size(); ++i)
-                    {
-                        const double v[3] = { c.x(i), c.y(i), c.z(i) };
-                        for (int k = 0; k < 3; ++k)
-                        {
-                            mn[k] = std::min(mn[k], v[k]);
-                            mx[k] = std::max(mx[k], v[k]);
-                        }
-                    }
-                    x = (mn[0] + mx[0]) * 0.5;
-                    y = (mn[1] + mx[1]) * 0.5;
-                    z = (mn[2] + mx[2]) * 0.5;
+                    mn[k] = std::min(mn[k], v[k]);
+                    mx[k] = std::max(mx[k], v[k]);
                 }
+            }
+            x = (mn[0] + mx[0]) * 0.5;
+            y = (mn[1] + mx[1]) * 0.5;
+            z = (mn[2] + mx[2]) * 0.5;
+        }
     }
     t->setOrigin(x, y, z, 0.0, 0.0, 0.0);
     const bool prev = m_updating;
@@ -2038,6 +2211,15 @@ void PointCloudToolWidget::updateDynEnable()
         for (const char* k : { "startPoseX", "startPoseY", "startPoseZ",
                                "startPoseRx", "startPoseRy", "startPoseRz" })
             setEn(k, refine);
+    }
+    else if (m_kind == Kind::DepthSource)
+    {
+        // model 决定用哪一组标定参数：ScaleOffset 用栅格尺度，Pinhole 用内参
+        const bool pinhole = dynC("model") == DepthImageSourceTool::ModelPinhole;
+        for (const char* k : { "xScale", "yScale", "xOffset", "yOffset" })
+            setEn(k, !pinhole);
+        for (const char* k : { "fx", "fy", "cx", "cy" })
+            setEn(k, pinhole);
     }
 }
 
@@ -2689,6 +2871,12 @@ void PointCloudToolWidget::setupPages()
     case Kind::Angle:
         info = QString::fromUtf8("平面角度量测无参数：分别对 InputA、InputB 拟合平面，输出两平面夹角、质心距离与平行/垂直判定。");
         break;
+    case Kind::RangeConvert:
+        page = m_dynPages.value(static_cast<int>(Kind::RangeConvert), ui->pageMerge);
+        break;
+    case Kind::DepthSource:
+        page = m_dynPages.value(static_cast<int>(Kind::DepthSource), ui->pageMerge);
+        break;
     case Kind::Unknown:
     default:
         info = QString::fromUtf8("该工具没有可配置参数。");
@@ -3038,6 +3226,41 @@ void PointCloudToolWidget::loadFromTool()
             dynSetB("computePixelCountsDiagImage", t->computePixelCountsDiagImage());
             break;
         }
+        case Kind::RangeConvert:
+        {
+            auto* t = static_cast<PointCloudToRangeTool*>(m_tool);
+            dynSetD("xScale", t->xScale());
+            dynSetD("yScale", t->yScale());
+            dynSetD("xOffset", t->xOffset());
+            dynSetD("yOffset", t->yOffset());
+            dynSetD("zScale", t->zScale());
+            dynSetD("zOffset", t->zOffset());
+            dynSetD("invalidRaw", t->invalidRaw());
+            dynSetS("coordinateSpace", QString::fromStdString(t->coordinateSpace()));
+            dynSetI("width", t->width());
+            dynSetI("height", t->height());
+            break;
+        }
+        case Kind::DepthSource:
+        {
+            auto* t = static_cast<DepthImageSourceTool*>(m_tool);
+            dynSetS("depthPath", vfpath::toRelative(QString::fromStdString(t->depthPath())));
+            dynSetS("colorPath", vfpath::toRelative(QString::fromStdString(t->colorPath())));
+            dynSetC("model", t->model());
+            dynSetD("xScale", t->xScale());
+            dynSetD("yScale", t->yScale());
+            dynSetD("xOffset", t->xOffset());
+            dynSetD("yOffset", t->yOffset());
+            dynSetD("fx", t->fx());
+            dynSetD("fy", t->fy());
+            dynSetD("cx", t->cx());
+            dynSetD("cy", t->cy());
+            dynSetD("zScale", t->zScale());
+            dynSetD("zOffset", t->zOffset());
+            dynSetD("invalidRaw", t->invalidRaw());
+            dynSetS("coordinateSpace", QString::fromStdString(t->coordinateSpace()));
+            break;
+        }
         default:
             break;
         }
@@ -3262,6 +3485,46 @@ void PointCloudToolWidget::applyFromWidgets()
         t->setComputePixelCountsDiagImage(dynB("computePixelCountsDiagImage"));
         break;
     }
+    case Kind::RangeConvert:
+    {
+        auto* t = static_cast<PointCloudToRangeTool*>(m_tool);
+        t->setXScale(dynD("xScale"));
+        t->setYScale(dynD("yScale"));
+        t->setXOffset(dynD("xOffset"));
+        t->setYOffset(dynD("yOffset"));
+        t->setZScale(dynD("zScale"));
+        t->setZOffset(dynD("zOffset"));
+        t->setInvalidRaw(dynD("invalidRaw"));
+        t->setCoordinateSpace(dynS("coordinateSpace").trimmed().toStdString());
+        t->setWidth(dynI("width"));
+        t->setHeight(dynI("height"));
+        break;
+    }
+    case Kind::DepthSource:
+    {
+        auto* t = static_cast<DepthImageSourceTool*>(m_tool);
+        // 路径按软件目录解析后再交给工具（.vfproj 里保存的是相对写法）
+        t->setDepthPath(vfpath::toAbsolute(dynS("depthPath").trimmed()).toStdString());
+        const std::string prevColor = t->colorPath();
+        t->setColorPath(vfpath::toAbsolute(dynS("colorPath").trimmed()).toStdString());
+        // GetTerminals 随 colorPath 变（配了彩色图才声明 ColorImage 输出）→ 通知宿主重建节点终端
+        if (t->colorPath() != prevColor)
+            notifyPortsChanged();
+        t->setModel(dynC("model"));
+        t->setXScale(dynD("xScale"));
+        t->setYScale(dynD("yScale"));
+        t->setXOffset(dynD("xOffset"));
+        t->setYOffset(dynD("yOffset"));
+        t->setFx(dynD("fx"));
+        t->setFy(dynD("fy"));
+        t->setCx(dynD("cx"));
+        t->setCy(dynD("cy"));
+        t->setZScale(dynD("zScale"));
+        t->setZOffset(dynD("zOffset"));
+        t->setInvalidRaw(dynD("invalidRaw"));
+        t->setCoordinateSpace(dynS("coordinateSpace").trimmed().toStdString());
+        break;
+    }
     default:
         break;
     }
@@ -3283,7 +3546,8 @@ void PointCloudToolWidget::bindSignals()
     }
     // 对齐 VP 9.5 后参数改用动态表单页（buildDynamicPages 构建，控件在 m_dyn）
     if (m_kind == Kind::PlaneFit || m_kind == Kind::Section || m_kind == Kind::Registration ||
-        m_kind == Kind::HeightCalc || m_kind == Kind::Volume)
+        m_kind == Kind::HeightCalc || m_kind == Kind::Volume ||
+        m_kind == Kind::RangeConvert || m_kind == Kind::DepthSource)
     {
         const auto onChange = [this]() {
             if (m_updating)
@@ -3399,6 +3663,8 @@ void PointCloudToolWidget::bindSignals()
     case Kind::Registration:
     case Kind::HeightCalc:
     case Kind::Volume:
+    case Kind::RangeConvert:
+    case Kind::DepthSource:
         break; // 见上方动态表单页信号绑定
     case Kind::Compare:
         connect(ui->m_compareThreshSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, onDouble);
@@ -3580,6 +3846,10 @@ void PointCloudToolWidget::refreshSummary()
             text = img->empty() ? QString::fromUtf8("空图像")
                                 : QString::fromUtf8("%1×%2").arg(img->cols).arg(img->rows);
         }
+        else if (const auto* r = std::any_cast<FRangeImagePtr>(&data))
+        {
+            text = rangeImageText(r ? *r : FRangeImagePtr());
+        }
         else if (const auto* pl = std::any_cast<FPlane3DPtr>(&data))
         {
             text = (!pl || !*pl)
@@ -3634,7 +3904,7 @@ void PointCloudToolWidget::refreshRecordCombo()
     {
         QString pin;
         bool    isInput;
-        bool    isCloud;
+        PinType type;
         QString path; // 记录路径（块.节点.终端），空 = 宿主未提供
     };
     std::vector<Rec> recs;
@@ -3646,11 +3916,12 @@ void PointCloudToolWidget::refreshRecordCombo()
         {
             if (p.isInput != (pass == 1))
                 continue;
-            if (p.type != PinType::PointCloud && p.type != PinType::Image)
+            if (p.type != PinType::PointCloud && p.type != PinType::Image
+                && p.type != PinType::RangeImage)
                 continue;
             const std::string path = m_host ? m_host->recordPath(p.name) : std::string();
-            recs.push_back({ QString::fromStdString(p.name), p.isInput,
-                             p.type == PinType::PointCloud, QString::fromStdString(path) });
+            recs.push_back({ QString::fromStdString(p.name), p.isInput, p.type,
+                             QString::fromStdString(path) });
         }
     }
 
@@ -3694,11 +3965,18 @@ void PointCloudToolWidget::refreshRecordCombo()
         const auto* m = std::any_cast<cv::Mat>(&d);
         return m && !m->empty();
     };
+    auto hasRange = [&](const Rec& r) -> bool {
+        NodeData d;
+        if (!valueOf(r, d))
+            return false;
+        const auto* ri = std::any_cast<FRangeImagePtr>(&d);
+        return ri && *ri && !(*ri)->empty();
+    };
     // 第一条有数据的图像记录（3D 工具已不再输出伪彩图，图像记录只剩高度图等数据输出）
     auto firstImage = [&](bool isInput, bool requireData) -> int {
         for (int i = 0; i < n; ++i)
         {
-            if (recs[i].isInput != isInput || recs[i].isCloud)
+            if (recs[i].isInput != isInput || recs[i].type != PinType::Image)
                 continue;
             if (requireData && !hasImage(recs[i]))
                 continue;
@@ -3708,8 +3986,15 @@ void PointCloudToolWidget::refreshRecordCombo()
     };
     auto firstCloud = [&](bool isInput, bool requireData) -> int {
         for (int i = 0; i < n; ++i)
-            if (recs[i].isInput == isInput && recs[i].isCloud &&
+            if (recs[i].isInput == isInput && recs[i].type == PinType::PointCloud &&
                 (!requireData || hasCloud(recs[i])))
+                return i;
+        return -1;
+    };
+    auto firstRange = [&](bool isInput, bool requireData) -> int {
+        for (int i = 0; i < n; ++i)
+            if (recs[i].isInput == isInput && recs[i].type == PinType::RangeImage &&
+                (!requireData || hasRange(recs[i])))
                 return i;
         return -1;
     };
@@ -3719,9 +4004,11 @@ void PointCloudToolWidget::refreshRecordCombo()
         pick = findRec(prevPin, prevInput);
     if (pick < 0)
     {
-        // 默认记录优先级：输出点云 → 输入点云 → 输出图像（高度图等）→ 输入图像
+        // 默认记录优先级：输出点云 → 输入点云 → 输出深度图 → 输入深度图 → 输出图像 → 输入图像
         pick = firstCloud(false, true);
         if (pick < 0) pick = firstCloud(true, true);
+        if (pick < 0) pick = firstRange(false, true);
+        if (pick < 0) pick = firstRange(true, true);
         if (pick < 0) pick = firstImage(false, true);
         if (pick < 0) pick = firstImage(true, true);
         // 全部暂无数据：退回第一条输出记录（其次第一条记录）
@@ -3745,6 +4032,7 @@ void PointCloudToolWidget::updateDisplay()
 
     FPointCloudPtr showCloud;
     cv::Mat showImg;
+    QString rangeHint; // 深度图记录换算点云失败的原因（未标定/过大），显示在状态条
     const int idx = ui->m_recordCombo->currentIndex();
     if (idx >= 0)
     {
@@ -3761,6 +4049,12 @@ void PointCloudToolWidget::updateDisplay()
                 if (cp && *cp && !(*cp)->empty())
                     showCloud = *cp;
             }
+            else if (const auto* r = std::any_cast<FRangeImagePtr>(&data))
+            {
+                // 深度图记录送点云视窗：内联 toPointCloud，未标定不出图但给出原因
+                if (r && *r && !(*r)->empty())
+                    rangeImageToCloud(*r, &showCloud, &rangeHint);
+            }
             else if (const auto* m = std::any_cast<cv::Mat>(&data))
             {
                 if (m && !m->empty())
@@ -3768,6 +4062,8 @@ void PointCloudToolWidget::updateDisplay()
             }
         }
     }
+    if (!rangeHint.isEmpty())
+        showStatus(rangeHint, true);
 
     if (showCloud)
     {
@@ -3897,33 +4193,37 @@ void PointCloudToolWidget::refreshResultPreview()
                                               QString::fromStdString(name), input, &d);
             if (!ok)
                 return false;
-            const auto* c = std::any_cast<FPointCloudPtr>(&d);
-            if (!c || !*c || (*c)->empty())
+            FPointCloudPtr c = cloudFromNodeData(d); // 深度图输入内联换算为点云
+            if (!c || c->empty())
                 return false;
-            out = *c;
+            out = c;
             return true;
         };
 
         for (int pass = 0; pass < 3 && !cloud; ++pass)
         {
+            if (pass == 2)
+            {
+                // 输入兜底：InputImage（深度图）→ InputCloud（点云）→ 其它点云类输入
+                if (!fetchCloud("InputImage", true, cloud) && !fetchCloud("InputCloud", true, cloud))
+                {
+                    for (const FTerminal& p : ports)
+                        if (p.isInput && (p.type == PinType::PointCloud || p.type == PinType::RangeImage)
+                            && fetchCloud(p.name, true, cloud))
+                            break;
+                }
+                continue;
+            }
             for (const FTerminal& p : ports)
             {
-                if (pass < 2)
-                {
-                    if (p.isInput || p.type != PinType::PointCloud)
-                        continue;
-                    if (pass == 0 && p.name != "Output")
-                        continue;
-                    if (pass == 1 && p.name == "Output")
-                        continue;
-                    if (fetchCloud(p.name, false, cloud))
-                        break;
-                }
-                else if (p.isInput && p.type == PinType::PointCloud)
-                {
-                    if (fetchCloud(p.name, true, cloud))
-                        break;
-                }
+                if (p.isInput || p.type != PinType::PointCloud)
+                    continue;
+                if (pass == 0 && p.name != "Output")
+                    continue;
+                if (pass == 1 && p.name == "Output")
+                    continue;
+                if (fetchCloud(p.name, false, cloud))
+                    break;
             }
         }
     }
@@ -3981,6 +4281,8 @@ const bool vf_reg_pointtools_editors = []
     ok &= vfplugin::addToolEditor<PointCloudVolumeTool, PointCloudToolWidget>("PointCloudVolumeTool");
     ok &= vfplugin::addToolEditor<PointCloudDistanceTool, PointCloudToolWidget>("PointCloudDistanceTool");
     ok &= vfplugin::addToolEditor<PointCloudAngleTool, PointCloudToolWidget>("PointCloudAngleTool");
+    ok &= vfplugin::addToolEditor<PointCloudToRangeTool, PointCloudToolWidget>("PointCloudToRangeTool");
+    ok &= vfplugin::addToolEditor<DepthImageSourceTool, PointCloudToolWidget>("DepthImageSourceTool");
     return ok;
 }();
 } // namespace

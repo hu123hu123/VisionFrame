@@ -85,7 +85,9 @@ private:
         HeightCalc,
         Volume,
         Distance,
-        Angle
+        Angle,
+        RangeConvert, // PointCloudToRangeTool：点云转深度图
+        DepthSource   // DepthImageSourceTool：深度图读取
     };
 
     static Kind kindOf(const std::string& toolName);
@@ -138,6 +140,7 @@ private:
     QWidget* buildVolumePage();
     QWidget* buildSectionPage();
     QWidget* buildRegistrationPage();
+    QWidget* buildDepthSourcePage();
     double  dynD(const QString& key) const;
     int     dynI(const QString& key) const;
     bool    dynB(const QString& key) const;
