@@ -11,15 +11,19 @@
 
 // 3D PatMax（3D 模板匹配，对齐 VisionPro 9.5 Cog3DPatMaxTool）
 //
-// 输入：Input(PointCloud，运行时数据 InputVisionData)；
+// 输入：InputImage(RangeImage，必填，深度图→点云，运行时数据)；
+//       InputCloud(PointCloud，可选，与 InputImage 互斥，只能连一路，只连它时直接按点云算——不投影/不栅格/不猜尺度)；
+//       ColorImage(Image，可选，默认隐藏，仅校验同宽高)；
 //       TrainVisionData(PointCloud，可选，默认隐藏；训练视觉数据，未接且未"抓取"时用 trainVisionDataPath 文件)。
 // 输出（对齐 Result）：Output(PointCloud，匹配到的训练模型点集，对应 GetVisionData())；
 //   Score/Coverage/Clutter(Double)、ID(Int，恒 0=最佳实例)、PoseX/Y/Z(m)、Rx/Ry/Rz(°，GetPose() 分解)、
 //   Accepted(Bool，接受阈值/角度区域/位置约束/超时判定)。
 //   多实例（numberToFind>1）追加：Count(Int) 与 Result{i}.ID/Score/Coverage/Clutter/PoseX..Rz
 //   （i=1..N，ID 从 0 递增且唯一，Result1 即最佳实例；NumberToFind==1 时不声明这些终端、输出键不变）。
+//   记录键（默认隐藏，追加在输出末尾）：TrainImage(PointCloud，本次训练用的点云，裁剪前)、
+//   TrainRegion(String，JSON：{trainRegionShape, trainBox})。
 // 参数（对齐 Cog3DPatMaxPattern / Cog3DPatMaxRunParams）：
-//   训练：trainFromInput（抓取训练视觉数据：TrainVisionData 引用 Input）、trainRegionShape
+//   训练：trainFromInput（抓取训练视觉数据：TrainVisionData 引用 InputImage 换算出的点云）、trainRegionShape
 //     {Box=0,WholeTrainImage=1}、TrainRegion 为可编辑 Box 图形、Origin(x/y/z m + rx/ry/rz °,
 //     模型 Pattern Space → 训练数据空间)、Granularity(m)/GranularityAutoSelect/GranularityFineFraction、
 //     TrainTimeout(ms，默认 6000)/TrainTimeoutEnabled、Trained(只读状态，Train()/Untrain())、

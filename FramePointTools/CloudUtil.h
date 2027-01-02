@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <memory>
 
 #include <opencv2/core.hpp>
@@ -9,6 +10,7 @@
 
 #include "PointCloud.h"
 #include "Plane3D.h"
+#include "RangeImage.h"
 #include "FrameToolBase.h"
 
 // FPointCloud（公开 ABI）与 pcl::PointCloud<pcl::PointXYZ>（算法内部）的互转。
@@ -25,6 +27,24 @@ FPointCloudPtr fromPcl(const PclCloud& src);
 
 // 从 std::map 的输入终端里取点云；取不到/类型不符/空云返回 false。
 bool fetchCloud(const NodeData& data, FPointCloudPtr* out);
+
+// ---- 深度图（RangeImage）输入适配（P1-03）----
+// 终端取值（类型不符/空返回 false）。载荷分别是 FRangeImagePtr 与 cv::Mat。
+bool fetchRange(const NodeData& data, FRangeImagePtr* out);
+bool fetchImage(const NodeData& data, cv::Mat* out);
+
+// 5 主工具统一输入入口：InputImage(RangeImage) 优先，其次 InputCloud(PointCloud) 直连。
+//   两键同时在 → false + 报错（不静默择一）；
+//   含 InputImage → 取 RangeImage 校验 + toPointCloud（不回退 InputCloud；ColorImage 校验同宽高）；
+//   仅含 InputCloud → fetchCloud 直接作 FPointCloudPtr（不投影/不栅格/不猜尺度；ColorImage 不参与）；
+//   两者皆无 → false。
+// 失败返回 false 并写中文原因（调用方直接 m_lastError = err）：
+//   InputImage 与 InputCloud 同时连接，请只连接一路 / 输入终端 InputImage 没有深度图数据 /
+//   输入深度图无法换算为点云：<原因> / ColorImage 与深度图尺寸不一致（%d×%d ≠ %d×%d） /
+//   输入深度图换算后点云为空 / 输入终端 InputCloud 没有点云数据 /
+//   缺少输入：InputImage（深度图）或 InputCloud（点云）均未连接
+bool inputCloudFromRange(const std::map<std::string, NodeData>& in,
+                         FPointCloudPtr* out, std::string* err);
 
 // 失败原因拼接：把 PCL 标准错误里的空行去掉，只留有用信息。
 std::string trimError(const std::string& s);

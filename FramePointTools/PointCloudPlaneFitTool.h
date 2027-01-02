@@ -10,7 +10,8 @@
 
 // 3D 平面估计（对齐 VisionPro 9.5 Cog3DRangeImagePlaneEstimatorTool）
 //
-// 输入：Input(PointCloud)
+// 输入：InputImage(RangeImage，必填，深度图→点云)；InputCloud(PointCloud，可选，与 InputImage 互斥，只能连一路，
+//       只连它时直接按点云算——不投影/不栅格/不猜尺度)；ColorImage(Image，可选，默认隐藏，仅校验同宽高)
 // 输出（对齐 Result）：Plane(Plane，含法向/偏移/Tilt/Rotation)、ResidualsRMS(Double)、
 //   NumberOfPointsUsedInEstimation(Int)；Plane 的成员展开成终端：NormalX/NormalY/NormalZ/
 //   PlaneOffset/Tilt(rad)/Rotation(rad)（默认隐藏，可按需在终端页显示）。

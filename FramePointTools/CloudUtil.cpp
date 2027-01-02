@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <utility>
 #include <vector>
@@ -82,6 +83,90 @@ bool fetchCloud(const NodeData& data, FPointCloudPtr* out)
         return false;
     *out = *ptr;
     return true;
+}
+
+bool fetchRange(const NodeData& data, FRangeImagePtr* out)
+{
+    if (!out)
+        return false;
+    const auto* ptr = std::any_cast<FRangeImagePtr>(&data);
+    if (!ptr || !*ptr || (*ptr)->empty())
+        return false;
+    *out = *ptr;
+    return true;
+}
+
+bool fetchImage(const NodeData& data, cv::Mat* out)
+{
+    if (!out)
+        return false;
+    const auto* ptr = std::any_cast<cv::Mat>(&data);
+    if (!ptr || ptr->empty())
+        return false;
+    *out = *ptr;
+    return true;
+}
+
+bool inputCloudFromRange(const std::map<std::string, NodeData>& in,
+                         FPointCloudPtr* out, std::string* err)
+{
+    auto fail = [err](const std::string& msg) {
+        if (err)
+            *err = msg;
+        return false;
+    };
+    if (err)
+        err->clear();
+
+    const auto ii = in.find("InputImage");
+    const auto icloud = in.find("InputCloud");
+    // 两路都连不猜优先级：静默择一会让用户以为在用点云、实际跑的是栅格化结果，直接报错更安全
+    if (ii != in.end() && icloud != in.end())
+        return fail("InputImage 与 InputCloud 同时连接，请只连接一路");
+
+    FRangeImagePtr range;
+    // InputImage 优先，且绝不回退到 InputCloud——否则深度图解析失败会被静默吞掉
+    if (ii != in.end())
+    {
+        if (!fetchRange(ii->second, &range))
+            return fail("输入终端 InputImage 没有深度图数据");
+
+        // ColorImage 只在深度图路径校验同宽高（点云直连路径没有栅格尺寸可比）；
+        // 键在但载荷为空/类型不符时按「未连接」放过——它只是附带校验，空图不该把主输入判死。
+        cv::Mat color;
+        const auto ic = in.find("ColorImage");
+        if (ic != in.end() && fetchImage(ic->second, &color)
+            && (color.cols != range->width || color.rows != range->height))
+        {
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), "ColorImage 与深度图尺寸不一致（%d×%d ≠ %d×%d）",
+                          color.cols, color.rows, range->width, range->height);
+            return fail(buf);
+        }
+
+        FPointCloudPtr cloud;
+        std::string why;
+        if (!range->toPointCloud(&cloud, &why))
+            return fail("输入深度图无法换算为点云：" + why);
+        if (!cloud || cloud->empty())
+            return fail("输入深度图换算后点云为空");
+
+        if (out)
+            *out = cloud;
+        return true;
+    }
+
+    if (icloud != in.end())
+    {
+        FPointCloudPtr cloud;
+        if (!fetchCloud(icloud->second, &cloud))
+            return fail("输入终端 InputCloud 没有点云数据");
+        if (out)
+            *out = cloud;
+        return true;
+    }
+
+    return fail("缺少输入：InputImage（深度图）或 InputCloud（点云）均未连接");
 }
 
 std::string trimError(const std::string& s)

@@ -15,9 +15,11 @@
 // 再做夹具（ProfileSpace）变换，并按顺序执行 Operators 得到各项测量/特征。
 //
 // 点云映射：
+//   - 输入：InputImage(RangeImage，必填，深度图→点云)、InputCloud(PointCloud，可选，与 InputImage 互斥，只能连一路，
+//     只连它时直接按点云算——不投影/不栅格/不猜尺度)、ColorImage(Image，可选，默认隐藏，仅校验同宽高)；
 //   - 区域 Region 映射为 XY 平面 Rect 图形（中心 X/Y、局部边长 sideX=切割长度、sideY=投影带宽、
 //     绕 Z 旋转 rotation(弧度)），位于「竖直切割平面 × 矩形范围」内的点构成截面点云 Output；
-//     沿切割方向 U 按点云间距分箱，每箱取 Z 均值得到 Profile 轮廓（点云形式：X=沿切割位置, Y=高度）。
+//     沿切割方向 U 按点云间距分箱，每箱取 Z 均值得到 OutputProfile 轮廓（点云形式：X=沿切割位置, Y=高度）。
 //   - ProfileDefaultSpaceName 默认 "Profile2D"（仅名称，点云轮廓高度=世界 Z）。
 //   - InputProfile / UseInputProfile：可选输入终端 InputProfile（点云，X=轮廓位置, Y=轮廓高度），
 //     为 true 时直接使用其作为轮廓来源。
@@ -25,7 +27,7 @@
 //     (ProfileSpaceOffsetX/Y) 并旋转 ProfileSpaceRotationDeg，算子结果在选定空间中报告。
 //   - 运算符：15 种 VP 算子（Add/Delete/Move 顺序执行，多输入算子按 Name 引用上游算子）；
 //     输出终端动态生成：<算子名>(Double 主结果)、<算子名>.Y(Double 次结果，点算子为 Y / 线段为角度 /
-//     圆为 RMS)、<算子名>.Status(Int，状态枚举)；另有 Output(截面点云)、Profile(轮廓点云)、
+//     圆为 RMS)、<算子名>.Status(Int，状态枚举)；另有 Output(截面点云)、OutputProfile(轮廓点云)、
 //     CuttingPlane(Plane，过区域中心线且平行于世界 Z 轴的竖直平面)。
 //   - 公差：每个算子两组公差（主结果 / 次结果），Enabled 时若结果不在 [Min, Max] 则状态 FailedTolerance。
 //     角度内部用弧度（与 VP 一致）。

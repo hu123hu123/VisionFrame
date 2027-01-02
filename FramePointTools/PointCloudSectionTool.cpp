@@ -132,10 +132,27 @@ void PointCloudSectionTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
     ports.clear();
     FTerminal in;
-    in.name = "Input";
-    in.type = PinType::PointCloud;
+    in.name = "InputImage";
+    in.type = PinType::RangeImage;
     in.isInput = true;
     ports.push_back(in);
+
+    // 双输入口径：点云可直连 InputCloud（不经栅格化，层叠点不丢）；有 InputImage 时以深度图为准
+    FTerminal cl;
+    cl.name = "InputCloud";
+    cl.type = PinType::PointCloud;
+    cl.isInput = true;
+    cl.optional = true;
+    ports.push_back(cl);
+
+    // 可由上游数据替代的终端默认隐藏（契约 §8.4.5）：ColorImage 本批只做尺寸校验
+    FTerminal color;
+    color.name = "ColorImage";
+    color.type = PinType::Image;
+    color.isInput = true;
+    color.optional = true;
+    color.visibleByDefault = false;
+    ports.push_back(color);
 
     FTerminal inp;
     inp.name = "InputProfile";
@@ -152,7 +169,7 @@ void PointCloudSectionTool::GetTerminals(std::vector<FTerminal>& ports) const
     ports.push_back(out);
 
     FTerminal prof;
-    prof.name = "Profile";
+    prof.name = "OutputProfile";
     prof.type = PinType::PointCloud;
     prof.isInput = false;
     ports.push_back(prof);
@@ -205,10 +222,10 @@ ToolResult PointCloudSectionTool::execute(const std::map<std::string, NodeData>&
     m_results.assign(m_operators.size(), OpResult());
 
     FPointCloudPtr src;
-    const auto it = in.find("Input");
-    if (it == in.end() || !cloudutil::fetchCloud(it->second, &src))
+    std::string err;
+    if (!cloudutil::inputCloudFromRange(in, &src, &err))
     {
-        m_lastError = "输入终端没有点云数据";
+        m_lastError = err;
         return ToolResult::ToolError;
     }
     if (m_profileRegionShape != RegionRectangleAffine && m_profileRegionShape != RegionWholeImage)
@@ -1128,7 +1145,7 @@ ToolResult PointCloudSectionTool::execute(const std::map<std::string, NodeData>&
 
         // ---- 6) 写出输出终端 ----
         out["Output"] = FPointCloudPtr(slabOut);
-        out["Profile"] = FPointCloudPtr(profCloud);
+        out["OutputProfile"] = FPointCloudPtr(profCloud);
         out["CuttingPlane"] = cloudutil::makePlanePtr(cutPlane);
 
         int passed = 0;

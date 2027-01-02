@@ -32,10 +32,27 @@ void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
 {
     ports.clear();
     FTerminal in;
-    in.name = "Input";
-    in.type = PinType::PointCloud;
+    in.name = "InputImage";
+    in.type = PinType::RangeImage;
     in.isInput = true;
     ports.push_back(in);
+
+    // 双输入口径：点云可直连 InputCloud（不经栅格化，层叠点不丢）；有 InputImage 时以深度图为准
+    FTerminal cl;
+    cl.name = "InputCloud";
+    cl.type = PinType::PointCloud;
+    cl.isInput = true;
+    cl.optional = true;
+    ports.push_back(cl);
+
+    // 可由上游数据替代的终端默认隐藏（契约 §8.4.5）：ColorImage 本批只做尺寸校验
+    FTerminal color;
+    color.name = "ColorImage";
+    color.type = PinType::Image;
+    color.isInput = true;
+    color.optional = true;
+    color.visibleByDefault = false;
+    ports.push_back(color);
 
     FTerminal bp;
     bp.name = "BasePlane";
@@ -70,7 +87,7 @@ void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
         ports.push_back(h);
     }
     for (const char* name : { "NumRegionBoundingBoxPixels", "NumCarePixels",
-                              "NumVisibleCarePixels", "NumUsedPixels" })
+                              "NumVisibleCarePixels", "UsedPixels" })
     {
         FTerminal t;
         t.name = name;
@@ -78,6 +95,14 @@ void PointCloudHeightTool::GetTerminals(std::vector<FTerminal>& ports) const
         t.isInput = false;
         ports.push_back(t);
     }
+
+    // Result：全部结果键的 JSON 文本（VP 口径），默认隐藏，追加在所有输出末尾
+    FTerminal res;
+    res.name = "Result";
+    res.type = PinType::String;
+    res.isInput = false;
+    res.visibleByDefault = false;
+    ports.push_back(res);
 }
 
 ToolResult PointCloudHeightTool::execute()
@@ -92,10 +117,10 @@ ToolResult PointCloudHeightTool::execute(const std::map<std::string, NodeData>& 
     m_lastError.clear();
 
     FPointCloudPtr src;
-    const auto it = in.find("Input");
-    if (it == in.end() || !cloudutil::fetchCloud(it->second, &src))
+    std::string err;
+    if (!cloudutil::inputCloudFromRange(in, &src, &err))
     {
-        m_lastError = "输入终端没有点云数据";
+        m_lastError = err;
         return ToolResult::ToolError;
     }
     FPlane3D basePlane;
@@ -265,6 +290,7 @@ ToolResult PointCloudHeightTool::execute(const std::map<std::string, NodeData>& 
         out["HighTail"] = highTail;
         out["MeanPlusStdDevMult"] = meanPlusStd;
         out["StdDevMult"] = stdDevMultTerm;
+        std::string histStr;
         {
             std::string hs = "[";
             for (size_t i = 0; i < hist.size(); ++i)
@@ -274,14 +300,36 @@ ToolResult PointCloudHeightTool::execute(const std::map<std::string, NodeData>& 
                 hs += std::to_string(hist[i]);
             }
             hs.push_back(']');
-            out["Histogram"] = hist.empty() ? std::string() : hs;
+            histStr = hist.empty() ? std::string() : hs;
         }
+        out["Histogram"] = histStr;
         out["HistogramHeightFromBinOffset"] = histOffset;
         out["HistogramHeightFromBinScale"] = histScale;
-        out["NumRegionBoundingBoxPixels"] = static_cast<int>(std::min<long long>(regionBoxPixels, 2147483647LL));
+        const int regionBoxInt = static_cast<int>(std::min<long long>(regionBoxPixels, 2147483647LL));
+        out["NumRegionBoundingBoxPixels"] = regionBoxInt;
         out["NumCarePixels"] = careCount;
         out["NumVisibleCarePixels"] = visibleCare;
-        out["NumUsedPixels"] = numUsed;
+        out["UsedPixels"] = numUsed;
+
+        // Result：VP 口径的「除 Output(点云) 与 Result 自身外全部输出终端名 → 值」JSON，值与该终端同源。
+        // 键集合以 GetTerminals 为准（单一事实来源），增删输出终端时这里必须同步，否则记录键会漂移。
+        FJsonObject ro;
+        ro["Minimum"] = minH;
+        ro["Maximum"] = maxH;
+        ro["Mean"] = meanH;
+        ro["Median"] = medianH;
+        ro["LowTail"] = lowTail;
+        ro["HighTail"] = highTail;
+        ro["MeanPlusStdDevMult"] = meanPlusStd;
+        ro["StdDevMult"] = stdDevMultTerm;
+        ro["Histogram"] = FString::fromStdString(histStr);
+        ro["HistogramHeightFromBinOffset"] = histOffset;
+        ro["HistogramHeightFromBinScale"] = histScale;
+        ro["NumRegionBoundingBoxPixels"] = regionBoxInt;
+        ro["NumCarePixels"] = careCount;
+        ro["NumVisibleCarePixels"] = visibleCare;
+        ro["UsedPixels"] = numUsed;
+        out["Result"] = FJsonDocument(ro).toJson(FJsonDocument::Compact).toStdString();
         return ToolResult::ToolOk;
     }
     catch (const std::exception& e)

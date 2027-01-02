@@ -9,10 +9,12 @@
 
 // 体积计算（对齐 VisionPro 9.5 Cog3DRangeImageVolumeCalculatorTool）
 //
-// 输入：Input(PointCloud)、BasePlane(Plane，必填——VP 的 BasePlane: Cog3DPlane，通常来自平面估计器)
+// 输入：InputImage(RangeImage，必填，深度图→点云)、InputCloud(PointCloud，可选，与 InputImage 互斥，只能连一路，
+//       只连它时直接按点云算——不投影/不栅格/不猜尺度)、ColorImage(Image，可选，默认隐藏，仅校验同宽高)、
+//       BasePlane(Plane，必填——VP 的 BasePlane: Cog3DPlane，通常来自平面估计器)
 // 输出（对齐 Result）：Output(PointCloud，按高度着色的"已用点"预览，点云等效于 LastRun 诊断图)；
-//   Volume(Double，m³)、NumRegionBoundingBoxPixels/NumCarePixels/NumVisibleCarePixels/NumUsedPixels
-//   (Int，PixelCounts)。
+//   Volume(Double，m³)、NumRegionBoundingBoxPixels/NumCarePixels/NumVisibleCarePixels/UsedPixels
+//   (Int，PixelCounts)；Result(String，JSON：上面除 Output 外的全部结果键，默认隐藏，追加在输出末尾)。
 // 参数（对齐 Cog3DRangeImageVolumeCalculator）：
 //   RegionShape{WholeImage=0,RectangleAffine=1}（CogRectangleAffine→XY Rect 图形）、
 //   RegionMode{PixelAlignedBoundingBox=0,PixelAlignedBoundingBoxAdjustMask=1}（点云无掩膜，仅保存）、

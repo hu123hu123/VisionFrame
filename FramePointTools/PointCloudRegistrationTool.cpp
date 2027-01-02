@@ -148,10 +148,27 @@ void PointCloudRegistrationTool::GetTerminals(std::vector<FTerminal>& ports) con
 {
     ports.clear();
     FTerminal in;
-    in.name = "Input";
-    in.type = PinType::PointCloud;
+    in.name = "InputImage";
+    in.type = PinType::RangeImage;
     in.isInput = true;
     ports.push_back(in);
+
+    // 双输入口径：点云可直连 InputCloud（不经栅格化，层叠点不丢）；有 InputImage 时以深度图为准
+    FTerminal cl;
+    cl.name = "InputCloud";
+    cl.type = PinType::PointCloud;
+    cl.isInput = true;
+    cl.optional = true;
+    ports.push_back(cl);
+
+    // 可由上游数据替代的终端默认隐藏（契约 §8.4.5）：ColorImage 本批只做尺寸校验
+    FTerminal color;
+    color.name = "ColorImage";
+    color.type = PinType::Image;
+    color.isInput = true;
+    color.optional = true;
+    color.visibleByDefault = false;
+    ports.push_back(color);
 
     // 训练视觉数据（TrainVisionData）：默认隐藏，使用者在终端树手动加；有输入时优先于 trainVisionDataPath
     FTerminal tr;
@@ -223,6 +240,25 @@ void PointCloudRegistrationTool::GetTerminals(std::vector<FTerminal>& ports) con
                 add(p + f, PinType::Double);
         }
     }
+
+    // 记录键（对齐 VP RunResult.GetTrainImageData/GetTrainRegion）：本次训练用的点云（裁剪前）
+    // 与训练区域（JSON），默认隐藏、追加在所有输出末尾
+    {
+        FTerminal t;
+        t.name = "TrainImage";
+        t.type = PinType::PointCloud;
+        t.isInput = false;
+        t.visibleByDefault = false;
+        ports.push_back(t);
+    }
+    {
+        FTerminal t;
+        t.name = "TrainRegion";
+        t.type = PinType::String;
+        t.isInput = false;
+        t.visibleByDefault = false;
+        ports.push_back(t);
+    }
 }
 
 ToolResult PointCloudRegistrationTool::execute()
@@ -251,10 +287,10 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
     }
 
     FPointCloudPtr rawInput;
-    const auto it = in.find("Input");
-    if (it == in.end() || !cloudutil::fetchCloud(it->second, &rawInput))
+    std::string err;
+    if (!cloudutil::inputCloudFromRange(in, &rawInput, &err))
     {
-        m_lastError = "输入终端没有点云数据";
+        m_lastError = err;
         return ToolResult::ToolError;
     }
     if (m_locationMode != ConstraintOrigin && m_locationMode != ConstraintBoundingBoxCorners
@@ -295,6 +331,7 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
         FPointCloudPtr trainSrc;
         if (m_trainFromInput)
         {
+            // 抓取训练数据 = 用本次输入（现在由 InputImage 深度图换算出的点云），语义不变
             trainSrc = rawInput;
             m_trainFromTerminal = true;
         }
@@ -823,6 +860,18 @@ ToolResult PointCloudRegistrationTool::execute(const std::map<std::string, NodeD
                 out[p + "Ry"] = r.ryDeg;
                 out[p + "Rz"] = r.rzDeg;
             }
+        }
+
+        // TrainImage = 本次训练实际使用的点云（裁剪前的 trainSrc，不是 TrainRegion 内的模型点集）
+        out["TrainImage"] = FPointCloudPtr(trainSrc);
+        // TrainRegion：记录本次训练区域，键名与参数键保持一致（重放时可原样喂回 LoadParamsFromJson）；
+        // 整图训练（shape==1）时省略 trainBox 键
+        {
+            FJsonObject tro;
+            tro["trainRegionShape"] = m_trainRegionShape;
+            if (m_trainRegionShape != TrainRegionWholeImage && tbox)
+                tro["trainBox"] = FString::fromStdString(tbox->toJson());
+            out["TrainRegion"] = FJsonDocument(tro).toJson(FJsonDocument::Compact).toStdString();
         }
 
         m_hasResult = true;

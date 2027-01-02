@@ -15,6 +15,8 @@ set(_fp_point_headers
     PointCloudOutlierTool.h
     DepthToCloudTool.h
     CloudToHeightTool.h
+    PointCloudToRangeTool.h
+    DepthImageSourceTool.h
     PointCloudPlaneSegmentTool.h
     PointCloudPlaneFitTool.h
     PointCloudClusterTool.h
@@ -44,6 +46,8 @@ add_library(FramePointTools SHARED
     PointCloudOutlierTool.cpp    PointCloudOutlierTool.h
     DepthToCloudTool.cpp         DepthToCloudTool.h
     CloudToHeightTool.cpp        CloudToHeightTool.h
+    PointCloudToRangeTool.cpp    PointCloudToRangeTool.h
+    DepthImageSourceTool.cpp     DepthImageSourceTool.h
     PointCloudPlaneSegmentTool.cpp PointCloudPlaneSegmentTool.h
     PointCloudPlaneFitTool.cpp     PointCloudPlaneFitTool.h
     PointCloudClusterTool.cpp      PointCloudClusterTool.h

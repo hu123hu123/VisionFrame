@@ -38,7 +38,13 @@
 //     PortConfig 改 hiddenIds/shownIds/extraTerminals/labels，终端变更走 TerminalOps +
 //     terminalsChanged）。
 //     旧插件按 v8 编译缺 RangeImage 类型，升级后需重编译。
-#define VF_PLUGIN_API_VERSION 9
+// v10：5 主工具主输入改为 InputImage(RangeImage)，并在 InputImage 与 ColorImage 之间新增
+//     InputCloud(PointCloud，可选、默认可见) 直连点云入口——两路互斥取值，同时连接即报错；
+//     ColorImage(Image) 可选、默认隐藏。终端/记录键改名（Profile→OutputProfile、
+//     NumUsedPixels→UsedPixels），新增记录键 Result(String,JSON)/TrainImage/TrainRegion；
+//     新增 PointCloudToRangeTool、DepthImageSourceTool 两个工具。
+//     宿主按 vfPluginApiVersion() 严格比对版本号，版本不符直接拒载，全量插件必须重编译。
+#define VF_PLUGIN_API_VERSION 10
 
 // 插件侧导出函数指针类型（宿主经 GetProcAddress 获取）
 using VfPluginApiVersionFn = int (*)();
